@@ -1,0 +1,45 @@
+/* Ürək mağazası: qara-qızıl üslub (yalnız ürək pəncərəsi, VIP pəncərəsinə toxunmur) */
+.hs-overlay:not(.hs-vipov){background:rgba(0,0,0,.45)!important}
+.hs-overlay:not(.hs-vipov) .hs-modal{width:80.7vw!important;border-radius:4vw!important;padding:0 2.6vw 2.6vw!important;border:.35vw solid #6e5646;box-sizing:border-box;
+  background:radial-gradient(120% 60% at 15% 0%,rgba(150,105,70,.2),transparent 60%),radial-gradient(90% 50% at 100% 80%,rgba(150,105,70,.15),transparent 60%),linear-gradient(165deg,#1f1b21,#121014)!important;
+  box-shadow:0 1vw 5vw rgba(0,0,0,.75),inset 0 0 0 .2vw rgba(255,210,160,.10)!important}
+.hs-overlay:not(.hs-vipov) .hs-modal::before{display:none!important}
+.hs-overlay:not(.hs-vipov) .hs-title{color:#ecd9bd!important;font:700 4.3vw/11vw Roboto,Arial,sans-serif!important;height:11vw!important;text-shadow:0 .3vw .5vw rgba(0,0,0,.6)}
+.hs-overlay:not(.hs-vipov) .hs-modal>.hs-close{width:9.4vw!important;height:9.4vw!important;top:-3.8vw!important;right:-3.8vw!important;border-radius:0!important;box-shadow:none!important;
+  background:url(../images/bonus/baglamaq.png?v=1) center/contain no-repeat!important}
+.hs-overlay:not(.hs-vipov) .hs-modal>.hs-close svg{display:none!important}
+.hs-overlay:not(.hs-vipov) .hs-scroll{padding:0!important}
+.hs-overlay:not(.hs-vipov) .hs-grid{gap:2vw!important}
+.hs-overlay:not(.hs-vipov) .hs-card{height:38.5vw!important;padding:0 1.6vw 1.6vw!important;border-radius:2.4vw!important;border:.3vw solid #8b6c58;box-sizing:border-box;
+  background:linear-gradient(180deg,#27232b,#16131a)!important;box-shadow:inset 0 0 0 .2vw rgba(255,205,160,.12),0 .5vw 1.4vw rgba(0,0,0,.5)!important}
+.hs-overlay:not(.hs-vipov) .hs-top{color:#f2e4cf!important;font:700 4.2vw/1.1 Roboto,Arial,sans-serif!important;height:11vw!important;padding-top:3vw!important}
+.hs-overlay:not(.hs-vipov) .hs-top small{color:#e5d5bd!important;font:700 2.5vw/1.25 Roboto,Arial,sans-serif!important;margin-top:.6vw}
+.hs-overlay:not(.hs-vipov) .hs-top .hs-h{width:4vw;height:4vw}
+.hs-overlay:not(.hs-vipov) .hs-top .hs-h path{fill:#e63946}
+.hs-overlay:not(.hs-vipov) .hs-top.gold{color:#dfb67a!important;font:700 2.7vw/1.3 Roboto,Arial,sans-serif!important;letter-spacing:.2vw}
+.hs-overlay:not(.hs-vipov) .hs-top.gold b{color:#dfb67a!important;font:700 4.4vw/1 Roboto,Arial,sans-serif!important}
+.hs-overlay:not(.hs-vipov) .hs-top.gold small{color:#dfb67a!important;font:700 3.4vw/1.1 Roboto,Arial,sans-serif!important;margin-top:0}
+.hs-overlay:not(.hs-vipov) .hs-card.big .hs-top{visibility:hidden}
+.hs-overlay:not(.hs-vipov) .hs-img{width:100%!important;margin:0!important;min-height:0}
+.hs-overlay:not(.hs-vipov) .hs-img::before{display:none!important}
+.hs-overlay:not(.hs-vipov) .hs-img img{max-width:100%;max-height:100%;object-fit:contain;display:block;pointer-events:none}
+.hs-overlay:not(.hs-vipov) .hs-card.big .hs-img{margin:-4vw -2vw 0!important;width:calc(100% + 4vw)!important}
+.hs-overlay:not(.hs-vipov) .hs-card.big .hs-img img{transform:scale(1.12)}
+/* düymələr */
+.hs-overlay:not(.hs-vipov) .hs-btn{height:7vw!important;border-radius:1.8vw!important;font:700 4vw/1 Roboto,Arial,sans-serif!important;box-sizing:border-box}
+.hs-overlay:not(.hs-vipov) .hs-btn.blue{background:linear-gradient(#f3d9a8,#cf9f62)!important;border:.25vw solid #f7e4be;color:#4b3120!important;font-size:3.6vw!important;box-shadow:0 .4vw .8vw rgba(0,0,0,.5)}
+.hs-overlay:not(.hs-vipov) .hs-btn.green{background:linear-gradient(#5d5d69,#2c2c37)!important;border:.35vw solid #cfcfda;color:#f4ead8!important;outline:.35vw dotted rgba(255,255,255,.35);outline-offset:-1.2vw;box-shadow:0 .4vw .8vw rgba(0,0,0,.55)}
+.hs-overlay:not(.hs-vipov) .hs-btn.cyan,.hs-overlay:not(.hs-vipov) .hs-card.big .hs-btn.green{background:linear-gradient(#2d7d5a,#15513a)!important;border:.35vw solid #c9a47a;color:#fff!important;outline:0}
+/* etiketlər */
+.hs-overlay:not(.hs-vipov) .hs-tag{clip-path:none!important;height:auto!important;overflow:visible!important}
+.hs-overlay:not(.hs-vipov) .hs-tag::after{display:none!important}
+.hs-overlay:not(.hs-vipov) .hs-tag.pink{top:-.4vw!important;background:linear-gradient(#21614a,#143a2d)!important;border:.2vw solid #b79266;border-radius:.8vw .8vw 2.2vw 2.2vw!important;
+  font:700 2.5vw/1.2 Roboto,Arial,sans-serif!important;padding:.8vw 2vw 1.3vw!important;color:#f1e2c4}
+.hs-overlay:not(.hs-vipov) .hs-tag.purple{top:-2.8vw!important;background:#2b2731!important;border:.2vw solid #6f6470;border-radius:1.6vw!important;
+  font:500 2.6vw/1.2 Roboto,Arial,sans-serif!important;padding:.6vw 1.8vw!important;color:#e8dccb}
+/* Satıcılardan al */
+.hs-overlay:not(.hs-vipov) .hs-sellers{position:relative;justify-content:center!important;margin:3vw 0 0!important;height:11vw!important;border-radius:2.6vw!important;border:.3vw solid #7e6454;
+  background:linear-gradient(#5f4e46,#3a2e29)!important;color:#e4d1b3!important;font:700 4.6vw/1 Roboto,Arial,sans-serif!important;box-shadow:0 .4vw 1vw rgba(0,0,0,.5)}
+.hs-overlay:not(.hs-vipov) .hs-sellers span:not(:nth-of-type(3)),.hs-overlay:not(.hs-vipov) .hs-sellers i{display:none!important}
+.hs-overlay:not(.hs-vipov) .hs-sellers::after{content:'›';position:absolute;right:5vw;top:50%;transform:translateY(-55%);font-size:7vw;line-height:1}
+.hs-overlay:not(.hs-vipov) .hs-sellers:active{background:linear-gradient(#6a574e,#43362f)!important}
