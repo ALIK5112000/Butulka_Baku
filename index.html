@@ -13,7 +13,7 @@
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Roboto', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         :root { --w: min(92vw, 440px); --u: calc(var(--w) / 990); --gold:#f1d28a; }
-        body { background: #08080d url(images/page-bg.jpg) top center / 100% auto repeat-y; color: #fff; min-height: 100vh; display: flex; flex-direction: column; align-items: center; overflow-x: hidden; padding-bottom: 40px; }
+        body { background: #08080d url(images/index/page-bg.jpg) top center / 100% auto repeat-y; color: #fff; min-height: 100vh; display: flex; flex-direction: column; align-items: center; overflow-x: hidden; padding-bottom: 40px; }
         .lang-bar { position: relative; width: 100%; padding: 18px 16px; background: linear-gradient(180deg,#15151d,#0f0f16); border-bottom: 1px solid rgba(255,255,255,.07); z-index: 20; }
         .lang-pill { display: inline-flex; align-items: center; gap: 10px; height: clamp(36px, 8.4vw, 46px); padding: 0 20px; background: linear-gradient(180deg,#3a2c1c,#241b11); border: 2px solid #b9893f; border-radius: 999px; color: var(--gold); font-size: 16px; font-weight: 700; cursor: pointer; box-shadow: 0 0 14px rgba(246,227,161,.3), inset 0 0 0 2px rgba(0,0,0,.35); }
         .lang-pill img { height: 22px; }
@@ -23,8 +23,8 @@
         .lang-btn.active { background: rgba(217,174,92,.2); }
 
         .card { position: relative; width: var(--w); margin-top: calc(var(--u) * 320); min-height: calc(var(--u) * 1347); }
-        .inner-bg { position: absolute; left: calc(var(--u)*62); right: calc(var(--u)*62); top: calc(var(--u)*60); bottom: calc(var(--u)*60); border-radius: calc(var(--u)*32); background: #0b0b11 url(images/inner-marble.jpg) 0 0 / 100% 100% no-repeat; z-index: 1; }
-        .frame-img { position: absolute; inset: 0; z-index: 2; pointer-events: none; border: solid transparent; border-width: calc(var(--u)*200); border-image: url(images/frame.png) 200 / calc(var(--u)*200) stretch; }
+        .inner-bg { position: absolute; left: calc(var(--u)*62); right: calc(var(--u)*62); top: calc(var(--u)*60); bottom: calc(var(--u)*60); border-radius: calc(var(--u)*32); background: #0b0b11 url(images/index/inner-marble.jpg) 0 0 / 100% 100% no-repeat; z-index: 1; }
+        .frame-img { position: absolute; inset: 0; z-index: 2; pointer-events: none; border: solid transparent; border-width: calc(var(--u)*200); border-image: url(images/index/frame.png) 200 / calc(var(--u)*200) stretch; }
         .heart { position: absolute; left: calc(var(--u)*350); top: calc(var(--u)*-198); width: calc(var(--u)*295); z-index: 6; pointer-events: none; }
         .gem { position: absolute; top: 43.9%; width: calc(var(--u)*67); z-index: 6; pointer-events: none; }
         .gl { left: 0; } .gr { right: 0; }
@@ -32,8 +32,8 @@
         .logo-box { text-align: center; height: calc(var(--u)*414); padding-top: calc(var(--u)*120); }
         .logo-title { font-size: calc(var(--u)*84); line-height: calc(var(--u)*104); font-weight: 800; font-style: italic; background: linear-gradient(180deg,#ffe9ef,#efa9bf); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 calc(var(--u)*14) rgba(255,120,160,.55)); }
         .subtitle { font-size: calc(var(--u)*38); line-height: calc(var(--u)*52); margin-top: calc(var(--u)*12); color: #f4f4f4; text-shadow: 0 1px 3px #000; }
-        .tabs { display: flex; height: calc(var(--u)*133); background: url(images/tabs-login.png) 0 0 / 100% 100% no-repeat; }
-        .tabs.reg { background-image: url(images/tabs-register.png); }
+        .tabs { display: flex; height: calc(var(--u)*133); background: url(images/index/tabs-login.png) 0 0 / 100% 100% no-repeat; }
+        .tabs.reg { background-image: url(images/index/tabs-register.png); }
         .tab { flex: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--gold); font-weight: 700; font-size: calc(var(--u)*46); text-shadow: 0 1px 3px #000; }
         .form-group { margin-top: calc(var(--u)*60); }
         .form-section .form-group:first-child { margin-top: calc(var(--u)*40); }
@@ -45,7 +45,7 @@
         .gender-btn { height: calc(var(--u)*135); border-radius: calc(var(--u)*46); background: rgba(0,0,0,.72); border: calc(var(--u)*3) solid #3d3122; color: var(--gold); font-size: calc(var(--u)*42); font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
         .gender-btn.active-boy { border-color: #38bdf8; background: rgba(56,189,248,.18); color: #7dd3fc; box-shadow: 0 0 14px rgba(56,189,248,.35); }
         .gender-btn.active-girl { border-color: #f472b6; background: rgba(244,114,182,.18); color: #f9a8d4; box-shadow: 0 0 14px rgba(244,114,182,.35); }
-        .btn { display: block; width: 100%; height: calc(var(--u)*160); margin-top: calc(var(--u)*40); border: 0; background: url(images/btn-login.png) 0 0 / 100% 100% no-repeat; color: var(--gold); font-size: calc(var(--u)*62); font-weight: 800; text-shadow: 0 2px 3px rgba(60,30,0,.6); cursor: pointer; }
+        .btn { display: block; width: 100%; height: calc(var(--u)*160); margin-top: calc(var(--u)*40); border: 0; background: url(images/index/btn-login.png) 0 0 / 100% 100% no-repeat; color: var(--gold); font-size: calc(var(--u)*62); font-weight: 800; text-shadow: 0 2px 3px rgba(60,30,0,.6); cursor: pointer; }
         .btn:active { filter: brightness(.95); }
         .btn:disabled { opacity: .6; cursor: not-allowed; }
         .form-section { display: none; }
@@ -58,7 +58,7 @@
 <body>
 
     <div class="lang-bar">
-        <button id="langPill" class="lang-pill" onclick="document.getElementById('langMenu').classList.toggle('open')"><img src="images/crown-icon.png" alt=""><span id="langName">Azerbaycanca</span></button>
+        <button id="langPill" class="lang-pill" onclick="document.getElementById('langMenu').classList.toggle('open')"><img src="images/index/crown-icon.png" alt=""><span id="langName">Azerbaycanca</span></button>
         <div id="langMenu" class="lang-menu">
             <button class="lang-btn active" data-name="Azerbaycanca" onclick="setLanguage('az', this)">🇦🇿 Azərbaycanca</button>
             <button class="lang-btn" data-name="Русский" onclick="setLanguage('ru', this)">🇷🇺 Русский</button>
@@ -70,9 +70,9 @@
     <div class="card">
         <div class="inner-bg"></div>
         <div class="frame-img"></div>
-        <img class="heart" src="images/heart-crown.png" alt="">
-        <img class="gem gl" src="images/gems-left.png" alt="">
-        <img class="gem gr" src="images/gems-right.png" alt="">
+        <img class="heart" src="images/index/heart-crown.png" alt="">
+        <img class="gem gl" src="images/index/gems-left.png" alt="">
+        <img class="gem gr" src="images/index/gems-right.png" alt="">
 
         <div class="content">
             <div class="logo-box">
