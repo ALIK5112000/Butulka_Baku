@@ -1,5 +1,3 @@
-/* VIP statusu: slaydlar images/bonus/ qovluğundakı şəkillərdən oxunur.
-   Şəkil adların fərqlidirsə yalnız aşağıdakı SLAYDLAR siyahısını dəyiş. */
 const QOVLUQ = 'images/bonus/';
 const SLAYDLAR = [
   { f: 'vip1.png', c: 'VIP hədiyyələr' },
@@ -14,7 +12,6 @@ function baslat() {
   const ov = document.querySelector('.hs-vipov');
   if (!ov) { setTimeout(baslat, 100); return; }
 
-  // köhnə karusel və nöqtələri yenisi ilə əvəz et (köhnə dinləyicilər itir)
   const car = document.createElement('div');
   car.className = 'vp-car';
   car.innerHTML = SLAYDLAR.map(s =>
@@ -51,7 +48,6 @@ function baslat() {
   }
   function dayandir() { clearInterval(timer); }
 
-  // pəncərə açılıb-bağlananda idarə et
   let evvel = ov.classList.contains('open');
   new MutationObserver(() => {
     const indi = ov.classList.contains('open');
@@ -59,6 +55,13 @@ function baslat() {
     if (!indi && evvel) dayandir();
     evvel = indi;
   }).observe(ov, { attributes: true, attributeFilter: ['class'] });
+
+  ov.querySelectorAll('.vp-lbl svg').forEach(s => {
+    const im = document.createElement('img');
+    im.src = QOVLUQ + 'coin.png?v=2'; im.alt = '';
+    s.replaceWith(im);
+  });
+  ov.querySelectorAll('.vp-buy svg.coin').forEach(s => s.remove());
 
   nuqte();
 }
