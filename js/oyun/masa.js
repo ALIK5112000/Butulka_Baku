@@ -17,6 +17,9 @@ const yerler = [];
 // Bağlantı kəsiləndən sonra oyunçunun yeri nə qədər saxlanılsın (ms). Qısa çıxış-giriş oyunçunu atmır.
 const GRACE = 15000;
 
+// Başqa oyunçu ayrılıbsa (bağlantısı kəsilibsə) bu qədər ms sonra masada GÖRÜNMƏZ olur (yer bazadan GRACE-dən sonra silinir)
+const GORUNEN_GRACE = 4000;
+
 // Aşağı sıradakı yerlərin (6,7,8,9) adı chat panelinin altında qalıb kəsilir: hələlik adlar gizlədilir.
 // Adları qaytarmaq üçün siyahını boş yaz: const ALT_YERLER = [];
 const ALT_YERLER = [];
@@ -41,9 +44,29 @@ let berpaTimer = null;
 const girisVar = () => {
   try { const c = JSON.parse(localStorage.getItem("currentUser")); return !!(c && c.docId); } catch (e) { return false; }
 };
+// Mənim uid-im (aktivOyuncu hələ hazır deyilsə, yaddaşdan)
+const menimUid = () => {
+  if (aktivOyuncu && aktivOyuncu.uid) return aktivOyuncu.uid;
+  try { return (JSON.parse(localStorage.getItem("currentUser")) || {}).docId || null; } catch (e) { return null; }
+};
 
 onValue(ref(rtdb, ".info/serverTimeOffset"), (s) => { offset = s.val() || 0; });
-onValue(ref(rtdb, ayrYol), (s) => { ayrilma = s.val() || {}; });
+onValue(ref(rtdb, ayrYol), (s) => {
+  ayrilma = s.val() || {};
+  yeniden();       // ayrılan oyunçu dərhal masadan yox olsun
+  temizle();       // vaxtı keçmiş yerləri dərhal sil (3 san gözləmə)
+});
+
+// Başqa oyunçu ayrılıb və GORUNEN_GRACE keçibsə, masada göstərilmir (öz oyunçum heç vaxt gizlədilmir)
+function ayrilmisMi(o) {
+  if (!o || !o.uid || o.uid === menimUid()) return false;
+  const t = ayrilma[o.uid];
+  return !!t && (Date.now() + offset - t) >= GORUNEN_GRACE;
+}
+
+function yeniden() {
+  cizdir(gosterData(xamData));
+}
 
 // Oyunçunun şəklindəki bütün hədiyyələri (öpüş, pomidor, tac, kokteyl) bazadan sil
 function hediyyeTemizle(uid) {
@@ -91,14 +114,15 @@ async function tazele() {
 onValue(ref(rtdb, ".info/connected"), (s) => { if (s.val()) tazele().catch(() => {}); });
 
 // Uzun müddət qayıtmayanların yerini, öpüş sayğacını və şəklindəki hədiyyələri sil (hər kəs işlədə bilər, tranzaksiya təhlükəsizdir)
-setInterval(() => {
+function temizle() {
   const indi = Date.now() + offset;
   for (const k in xamData) {
     const o = xamData[k];
     if (!o || !o.uid) continue;
+    if (o.uid === menimUid()) continue;
     const t = ayrilma[o.uid];
     if (!t || indi - t < GRACE) continue;
-    runTransaction(ref(rtdb, `${yol}/${k}`), (cur) => (cur && cur.uid === o.uid ? null : undefined))
+    runTransaction(ref(rtdb, `${yol}/${k}`), (cur) => (cur && cur.uid === o.uid ? null : undefined), { applyLocally: false })
       .then((n) => {
         if (n.committed) {
           remove(ref(rtdb, `${ayrYol}/${o.uid}`)).catch(() => {});
@@ -107,7 +131,11 @@ setInterval(() => {
         }
       }).catch(() => {});
   }
-}, 3000);
+}
+setInterval(() => {
+  temizle();
+  yeniden();       // GORUNEN_GRACE vaxtı keçən oyunçu masadan yox olsun
+}, 1000);
 
 function qarish(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -125,6 +153,7 @@ function cizdir(data) {
   const gorulen = new Set();   // eyni oyunçu iki yerdə görünməsin
   yerler.forEach((d, i) => {
     let o = sonData[i];
+    if (o && ayrilmisMi(o)) o = null;          // ayrılmış oyunçu göstərilmir
     if (o && gorulen.has(o.uid)) o = null;
     if (o) gorulen.add(o.uid);
     const sekil = o ? gorunenSekil(o) : "";
@@ -228,7 +257,9 @@ async function yerTutIc(oyuncu, istisna) {
 
   const bos = [];
   for (let i = 0; i < OTURACAQ_SAYI; i++) {
-    if (!hamisi[i] && String(i) !== String(istisna)) bos.push(i);
+    // ayrılmış (göstərilməyən) oyunçunun yeri də boş sayılır, ora otura bilərik
+    const dolu = hamisi[i] && !ayrilmisMi(hamisi[i]);
+    if (!dolu && String(i) !== String(istisna)) bos.push(i);
   }
   qarish(bos);
   if (istisna === null) {                       // geri qayıdanda əvvəlki yerim boşdursa ora otur
@@ -239,7 +270,15 @@ async function yerTutIc(oyuncu, istisna) {
 
   for (const i of bos) {
     const r = ref(rtdb, `${yol}/${i}`);
-    const netice = await runTransaction(r, (cur) => (cur ? undefined : oyuncu));
+    // applyLocally:false -> server təsdiq etməmiş oyunçu yerli göstərilmir (hoppanma olmasın)
+    // Ayrılmış oyunçunun yeri üzərinə yazıla bilər
+    const netice = await runTransaction(r, (cur) => {
+      if (!cur) return oyuncu;
+      if (cur.uid === oyuncu.uid) return oyuncu;
+      const t = ayrilma[cur.uid];
+      if (t && (Date.now() + offset - t) >= GORUNEN_GRACE) return oyuncu;
+      return undefined;
+    }, { applyLocally: false });
     if (netice.committed) {
       oturmusam = true;
       sonYerYaz(i);
@@ -474,6 +513,7 @@ export async function masaniBasla() {
       xamData = data;
       cizdir(gosterData(data));
       yerItdiYoxla(data);
+      temizle();
       res();
     }));
     katil(cari, profilP);      // masa məlumatını gözləmədən oturmağa başla
