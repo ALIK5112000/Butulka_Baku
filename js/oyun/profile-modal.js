@@ -4,6 +4,7 @@ import { cariOyuncu } from "./yardimci.js";
 import { doc, onSnapshot, updateDoc, runTransaction, collection, query, where, getCountFromServer, getDoc, deleteField } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { ref, onValue, onChildAdded, push, serverTimestamp, set, remove } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import { topMu, topDeyis, TOP_RENG } from "./top-oyuncular.js";
+import { lentHtml } from "./lent-stiller.js";
 
 /* ================= DONMA VAXTI YOXLAMA VƏ BƏRPA ================= */
 const FREEZE_FIELD_MAP = {
@@ -163,8 +164,7 @@ const CSS = `
 /* TOP lenti: 1-10 ci yerdə olan oyunçuda VIP lentinin yerində görünür */
 .pf-topimg{position:absolute;top:4.26vw;left:-3.9vw;width:14.9vw;height:auto;margin:0;z-index:2;pointer-events:none;-webkit-user-select:none;user-select:none}
 /* ADMİNİN VERDİYİ RƏNGLİ LENT: "TOP" yazısının altında görünür (users/{id}.lent). top dəyəri JS-də TOP/VIP olub-olmamasına görə təyin olunur */
-.pf-lent{position:absolute;left:-4.9vw;top:16vw;z-index:2;max-width:78%;height:7.7vw;box-sizing:border-box;padding:0 6vw 0 3.6vw;display:flex;align-items:center;font:800 4.2vw/1 Roboto,Arial,sans-serif;color:#fff;text-shadow:0 .2vw .6vw rgba(0,0,0,.45);clip-path:polygon(0 0,100% 0,94% 50%,100% 100%,0 100%);pointer-events:none;-webkit-user-select:none;user-select:none}
-.pf-lent span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-lent{position:absolute;left:-4.9vw;top:16vw;z-index:2;min-width:30vw;max-width:78%;pointer-events:none;-webkit-user-select:none;user-select:none}
 /* ===== RAMKA REJİMİ: oyunçunun aktiv ramkası olanda kart qara fonda, ramka ilə görünür ===== */
 .pf-rover{display:none}
 .pf-card.pf-r{aspect-ratio:1075/1867;border-radius:2.6vw}
@@ -211,13 +211,7 @@ const TOP_LENTLER = ["top-ribbon.png", "top.png", "TOP.png", "Top.png", "top.web
 const TOP_LENT = TOP_LENTLER[0];
 const num = v => Number(v) || 0;
 
-/* ================= ADMİNİN VERDİYİ RƏNGLİ LENT (users/{id}.lent = {metn, c1, c2, c3, tx}) ================= */
-const rengOk = (c, def) => (typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c)) ? c : def;
-function lentHtml(l) {
-  if (!l || typeof l !== "object" || !l.metn) return "";
-  const c1 = rengOk(l.c1, "#8a2be2"), c2 = rengOk(l.c2, "#3b82f6"), c3 = rengOk(l.c3, "#22d3a0"), tx = rengOk(l.tx, "#ffffff");
-  return '<div class="pf-lent" style="color:' + tx + ';background:linear-gradient(90deg,' + c1 + "," + c2 + "," + c3 + ')"><span>' + esc(l.metn) + "</span></div>";
-}
+/* Adminin verdiyi hərəkətli lent: üslublar js/oyun/lent-stiller.js faylındadır (users/{id}.lent) */
 
 let tT = null;
 function toast(msg) {
