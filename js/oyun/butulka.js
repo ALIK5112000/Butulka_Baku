@@ -1,7 +1,7 @@
 import { rtdb, fsdb } from "../core/firebase.js";
 import { MASA_NOMRESI } from "../core/config.js";
 import { cariOyuncu } from "./yardimci.js";
-import { doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { doc, runTransaction, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 // ===== Butulka seçimi paneli (aşağıdan açılır) =====
@@ -10,12 +10,15 @@ const PANEL_TOP_VW = 122;      // panelin başladığı yer. Aşağı-yuxarı et
 const BUTULKA_OLCU_VW = 34;    // masadakı butulka şəklinin kvadrat ölçüsü (vw)
 
 const BUTULKALAR = [
-  { id: "vip",        ad: "VIP",            fayl: "vip.png",        qiymet: 10 },
+  { id: "vip",        ad: "VIP",            fayl: "vip.png",        qiymet: 10, vip: true },   // vip: true = yalnız VIP oyunçular seçə bilər
   { id: "butulka",    ad: "Butulka",        fayl: "butulka.png",    qiymet: 5 },
   { id: "energy",     ad: "Butulka Energy", fayl: "energy.png",     qiymet: 5 },
   { id: "viski_mavi", ad: "Mavi Viski",     fayl: "viski_mavi.png", qiymet: 5 },
-  // yeni butulka: şəkli images/butulka/ qovluğuna yüklə, bura bir sətir yaz
+  // yeni butulka: şəkli images/butulka/ qovluğuna yüklə, bura bir sətir yaz (yalnız VIP üçün olsa: vip: true əlavə et)
 ];
+
+// VIP yoxlaması (profile-modal.js-dəki vipMi ilə eynidir): admin və ya vaxtı bitməmiş VIP
+const vipMi = (d) => !!d && (d.role === "admin" || (d.vip && (!d.vipUntil || Number(d.vipUntil) > Date.now())));
 
 (function butulkaQur() {
   if (document.getElementById("butulkaPanel")) return;
@@ -26,6 +29,8 @@ const BUTULKALAR = [
   const butulkaRef = ref(rtdb, `masalar/${MASA_NOMRESI}/butulka`);
   let masadakiId = null;   // masada hazırda hansı butulka var
   let mesgul = false;      // ikiqat toxunuşdan qorunma
+  let menVip = false;      // mən VIP-əmmi (panel açılanda yenilənir)
+  const vipXanalar = [];   // yalnız VIP üçün olan butulkaların xanaları
 
   function toast(metn) {
     const t = document.createElement("div");
@@ -80,7 +85,17 @@ const BUTULKALAR = [
     item.appendChild(qiy);
     item.onclick = () => al(b);
     siyahi.appendChild(item);
+    if (b.vip) vipXanalar.push(item);
   });
+
+  // VIP olmayan oyunçuda yalnız VIP butulkalar solğun görünür
+  function kilidYenile() {
+    vipXanalar.forEach((item) => {
+      item.style.opacity = menVip ? "1" : ".35";
+      item.style.filter = menVip ? "" : "grayscale(1)";
+    });
+  }
+  kilidYenile();
 
   // Yaşıl X düyməsi
   const x = document.createElement("button");
@@ -96,15 +111,31 @@ const BUTULKALAR = [
 
   document.body.appendChild(panel);
 
-  function ac() { panel.style.display = "flex"; siyahi.scrollTop = 0; }
+  // panel açılanda oyunçunun VIP vəziyyəti bir dəfə oxunur (hər açılışda 1 oxuma)
+  async function vipYoxla() {
+    const cari = cariOyuncu();
+    if (!cari || !cari.docId) { menVip = false; kilidYenile(); return; }
+    try {
+      const s = await getDoc(doc(fsdb, "users", cari.docId));
+      menVip = vipMi(s.data());
+    } catch (e) {
+      console.error("vip yoxla:", e);
+    }
+    kilidYenile();
+  }
+
+  function ac() { panel.style.display = "flex"; siyahi.scrollTop = 0; vipYoxla(); }
   function bagla() { panel.style.display = "none"; }
   document.addEventListener("menyu-sec", (e) => { if (e.detail === "butulka") ac(); });
 
   // Ürəyi dəyiş (Firestore tranzaksiyası). delta mənfi = çıx, müsbət = geri qaytar
-  function urekDeyis(userRef, delta, yoxla) {
+  // vipLazim = true olarsa, tranzaksiyanın içində də oyunçunun VIP olduğu yoxlanılır
+  function urekDeyis(userRef, delta, yoxla, vipLazim) {
     return runTransaction(fsdb, async (tx) => {
       const s = await tx.get(userRef);
-      const urek = (s.data() && s.data().hearts) || 0;
+      const d = s.data() || {};
+      if (vipLazim && !vipMi(d)) throw new Error("VIP_LAZIM");
+      const urek = d.hearts || 0;
       if (yoxla && urek + delta < 0) throw new Error("AZ_UREK");
       tx.update(userRef, { hearts: urek + delta });
     });
@@ -115,21 +146,23 @@ const BUTULKALAR = [
     if (mesgul) return;
     const cari = cariOyuncu();
     if (!cari || !cari.docId) { toast("Əvvəlcə daxil ol"); return; }
+    if (b.vip && !menVip) { toast("Bu butulkanı yalnız VIP oyunçular seçə bilər"); return; }   // VIP olmayana qadağa
     if (masadakiId === b.id) { bagla(); return; }     // masada artıq bu var: pul tutulmur
 
     mesgul = true;
     const userRef = doc(fsdb, "users", cari.docId);
     try {
-      await urekDeyis(userRef, -b.qiymet, true);       // 1) ürək çıxılır
+      await urekDeyis(userRef, -b.qiymet, true, !!b.vip);       // 1) ürək çıxılır (VIP butulkada VIP olduğu da yoxlanılır)
       try {
         await set(butulkaRef, { id: b.id, fayl: b.fayl, kim: cari.docId, vaxt: Date.now() });   // 2) masaya yazılır
         bagla();
       } catch (e) {
-        await urekDeyis(userRef, b.qiymet, false).catch(() => {});   // masaya yazılmadısa ürək geri qaytarılır
+        await urekDeyis(userRef, b.qiymet, false, false).catch(() => {});   // masaya yazılmadısa ürək geri qaytarılır
         throw e;
       }
     } catch (e) {
-      toast(e.message === "AZ_UREK" ? "Kifayət qədər ürək yoxdur" : "Xəta baş verdi, yenidən cəhd edin");
+      if (e.message === "VIP_LAZIM") { menVip = false; kilidYenile(); toast("Bu butulkanı yalnız VIP oyunçular seçə bilər"); }
+      else toast(e.message === "AZ_UREK" ? "Kifayət qədər ürək yoxdur" : "Xəta baş verdi, yenidən cəhd edin");
       console.error("butulka al:", e);
     }
     mesgul = false;
