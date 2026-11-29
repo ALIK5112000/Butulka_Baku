@@ -147,7 +147,12 @@ const CSS = `
 .pf-btn.t{font:700 2.9vw/1 Roboto,Arial,sans-serif}
 .pf-act .pf-btn:nth-child(1) svg{width:10.2vw;height:10.2vw}
 .pf-act .pf-btn:nth-child(3) svg{width:8.9vw;height:8.9vw}
-.pf-act .pf-btn:nth-child(4) svg{width:8.6vw;height:8.6vw}
+/* poçt düyməsi indi 5-cidir, ölçüsü sinfinə görə verilir */
+.pf-act .pf-mail svg{width:8.6vw;height:8.6vw}
+/* GİZLİ MESAJ düyməsi: mum möhürlü məktub şəkli (images/profil/gizli_mesaj.png) */
+.pf-btn.pf-giz{background:none !important;overflow:visible}
+.pf-btn.pf-giz img{width:12vw;height:12vw;display:block;pointer-events:none}
+.pf-btn.pf-giz.pf-solgun{filter:grayscale(1) brightness(1.3);opacity:.85}
 .pf-st{height:9.33vw;box-sizing:border-box;padding:0 4vw;display:flex;align-items:center;justify-content:center;text-align:center;font:italic 400 3.7vw/1.2 Roboto,Arial,sans-serif;color:#111}
 .pf-st span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .pf-stl{height:.3vw;background:#e6e6e6;margin:0 3.9vw}
@@ -525,6 +530,7 @@ const sekilIsit = u => { if (u) { try { const im = new Image(); im.src = u; } ca
   "images/profil/tek_urek.png",
   "images/profil/cut_urek.png",
   "images/profil/vip.png",
+  "images/profil/gizli_mesaj.png",
   TOP_LENT,
   NOPHOTO
 ].forEach(sekilIsit);
@@ -581,11 +587,11 @@ ov.addEventListener("click", e => { if (e.target === ov) bagla(); });
 /* Oyunçu hazırda bu masada oturubmu? */
 const masadaMi = uid => !!uid && Object.values(oturacaqlar).some(o => o && o.uid === uid);
 
-/* Masada olmayan oyunçunun kartında məktub, hədiyyə və təpik düymələri solğun olur və basılmır */
+/* Masada olmayan oyunçunun kartında gizli mesaj, məktub, hədiyyə və təpik düymələri solğun olur və basılmır */
 function duymeHal() {
   if (!ownerUid) return;
   const var_ = masadaMi(ownerUid);
-  ["pf-mail", "pf-mus"].forEach(c => {
+  ["pf-mail", "pf-mus", "pf-giz"].forEach(c => {
     const b = ov.querySelector("." + c);
     if (!b) return;
     b.disabled = !var_;
@@ -692,6 +698,13 @@ async function sikayetGonder(tip) {
   }
 }
 
+/* GİZLİ MESAJ düyməsi: oyunçu masada və oyunda olmalıdır. Pəncərə sonra əlavə olunacaq */
+function gizliMesaj() {
+  const uid = ownerUid;
+  if (!uid || uid === MEN || !masadaMi(uid)) return;
+  toast("Gizli mesaj tezliklə");
+}
+
 function mesajYaz() {
   const uid = ownerUid, ad = sonD ? pick(sonD, ["username"]) : null;
   if (!uid || uid === MEN || !ad) return;
@@ -727,12 +740,14 @@ function qur() {
         '<button class="pf-btn pf-kick" style="background:#ec5440">' + IC.qalxan + "</button>" +
         '<button class="pf-btn t" style="background:#ef8c0b">Buto</button>' +
         '<button class="pf-btn" style="background:#f9a23a">' + IC.tesdiq + "</button>" +
+        '<button class="pf-btn pf-giz" aria-label="Gizli mesaj"><img src="images/profil/gizli_mesaj.png" alt=""></button>' +
         '<button class="pf-btn pf-mail" style="background:#4fa9de">' + IC.mail + "</button>" +
       "</div></div></div>" +
     "</div>";
   gurulu = true; sig = {};
   ov.querySelector(".pf-close").onclick = bagla;
   ov.querySelector(".pf-mail").onclick = mesajYaz;
+  ov.querySelector(".pf-giz").onclick = gizliMesaj;
   ov.querySelector(".pf-dv span").onclick = () => { acik = !acik; if (sonD) ciz(sonD); };
 }
 
@@ -762,6 +777,9 @@ function ciz(d) {
   const menimdir = ownerUid === MEN;
   const mailBtn = ov.querySelector(".pf-mail");
   if (mailBtn) mailBtn.style.visibility = menimdir ? "hidden" : "visible";
+  /* gizli mesaj düyməsi də yalnız başqasının kartında görünür */
+  const gizBtn = ov.querySelector(".pf-giz");
+  if (gizBtn) gizBtn.style.visibility = menimdir ? "hidden" : "visible";
   /* öz kartımda hədiyyə düyməsi görünmür (özünə hədiyyə göndərilmir) */
   const hedBtn = ov.querySelector(".pf-hed");
   if (hedBtn) hedBtn.style.visibility = menimdir ? "hidden" : "visible";
