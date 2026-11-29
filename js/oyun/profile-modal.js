@@ -162,13 +162,16 @@ const CSS = `
 .pf-btn.pf-mail.pf-solgun{background:#a0a0a0 !important}
 /* TOP lenti: 1-10 ci yerdə olan oyunçuda VIP lentinin yerində görünür */
 .pf-topimg{position:absolute;top:4.26vw;left:-3.9vw;width:14.9vw;height:auto;margin:0;z-index:2;pointer-events:none;-webkit-user-select:none;user-select:none}
+/* ADMİNİN VERDİYİ RƏNGLİ LENT: "TOP" yazısının altında görünür (users/{id}.lent). top dəyəri JS-də TOP/VIP olub-olmamasına görə təyin olunur */
+.pf-lent{position:absolute;left:-4.9vw;top:16vw;z-index:2;max-width:78%;height:7.7vw;box-sizing:border-box;padding:0 6vw 0 3.6vw;display:flex;align-items:center;font:800 4.2vw/1 Roboto,Arial,sans-serif;color:#fff;text-shadow:0 .2vw .6vw rgba(0,0,0,.45);clip-path:polygon(0 0,100% 0,94% 50%,100% 100%,0 100%);pointer-events:none;-webkit-user-select:none;user-select:none}
+.pf-lent span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* ===== RAMKA REJİMİ: oyunçunun aktiv ramkası olanda kart qara fonda, ramka ilə görünür ===== */
 .pf-rover{display:none}
 .pf-card.pf-r{aspect-ratio:1075/1867;border-radius:2.6vw}
 .pf-r .pf-rover{display:block;position:absolute;inset:0;z-index:2;pointer-events:none;background:center/100% 100% no-repeat}
 .pf-r .pf-topw{position:absolute;left:5.5%;top:2.4%;width:89%;height:51.2%}
 .pf-r .pf-photo{height:100%;border-radius:0}
-.pf-r .pf-vipimg,.pf-r .pf-topimg{z-index:4}
+.pf-r .pf-vipimg,.pf-r .pf-topimg,.pf-r .pf-lent{z-index:4}
 .pf-r .pf-close{z-index:5}
 .pf-r .pf-low{position:absolute;left:7.8%;top:54%;width:84.4%;height:43%;overflow:hidden;z-index:3}
 .pf-r .pf-lowi{width:80vw;transform:scale(.84);transform-origin:top left}
@@ -207,6 +210,14 @@ const NOPHOTO = "images/avatar/nophoto.svg";
 const TOP_LENTLER = ["top-ribbon.png", "top.png", "TOP.png", "Top.png", "top.webp", "top.jpg", "top_lent.png", "top-lent.png", "toplent.png", "top_ribbon.png"].map(a => "images/profil/" + a);
 const TOP_LENT = TOP_LENTLER[0];
 const num = v => Number(v) || 0;
+
+/* ================= ADMİNİN VERDİYİ RƏNGLİ LENT (users/{id}.lent = {metn, c1, c2, c3, tx}) ================= */
+const rengOk = (c, def) => (typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c)) ? c : def;
+function lentHtml(l) {
+  if (!l || typeof l !== "object" || !l.metn) return "";
+  const c1 = rengOk(l.c1, "#8a2be2"), c2 = rengOk(l.c2, "#3b82f6"), c3 = rengOk(l.c3, "#22d3a0"), tx = rengOk(l.tx, "#ffffff");
+  return '<div class="pf-lent" style="color:' + tx + ';background:linear-gradient(90deg,' + c1 + "," + c2 + "," + c3 + ')"><span>' + esc(l.metn) + "</span></div>";
+}
 
 let tT = null;
 function toast(msg) {
@@ -432,6 +443,9 @@ function topLentYenile() {
   let el = w.querySelector(".pf-topimg");
   const vipEl = w.querySelector(".pf-vipimg");
   if (vipEl) vipEl.style.display = var_ ? "none" : "";
+  /* adminin verdiyi rəngli lent: TOP (və ya VIP) lentinin altına düşür, onlar yoxdursa yuxarıda durur */
+  const lentEl = w.querySelector(".pf-lent");
+  if (lentEl) lentEl.style.top = (var_ || vipEl) ? "16vw" : "4.3vw";
   if (!var_) { if (el) el.remove(); return; }
   if (!el) {
     el = document.createElement("img");
@@ -754,11 +768,13 @@ function ciz(d) {
   if (hedBtn) hedBtn.style.visibility = menimdir ? "hidden" : "visible";
   duymeHal();
 
-  const sTop = [sekil, ad, yas, yer, vipMi(d), menimdir].join("|");
+  const lentHtm = lentHtml(d.lent);
+  const sTop = [sekil, ad, yas, yer, vipMi(d), menimdir, lentHtm].join("|");
   if (sig.top !== sTop) {
     sig.top = sTop;
     ov.querySelector(".pf-topw").innerHTML =
       (vipMi(d) ? '<img class="pf-vipimg" src="images/profil/vip.png" alt="">' : "") +
+      lentHtm +
       '<div class="pf-photo"><img src="' + esc(sekil) + '" alt="" onerror="' + onerr + '">' +
       '<div class="pf-cap">' + esc(ad) + (yas ? ", " + esc(yas) : "") + (yer ? "<small>" + esc(yer) + "</small>" : "") + "</div>" +
       '<button class="pf-zoom' + (menimdir ? "" : " pf-sol") + '" aria-label="Böyüt">' + IC.zoom + "</button>" +
@@ -773,7 +789,7 @@ function ciz(d) {
       document.body.appendChild(f);
     };
   }
-  /* TOP lenti: innerHTML yenilənəndə silinir, ona görə hər dəfə yenidən yoxlanır */
+  /* TOP lenti: innerHTML yenilənəndə silinir, ona görə hər dəfə yenidən yoxlanır (rəngli lentin yeri də burada təyin olunur) */
   topLentYenile();
 
   const stat = String(pick(d, ["status"]) || "").trim();
