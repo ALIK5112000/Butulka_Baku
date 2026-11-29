@@ -19,7 +19,7 @@
     { id: 'luks', name: 'Lüks zal', file: 'luks.jpg' },
     { id: 'gece', name: 'Gecə şəhəri', file: 'gece.jpg' },
     { id: 'kosmos', name: 'Kosmos', file: 'kosmos.jpg' },
-    { id: 'deniz', name: 'Dəniz kənarı', file: 'deniz.jpg' }
+    { id: 'qara', name: 'qara', file: 'qara.jpg' },
   ];
 
   var balance = 0, selected = null, activeId = 'standart';
