@@ -203,6 +203,10 @@ const IC = {
 
 const pick = (d, keys) => { for (const k of keys) if (d[k] !== undefined && d[k] !== null && d[k] !== "") return d[k]; return null; };
 const vipMi = d => d.role === "admin" || (d.vip && (!d.vipUntil || Number(d.vipUntil) > Date.now()));
+/* təpik vurulması qadağan olan hesablar (admin rolu və adı siyahıda olanlar) */
+const TEPIK_QORUNAN = ["admin", "adminkaya"];
+const tepikQorunur = d => !!d && (d.role === "admin" || TEPIK_QORUNAN.includes(String(d.username || "").trim().toLowerCase()));
+window.tepikQorunur = tepikQorunur;
 const fmt = n => (Number(n) || 0).toLocaleString("ru-RU");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const NOPHOTO = "images/avatar/nophoto.svg";
@@ -588,8 +592,9 @@ function duymeHal() {
     b.classList.toggle("pf-solgun", !var_);
   });
   /* təpik düyməsi: başqasının kartında oyunçu masada deyilsə solğun, öz kartımda həmişə aktiv.
+     Admin və adminkaya-nın başqasının kartında təpik düyməsi həmişə solğun və basılmazdır (təpik vurulması qadağandır).
      Class adından asılı olmasın deyə 1-ci düymə mövqeyinə görə tapılır */
-  const kAktiv = var_ || ownerUid === MEN;
+  const kAktiv = (var_ || ownerUid === MEN) && !(ownerUid !== MEN && tepikQorunur(sonD));
   const kb = ov.querySelector(".pf-act .pf-btn:first-child");
   if (kb) {
     kb.classList.add("pf-kick");
