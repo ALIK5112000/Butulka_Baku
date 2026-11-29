@@ -1,9 +1,17 @@
-/* sexsi-mesaj.js - "Şəxsi mesaj" pəncərəsi
-   Profil kartındakı gizli mesaj düyməsinə (mum möhürlü məktub / mavi kilidli məktub) basanda açılır.
-   Yalnız pəncərəni göstərir. Jeton çıxmır, şəxsi çat sonra qoşulacaq (onAc funksiyası ilə).
+/* sexsi-mesaj.js - "Şəxsi mesaj" pəncərəsi + çatda Hamı/Gizli rejimi
+   Profil kartındakı gizli mesaj düyməsinə basanda açılır. "Aç" basılanda çatın yazı yerinin üstündə
+   "🌐 Hamı" və "🔒 Ad" seçimi çıxır. Gizli seçiləndə mesajı yalnız həmin oyunçu görür.
 
-   İSTİFADƏ:  window.SexsiMesaj.ac({ uid: "...", ad: "...", onAc: function (ctx) { ... } })
-              window.SexsiMesaj.bagla()
+   İSTİFADƏ:
+     SexsiMesaj.ac({ uid: "...", ad: "...", onAc: function (ctx) { ... } })
+     SexsiMesaj.bagla()
+
+   ÇAT KODU ÜÇÜN (chat.js):
+     SexsiMesaj.param()              -> {gizli:false}  və ya  {gizli:true, to:"uid"}   (göndərəndə)
+     SexsiMesaj.gelen(uid, ad)       -> mənə gizli mesaj gələndə çağır (qarşı tərəf cavab verə bilsin)
+     SexsiMesaj.gizliSinif(gizliMi)  -> mesaj elementinə əlavə ediləcək class ('sxm-gizli' və ya '')
+     SexsiMesaj.masaDeyisdi()        -> masa dəyişəndə çağır (icazələr sıfırlanır)
+     SexsiMesaj.icazeVarmi(uid)      -> bu oyunçuya gizli yaza bilərəmmi
 
    Qiyməti və günü dəyişmək üçün aşağıdakı CONFIG-ə bax. */
 (function () {
@@ -13,7 +21,9 @@
     qiymet: 1000,                         // şəxsi mesajın qiyməti (jeton)
     gun: 30,                              // neçə gün açıq qalır
     jetonSekil: 'images/bonus/coin.png',  // jeton ikonu
-    basliq: 'Şəxsi mesaj'
+    basliq: 'Şəxsi mesaj',
+    inputSelector: '#chatInput',          // çatın yazı xanasının selektoru (özününkünə uyğunlaşdır)
+    placeholderHami: 'Mesajı bura yaz'
   };
 
   /* Referans pəncərənin şrifti Inter-dir. Yalnız bir dəfə yüklənir (Roboto-nun yüklənməsi kimi, Google Fonts-dan). */
@@ -44,7 +54,18 @@
     '.sxm-go img{width:5.2vw;height:auto;margin-left:1.3vw}' +
     '.sxm-no{width:22.1vw;background:#e8e3fa;color:#5b4a8e}' +
     '@keyframes sxmFade{from{opacity:0}to{opacity:1}}' +
-    '@keyframes sxmIn{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}';
+    '@keyframes sxmIn{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}' +
+
+    /* Hamı / Gizli seçim paneli (çatın yazı xanasının üstündə) */
+    '.sxm-bar{display:flex;gap:2vw;padding:2vw 3vw;background:#fff;border-top:.19vw solid #e4e2ed;' +
+      'font-family:Inter,Roboto,Arial,sans-serif;overflow-x:auto;-webkit-tap-highlight-color:transparent}' +
+    '.sxm-bar button{flex:none;height:8vw;border:0;border-radius:4vw;padding:0 3.5vw;font-family:inherit;' +
+      'font-weight:700;font-size:3.6vw;background:#efecf7;color:#5b4a8e;white-space:nowrap}' +
+    '.sxm-bar button.on{background:#7b5bd6;color:#fff}' +
+
+    /* Gizli mesajın fonu - adi mesajlardan fərqlənsin deyə. Mesaj elementinə 'sxm-gizli' class-ı verilir */
+    '.sxm-gizli{background:#efe6ff!important;border:.3vw solid #b9a3f0!important;border-radius:3vw!important;position:relative}' +
+    '.sxm-gizli::before{content:"🔒 Gizli";display:block;font-size:2.8vw;font-weight:700;color:#7b5bd6;margin-bottom:.4vw}';
   var st = document.createElement('style');
   st.id = 'sxm-css';
   st.textContent = CSS;
@@ -52,6 +73,56 @@
 
   var X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="#584c70" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 3.5l17 17M20.5 3.5l-17 17"/></svg>';
   var ov = null;
+
+  /* ---- Gizli çat rejimi ---- */
+  var icazeli = {};   // bu masada gizli yaza biləcəyim oyunçular {uid: ad}
+  var aktiv = null;   // hazırda seçilmiş gizli hədəf {uid, ad}; null = Hamı
+  var bar = null;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  }
+
+  function inp() { return document.querySelector(CONFIG.inputSelector); }
+
+  function placeholder() {
+    var i = inp();
+    if (i) i.placeholder = aktiv ? (aktiv.ad + ' adlı oyunçuya gizli yaz') : CONFIG.placeholderHami;
+  }
+
+  function renderBar() {
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'sxm-bar';
+      var i = inp();
+      var host = i && (i.parentElement || i);
+      if (host && host.parentNode) host.parentNode.insertBefore(bar, host);
+      else {
+        bar.style.cssText += ';position:fixed;left:0;right:0;bottom:18vw;z-index:10000';
+        document.body.appendChild(bar);
+      }
+    }
+    var h = '<button data-m="hami" class="' + (aktiv ? '' : 'on') + '">🌐 Hamı</button>';
+    Object.keys(icazeli).forEach(function (uid) {
+      h += '<button data-m="' + esc(uid) + '" class="' + (aktiv && aktiv.uid === uid ? 'on' : '') + '">🔒 ' + esc(icazeli[uid]) + '</button>';
+    });
+    bar.innerHTML = h;
+    Array.prototype.forEach.call(bar.querySelectorAll('button'), function (b) {
+      b.onclick = function () {
+        var m = b.getAttribute('data-m');
+        aktiv = (m === 'hami') ? null : { uid: m, ad: icazeli[m] };
+        renderBar();
+      };
+    });
+    placeholder();
+  }
+
+  function baslat(ctx) {
+    if (!ctx || !ctx.uid) return;
+    icazeli[ctx.uid] = ctx.ad || 'Oyunçu';
+    aktiv = { uid: ctx.uid, ad: icazeli[ctx.uid] };
+    renderBar();
+  }
 
   function bagla() {
     if (ov) { ov.remove(); ov = null; }
@@ -86,9 +157,34 @@
     ov.querySelector('.sxm-no').onclick = bagla;
     ov.querySelector('.sxm-go').onclick = function () {
       bagla();
+      baslat(ctx);   // çatda Hamı/Gizli paneli çıxır, gizli seçilir
       if (typeof opt.onAc === 'function') opt.onAc(ctx);
     };
   }
 
-  window.SexsiMesaj = { ac: ac, bagla: bagla, CONFIG: CONFIG };
+  window.SexsiMesaj = {
+    ac: ac,
+    bagla: bagla,
+    CONFIG: CONFIG,
+
+    /* Göndərərkən: {gizli:false} və ya {gizli:true, to:"uid"} */
+    param: function () {
+      return aktiv ? { gizli: true, to: aktiv.uid } : { gizli: false };
+    },
+    /* Mənə gizli mesaj gələndə: qarşı tərəf rejimi almasa belə, cavab verə bilər */
+    gelen: function (uid, ad) {
+      if (!uid) return;
+      icazeli[uid] = ad || icazeli[uid] || 'Oyunçu';
+      renderBar();
+    },
+    /* Mesaj elementinə əlavə etmək üçün class */
+    gizliSinif: function (gizliMi) { return gizliMi ? 'sxm-gizli' : ''; },
+    icazeVarmi: function (uid) { return !!icazeli[uid]; },
+    /* Masa dəyişəndə hamısı sıfırlanır; yenidən yazmaq üçün Aç ilə təzədən başlamaq lazımdır */
+    masaDeyisdi: function () {
+      icazeli = {}; aktiv = null;
+      if (bar) { bar.remove(); bar = null; }
+      placeholder();
+    }
+  };
 })();
