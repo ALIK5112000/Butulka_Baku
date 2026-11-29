@@ -155,6 +155,7 @@ async function sekilRamkalar() {
 }
 
 const cari = cariOyuncu();
+const YOX = "__yox";   // "Ramkasız" seçimi (aktiv ramkanı götürmək üçün)
 let p = {}, jeton = 0, sahib = {}, aktiv = "";
 let sec = RAMKALAR[0].id, period = "h";
 
@@ -190,6 +191,7 @@ st.textContent =
   "#ramkaOv .zl::-webkit-scrollbar{display:none}" +
   "#ramkaOv .th{position:relative;flex:none;width:12vw;height:12vw;border-radius:2.2vw;box-sizing:border-box;cursor:pointer;background:#2b2b2b}" +
   "#ramkaOv .th.s{outline:.6vw solid #fff;outline-offset:.2vw}" +
+  "#ramkaOv .th.yox{display:flex;align-items:center;justify-content:center;font-size:6vw;color:#ccc;border:.4vw dashed #777;background:transparent}" +
   "#ramkaOv .th i{position:absolute;right:-1vw;top:-1vw;width:4.6vw;height:4.6vw;border-radius:50%;background:#8cc63f;color:#fff;font-size:3vw;font-style:normal;display:flex;align-items:center;justify-content:center}" +
   "#ramkaOv .bos{font-size:2.6vw;color:#aaa;padding:3vw 0;text-align:center}" +
   // aşağı bar (adı .rbar: səhifədəki başqa .bar qaydası ilə toqquşmasın deyə; transform/right/bottom/margin sıfırlanıb)
@@ -227,7 +229,8 @@ const sira = (v) => (v ? "<small>" + esc(v) + " sıra</small>" : "");
 const sr = (ik, renk, n, s) => '<div class="sr"><span>' + ik + '</span><b style="color:' + renk + '">' + fmt(n) + "</b>" + sira(s) + "</div>";
 
 function ciz() {
-  const r = RAMKALAR.find((x) => x.id === sec);
+  const yox = sec === YOX;
+  const r = yox ? null : RAMKALAR.find((x) => x.id === sec);
   const m = melumat(p, cari);
 
   // ===== Profil kartı: oyunçunun öz canlı məlumatları + seçilən ramka =====
@@ -250,12 +253,18 @@ function ciz() {
     if (m.meftun.foto) mf.querySelector(".av").style.backgroundImage = "url(" + JSON.stringify(m.meftun.foto) + ")";
   } else { mf.style.display = "none"; mf.innerHTML = ""; }
 
-  // ===== Sağ zolaq: bütün ramkalar (hər kiçik şəkildə oyunçunun öz şəkli ramkanın içində görünür) =====
+  // ===== Sağ zolaq: "Ramkasız" + bütün ramkalar (hər kiçik şəkildə oyunçunun öz şəkli ramkanın içində görünür) =====
   const zl = $("rZl");
   const kecen = zl.scrollTop;
   zl.innerHTML = "";
+  const y = document.createElement("div");
+  y.className = "th yox" + (yox ? " s" : "");
+  y.dataset.id = YOX;
+  y.innerHTML = "&#10006;";
+  if (!aktiv) { const i = document.createElement("i"); i.innerHTML = "&#10003;"; y.appendChild(i); }
+  zl.appendChild(y);
   if (!RAMKALAR.length) {
-    zl.innerHTML = '<div class="bos">Tezliklə</div>';
+    zl.insertAdjacentHTML("beforeend", '<div class="bos">Tezliklə</div>');
   } else {
     RAMKALAR.forEach((x) => {
       const d = document.createElement("div");
@@ -278,6 +287,12 @@ function ciz() {
   zl.scrollTop = kecen;
 
   // ===== Aşağı bar =====
+  $("rQH").style.display = $("rQA").style.display = yox ? "none" : "";
+  if (yox) {
+    $("rAd").innerHTML = "Ramkasız<small>" + (aktiv ? "Ramka çıxarılacaq" : "Ramka yoxdur") + "</small>";
+    $("rAl").textContent = aktiv ? "ÇIXAR" : "—";
+    return;
+  }
   if (!r) {
     $("rAd").innerHTML = "Tezliklə";
     $("rQH").textContent = ""; $("rQA").textContent = ""; $("rAl").textContent = "—";
@@ -293,9 +308,18 @@ function ciz() {
 }
 
 async function al() {
-  const r = RAMKALAR.find((x) => x.id === sec);
-  if (!r || !cari || !cari.docId) return;
+  if (!cari || !cari.docId) return;
   const ref = doc(fsdb, "users", cari.docId);
+
+  // "Ramkasız": aktiv ramkanı götürür (alınmış günlər itmir)
+  if (sec === YOX) {
+    if (!aktiv) return;
+    try { await updateDoc(ref, { aktivRamka: "" }); } catch (e) { alert("Xəta baş verdi, yenidən cəhd edin"); }
+    return;
+  }
+
+  const r = RAMKALAR.find((x) => x.id === sec);
+  if (!r) return;
   const q = qalanGun(r.id);
 
   if (q && aktiv !== r.id) {                       // artıq alınıb, sadəcə taxır
@@ -338,7 +362,7 @@ function yenile() {
     RAMKALAR = l;
     const a = RAMKALAR.find((x) => x.id === aktiv && qalanGun(x.id));
     const f = RAMKALAR.find((x) => x.id === sec) || a || RAMKALAR[0];
-    sec = f.id;
+    sec = sec === YOX ? YOX : f.id;
     ciz();
     document.dispatchEvent(new Event("ramka-yuklendi"));   // açıq profil kartı ramkanı tapsın
   }).catch(() => {});
@@ -364,6 +388,7 @@ $("rAl").onclick = al;
 yenile();
 
 // Başqa fayllar (məs. masadakı profil kartı) üçün: oyunçunun aktiv ramkasını qaytarır
+// aktivRamka boşdursa (Ramkasız) null qaytarır
 window.ramkaAktivTap = (pp) => {
   const id = pp && pp.aktivRamka;
   const b = pp && pp.ramkalar && pp.ramkalar[id];
