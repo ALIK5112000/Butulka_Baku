@@ -5,6 +5,7 @@ import { doc, onSnapshot, updateDoc, runTransaction, collection, query, where, g
 import { ref, onValue, onChildAdded, push, serverTimestamp, set, remove } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import { topMu, topDeyis, TOP_RENG } from "./top-oyuncular.js";
 import { lentHtml } from "./lent-stiller.js";
+import "./sexsi-mesaj.js";   /* "Şəxsi mesaj" pəncərəsi (window.SexsiMesaj), gizli mesaj düyməsinə basanda açılır */
 
 /* ================= DONMA VAXTI YOXLAMA VƏ BƏRPA ================= */
 const FREEZE_FIELD_MAP = {
@@ -698,11 +699,16 @@ async function sikayetGonder(tip) {
   }
 }
 
-/* GİZLİ MESAJ düyməsi: oyunçu masada və oyunda olmalıdır. Pəncərə sonra əlavə olunacaq */
+/* GİZLİ MESAJ düyməsi: oyunçu masada və oyunda olmalıdır. Kart bağlanır və "Şəxsi mesaj" pəncərəsi açılır (sexsi-mesaj.js).
+   "Aç" düyməsi hələ jeton çıxmır, şəxsi çat sonra qoşulacaq */
 function gizliMesaj() {
-  const uid = ownerUid;
+  const uid = ownerUid, ad = sonD ? pick(sonD, ["username"]) : "";
   if (!uid || uid === MEN || !masadaMi(uid)) return;
-  toast("Gizli mesaj tezliklə");
+  if (!window.SexsiMesaj) { toast("Gizli mesaj tezliklə"); return; }
+  bagla();
+  if (window.HediyyePanel) window.HediyyePanel.bagla();
+  if (window.SmaylPanel) window.SmaylPanel.bagla();
+  window.SexsiMesaj.ac({ uid, ad, onAc: () => toast("Gizli mesaj tezliklə") });
 }
 
 function mesajYaz() {
