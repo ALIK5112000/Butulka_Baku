@@ -447,6 +447,7 @@ function inside(el, x, y) {
 }
 let lastOpen = 0;
 window.addEventListener('click', e => {
+  if (!e.isTrusted) return; // kodla edilən klikləri (məs. dugme.click()) nəzərə alma: koordinatları 0,0 olur
   if (ov.classList.contains('open') || Date.now() - lastOpen < 400) return;
   if (inside(document.getElementById('urekBtn'), e.clientX, e.clientY) || inside(document.getElementById('urekSayi'), e.clientX, e.clientY)) {
     lastOpen = Date.now();
