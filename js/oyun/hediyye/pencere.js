@@ -7,8 +7,6 @@
     window.HediyyeRejimi = 'auto';
     window.HediyyeKateqoriya = 'tum';
 
-    let ozSmaylAciqdir = false; // Öz şəklinə 1-ci dəfə toxunanda true olur
-
     // Öz UID-imizi tapmaq üçün yardımçı
     function menimUidTap() {
         try {
@@ -451,34 +449,18 @@
         }
     }
 
-    // Öz şəklinə toxunanda smayl.js panelini açıb-bağlamaq
-    function smaylPaneliAc() {
-        const smayPanel = document.getElementById('smayPanel');
-        const smayBtn = document.getElementById('smayBtn');
-        if (smayBtn) {
-            // Əgər panel gizlidirsə düyməyə klikləyib açırıq
-            const gorunur = smayPanel && (smayPanel.classList.contains('open') || smayPanel.classList.contains('aktiv') || smayPanel.style.display === 'block' || smayPanel.style.display === 'flex' || smayPanel.offsetHeight > 0);
-            if (!gorunur) {
-                smayBtn.click();
-            }
-        }
-        ozSmaylAciqdir = true;
-    }
-
-    function smaylPaneliBagla() {
-        const smayPanel = document.getElementById('smayPanel');
-        const smayBtn = document.getElementById('smayBtn');
-        const gorunur = smayPanel && (smayPanel.classList.contains('open') || smayPanel.classList.contains('aktiv') || smayPanel.style.display === 'block' || smayPanel.style.display === 'flex' || smayPanel.offsetHeight > 0);
-        if (gorunur && smayBtn) {
-            smayBtn.click();
-        }
-        ozSmaylAciqdir = false;
+    // smayl.js panelinin açıq olub-olmadığını yoxlamaq
+    function smaylAciqdirmi() {
+        const spRoot = document.querySelector('.sp-root');
+        return !!(spRoot && spRoot.classList.contains('open'));
     }
 
     // Pəncərəni açmaq və bağlamaq
     window.HediyyePenceresiAc = function (oyuncuMelumat) {
         htmlYarat();
-        smaylPaneliBagla();
+        if (window.SmaylPanel && typeof window.SmaylPanel.bagla === 'function') {
+            window.SmaylPanel.bagla();
+        }
         window.SecilmisHediyyeOyuncu = oyuncuMelumat;
         window.HediyyeSayi = 1;
         const saySpan = document.getElementById('hediyye-say-reqem');
@@ -517,23 +499,29 @@
             if (toxunulanUid && menimUid && String(toxunulanUid) === String(menimUid)) {
                 if (pencereAciqdir) window.HediyyePenceresiBagla();
 
-                // 2-ci toxunuşdursa -> Smayl panelini bağla və Profil Kartını (profile-modal.js) aç!
-                if (ozSmaylAciqdir) {
-                    smaylPaneliBagla();
+                // 2-ci toxunuşdursa (smayl paneli artıq açıqdırsa) -> Smaylı bağla və Profil Kartını (profile-modal.js) aç!
+                if (smaylAciqdirmi()) {
+                    if (window.SmaylPanel && typeof window.SmaylPanel.bagla === 'function') {
+                        window.SmaylPanel.bagla();
+                    }
                     return; // stopPropagation etmirik ki, profile-modal.js açılsın
                 }
 
-                // 1-ci toxunuşdursa -> Profil kartını dayandır, smayl.js-i aç!
+                // 1-ci toxunuşdursa -> Profil kartını dayandır, smayl.js panelini aç!
                 e.stopImmediatePropagation();
                 e.stopPropagation();
                 e.preventDefault();
-                smaylPaneliAc();
+                if (window.SmaylPanel && typeof window.SmaylPanel.ac === 'function') {
+                    window.SmaylPanel.ac();
+                }
                 return;
             }
 
             // 2. BAŞQASININ ŞƏKLİNƏ TOXUNDUQDA:
             if (toxunulanUid) {
-                if (ozSmaylAciqdir) smaylPaneliBagla();
+                if (smaylAciqdirmi() && window.SmaylPanel && typeof window.SmaylPanel.bagla === 'function') {
+                    window.SmaylPanel.bagla();
+                }
 
                 // 2-ci toxunuşdursa -> Hədiyyə pəncərəsini bağla və oyunçunun Profil Kartını aç!
                 if (pencereAciqdir && window.SecilmisHediyyeOyuncu && String(window.SecilmisHediyyeOyuncu.uid) === String(toxunulanUid)) {
@@ -560,12 +548,6 @@
             const icinde = e.target.closest('#hediyye-alt-pencere') || e.target.closest('#hediyye-ust-bar');
             if (!icinde) {
                 window.HediyyePenceresiBagla();
-            }
-        }
-        if (ozSmaylAciqdir) {
-            const smayIcinde = e.target.closest('#smayPanel') || e.target.closest('#smayBtn');
-            if (!smayIcinde) {
-                smaylPaneliBagla();
             }
         }
     }, true);
