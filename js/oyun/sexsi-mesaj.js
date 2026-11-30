@@ -1,32 +1,32 @@
-/* sexsi-mesaj.js - "Şəxsi mesaj" pəncərəsi + çatın yazı xanasında Hamı/Gizli seçimi + səs yazısı
-   Profil kartındakı gizli mesaj düyməsinə basanda açılır. "Aç" basılanda balansda 1000 jeton varsa
-   çıxılır və rejim 30 gün aktiv olur. Jeton çatmırsa "Kifayət qədər jetonunuz yoxdur" yazılır.
-   Aktiv müddət bitməyibsə, "Aç" yenidən pul çıxmadan rejimi açır.
-   "Aç" basılanda yazı xanasının içində "🌐 Hamı ▾" seçimi çıxır (basanda Hamı / Gizli siyahısı açılır).
-   Gizli seçiləndə yazı xanasında smayliyin solunda 🎤 düyməsi görünür:
-   basılı saxla = səs yazır, burax = göndərilir, sola sürüşdür = ləğv.
+/* sexsi-mesaj.js - Gizli (şəxsi) mesaj rejimi + çatın yazı xanasında Hamı/Gizli seçimi + səs yazısı
+
+   Yazı xanasının yanında HƏMİŞƏ "🌐 Hamı ▾" seçimi görünür.
+   - Rejim ALINMAYIBSA: seçimdə "🔒 Gizli · 1000 jeton" çıxır, basanda "Aç" pəncərəsi açılır.
+     "Aç" basılanda balansdan 1000 jeton çıxılır və rejim 30 gün aktiv olur (users/{docId}.gizliBitme).
+     Jeton çatmırsa "Kifayət qədər jetonunuz yoxdur" yazılır.
+   - Rejim ALINIBSA (30 gün ərzində): seçimdə oyunçuların adları çıxır, istədiyin adı seç və gizli yaz.
+     Profil kartındakı gizli mesaj düyməsi və ya çatda ada toxunmaq da həmin oyunçunu seçir.
+   Gizli seçiləndə smayliyin solunda 🎤 çıxır: basılı saxla = səs yazır, burax = göndərilir, sola sürüşdür = ləğv.
+   Bu fayl type="module" ilə yüklənməlidir.
 
    İSTİFADƏ:
-     SexsiMesaj.ac({ uid: "...", ad: "...", onAc: function (ctx) { ... } })
+     SexsiMesaj.ac({ uid: "...", ad: "...", onAc: function (ctx) { ... } })   // profil kartındakı düymə
+     SexsiMesaj.sec(uid, ad)         // çatda ada toxunanda: rejim varsa seçir, yoxsa "Aç" pəncərəsi
+     SexsiMesaj.oyuncu(uid, ad)      // masadakı oyunçunu siyahıya əlavə et (seçimdə görünsün)
      SexsiMesaj.bagla()
-
-   JETON: users/{docId} sənədindən 'jetons' azalır, 30 günün bitmə vaxtı eyni transaksiyada
-   users/{docId}.gizliMesaj.{hədəfUid} sahəsinə yazılır (ramka mağazası ilə eyni üsul).
-   Bu fayl type="module" ilə yüklənməlidir:  <script type="module" src="js/oyun/sexsi-mesaj.js"></script>
 
    ÇAT KODU ÜÇÜN (chat.js):
      SexsiMesaj.param()              -> {gizli:false}  və ya  {gizli:true, to:"uid", ad:"Ad"}
-     SexsiMesaj.gelen(uid, ad)       -> mənə gizli mesaj gələndə (qarşı tərəf cavab verə bilsin)
+     SexsiMesaj.gelen(uid, ad)       -> mənə gizli mesaj gələndə (rejimi almasam da cavab verə bilim)
      SexsiMesaj.gizliSinif(gizliMi)  -> mesaj elementinə class ('sxm-gizli' və ya '')
-     SexsiMesaj.masaDeyisdi()        -> seçimi sıfırlayır (alınmış 30 gün saxlanır)
-     SexsiMesaj.icazeVarmi(uid)      -> bu oyunçuya gizli yaza bilərəmmi
-     SexsiMesaj.aktivMi(uid)         -> bu oyunçu üçün 30 gün hələ bitməyib?
+     SexsiMesaj.masaDeyisdi()        -> masadakı oyunçu siyahısını və seçimi sıfırlayır (30 gün saxlanır)
+     SexsiMesaj.aktivMi()            -> 30 günlük rejim hələ bitməyib?
    Səs: window.CatGizliSes({data, sure, to, ad}) (chat.js-də) çağırılır.
 
    Qiyməti və günü dəyişmək üçün aşağıdakı CONFIG-ə bax. */
 import { fsdb } from "../core/firebase.js";
 import { cariOyuncu } from "./yardimci.js";
-import { doc, getDoc, runTransaction, FieldPath } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { doc, getDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const cari = cariOyuncu();
 
@@ -92,6 +92,7 @@ const cari = cariOyuncu();
     '.sxm-menu button{display:block;width:100%;height:9.4vw;border:0;background:none;padding:0 4.2vw;text-align:left;font-family:inherit;' +
       'font-weight:700;font-size:3.6vw;color:#282136;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.sxm-menu button.on{background:#f1ecff;color:#7b5bd6}' +
+    '.sxm-menu button.hint{height:auto;padding:2vw 4.2vw;white-space:normal;font-weight:500;font-size:3vw;color:#999}' +
 
     /* Mikrofon düyməsi (smayliyin solunda) */
     '.sxm-mic{flex:none;width:6.6vw;height:6.6vw;border:0;border-radius:50%;background:#e9e9ec;color:#777;padding:0;margin:0 1.6vw 0 0;' +
@@ -112,60 +113,50 @@ const cari = cariOyuncu();
   var MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>';
   var ov = null;
 
-  /* ---- Alınmış (ödənilmiş) günlər: {uid: bitmeMs} ---- */
-  var alinmis = {};
+  /* ---- Rejimin bitmə vaxtı (ms). 0 = alınmayıb ---- */
+  var bitme = 0;
   var GUN_MS = 24 * 60 * 60 * 1000;
 
-  function saxlamaAcar() { return 'sxm_alinmis_' + CONFIG.menUid(); }
+  function saxlamaAcar() { return 'sxm_bitme_' + CONFIG.menUid(); }
 
   function alinmisOxu() {
     try {
-      var j = localStorage.getItem(saxlamaAcar());
-      if (j) {
-        var o = JSON.parse(j);
-        if (o && typeof o === 'object') {
-          Object.keys(o).forEach(function (k) { if (!alinmis[k] || alinmis[k] < o[k]) alinmis[k] = o[k]; });
-        }
-      }
+      var n = Number(localStorage.getItem(saxlamaAcar()));
+      if (n > bitme) bitme = n;
     } catch (e) {}
   }
 
-  function alinmisYaz(uid) {
-    try { localStorage.setItem(saxlamaAcar(), JSON.stringify(alinmis)); } catch (e) {}
-    try {
-      if (window.SexsiMesajDB && typeof window.SexsiMesajDB.yaz === 'function') window.SexsiMesajDB.yaz(uid, alinmis[uid]);
-    } catch (e) {}
+  function alinmisYaz() {
+    try { localStorage.setItem(saxlamaAcar(), String(bitme)); } catch (e) {}
   }
 
-  function aktivMi(uid) {
-    return !!(uid && alinmis[uid] && alinmis[uid] > Date.now());
-  }
+  function aktivMi() { return bitme > Date.now(); }
 
-  function qalanGun(uid) {
-    if (!aktivMi(uid)) return 0;
-    return Math.max(1, Math.ceil((alinmis[uid] - Date.now()) / GUN_MS));
-  }
-
-  /* ---- Jeton ödənişi: users/{docId}.jetons azalır + gizliMesaj.{uid} bitmə vaxtı yazılır (bir transaksiya) ---- */
-  function odenis(uid) {
+  /* ---- Jeton ödənişi: users/{docId}.jetons azalır + gizliBitme yazılır (bir transaksiya) ---- */
+  function odenis() {
     if (!cari || !cari.docId) return Promise.resolve({ ok: false, sebeb: 'sistem' });
     var ref = doc(fsdb, 'users', cari.docId);
     return runTransaction(fsdb, async function (tx) {
       var d = (await tx.get(ref)).data() || {};
+      var indi = Date.now();
+      if (Number(d.gizliBitme) > indi) return { s: 'var', b: Number(d.gizliBitme) };   // başqa cihazdan artıq alınıb
       var ja = ('jetons' in d) ? 'jetons' : (('jeton' in d) ? 'jeton' : 'jetons');
       var var_ = Number(d[ja]) || 0;
-      if (var_ < CONFIG.qiymet) return 'az';
-      var args = [ref, ja, var_ - CONFIG.qiymet];
-      if (uid) args.push(new FieldPath('gizliMesaj', String(uid)), Date.now() + CONFIG.gun * GUN_MS);
-      tx.update.apply(tx, args);
-      return 'ok';
+      if (var_ < CONFIG.qiymet) return { s: 'az' };
+      var yeni = indi + CONFIG.gun * GUN_MS;
+      var up = {};
+      up[ja] = var_ - CONFIG.qiymet;
+      up.gizliBitme = yeni;
+      tx.update(ref, up);
+      return { s: 'ok', b: yeni };
     }).then(function (r) {
-      return r === 'ok' ? { ok: true } : { ok: false, sebeb: 'az' };
+      return r.s === 'az' ? { ok: false, sebeb: 'az' } : { ok: true, b: r.b };
     }).catch(function () { return { ok: false, sebeb: 'xeta' }; });
   }
 
   /* ---- Gizli çat rejimi ---- */
-  var icazeli = {};   // bu masada gizli yaza biləcəyim oyunçular {uid: ad}
+  var icazeli = {};   // bu masada tanıdığım oyunçular {uid: ad}
+  var cavab = {};     // mənə gizli yazanlar {uid: true} - rejimi almasam da cavab verə bilərəm
   var aktiv = null;   // hazırda seçilmiş gizli hədəf {uid, ad}; null = Hamı
   var chip = null, mic = null, menuOv = null, menu = null;
 
@@ -186,6 +177,10 @@ const cari = cariOyuncu();
     if (menuOv) { menuOv.remove(); menuOv = null; }
   }
 
+  function siyahi() {
+    return Object.keys(icazeli).filter(function (uid) { return aktivMi() || cavab[uid]; });
+  }
+
   function menuAc() {
     if (!chip) return;
     menuBagla();
@@ -195,9 +190,15 @@ const cari = cariOyuncu();
     menu = document.createElement('div');
     menu.className = 'sxm-menu';
     var h = '<button data-m="hami" class="' + (aktiv ? '' : 'on') + '">🌐 Hamı</button>';
-    Object.keys(icazeli).forEach(function (uid) {
+    var lst = siyahi();
+    lst.forEach(function (uid) {
       h += '<button data-m="' + esc(uid) + '" class="' + (aktiv && aktiv.uid === uid ? 'on' : '') + '">🔒 ' + esc(icazeli[uid]) + '</button>';
     });
+    if (!aktivMi()) {
+      h += '<button data-m="__al">🔒 Gizli · ' + CONFIG.qiymet + ' jeton</button>';
+    } else if (!lst.length) {
+      h += '<button class="hint" disabled>Oyunçu seçmək üçün çatda adına və ya profilinə toxun</button>';
+    }
     menu.innerHTML = h;
     document.body.appendChild(menuOv);
     document.body.appendChild(menu);
@@ -207,26 +208,20 @@ const cari = cariOyuncu();
     Array.prototype.forEach.call(menu.querySelectorAll('button'), function (b) {
       b.onclick = function () {
         var m = b.getAttribute('data-m');
-        aktiv = (m === 'hami') ? null : { uid: m, ad: icazeli[m] };
+        if (!m) return;
         menuBagla();
+        if (m === '__al') { ac({}); return; }
+        aktiv = (m === 'hami') ? null : { uid: m, ad: icazeli[m] };
         uiGuncelle();
       };
     });
   }
 
-  /* Yazı xanasının içinə: solda Hamı/Gizli seçimi, sağda (smayliyin solunda) mikrofon */
+  /* Yazı xanasının içinə: solda Hamı/Gizli seçimi (həmişə), sağda (smayliyin solunda) mikrofon (gizli seçiləndə) */
   function uiGuncelle() {
     var i = inp();
     if (!i) return;
-    var var_ = Object.keys(icazeli).length > 0;
-    if (!var_) {
-      sesDayan(true);
-      if (chip) { chip.remove(); chip = null; }
-      if (mic) { mic.remove(); mic = null; }
-      menuBagla();
-      placeholder();
-      return;
-    }
+    if (aktiv && !aktivMi() && !cavab[aktiv.uid]) aktiv = null;   // müddət bitib
     if (!chip || !chip.isConnected) {
       chip = document.createElement('button');
       chip.type = 'button';
@@ -345,8 +340,20 @@ const cari = cariOyuncu();
     bagla();
     alinmisOxu();
     var ctx = { uid: opt.uid || null, ad: opt.ad || '', qiymet: CONFIG.qiymet, gun: CONFIG.gun };
+
+    /* Rejim artıq alınıbsa: dialoq yoxdur, pul çıxmır */
+    if (aktivMi()) {
+      if (ctx.uid) {
+        baslat(ctx);
+        if (typeof opt.onAc === 'function') opt.onAc(ctx);
+      } else {
+        uiGuncelle();
+        menuAc();
+      }
+      return;
+    }
+
     var coin = '<img src="' + CONFIG.jetonSekil + '" alt="" draggable="false">';
-    var artiqAktiv = aktivMi(ctx.uid);
     ov = document.createElement('div');
     ov.className = 'sxm-ov';
     ov.setAttribute('role', 'dialog');
@@ -360,15 +367,14 @@ const cari = cariOyuncu();
         '</div>' +
         '<div class="sxm-body">Masada istədiyin oyunçuya şəxsi yaz - mesajı yalnız siz ikiniz görürsünüz. ' +
           CONFIG.qiymet + ' ' + coin + ' / ' + CONFIG.gun + ' gün. Ümumi çata adi mesaj düyməsi ilə yazılır.</div>' +
-        (artiqAktiv ? '<div class="sxm-info">Bu oyunçu üçün aktivdir: ' + qalanGun(ctx.uid) + ' gün qalıb. Pul çıxılmayacaq.</div>' : '') +
         '<div class="sxm-err" style="display:none"></div>' +
         '<div class="sxm-foot">' +
-          '<button class="sxm-go">' + (artiqAktiv ? 'Aç' : 'Aç · ' + CONFIG.qiymet + coin) + '</button>' +
+          '<button class="sxm-go">Aç · ' + CONFIG.qiymet + coin + '</button>' +
           '<button class="sxm-no">Ləğv et</button>' +
         '</div>' +
       '</div>';
     document.body.appendChild(ov);
-    var cari = ov;   // pəncərə bağlanıb yenisi açılarsa köhnə cavab qarışmasın
+    var cari_ov = ov;   // pəncərə bağlanıb yenisi açılarsa köhnə cavab qarışmasın
     var goBtn = ov.querySelector('.sxm-go');
     var errEl = ov.querySelector('.sxm-err');
     var mesgul = false;
@@ -379,7 +385,8 @@ const cari = cariOyuncu();
     }
     function bitir() {
       bagla();
-      baslat(ctx);   // yazı xanasında Hamı/Gizli seçimi və mikrofon çıxır, gizli seçilir
+      if (ctx.uid) baslat(ctx);   // oyunçu seçilib: Gizli seçilir, mikrofon çıxır
+      else { uiGuncelle(); setTimeout(menuAc, 60); }   // oyunçu seçilməyib: siyahı açılır
       if (typeof opt.onAc === 'function') opt.onAc(ctx);
     }
 
@@ -388,34 +395,32 @@ const cari = cariOyuncu();
     ov.querySelector('.sxm-no').onclick = function () { if (!mesgul) bagla(); };
     goBtn.onclick = function () {
       if (mesgul) return;
-      if (!ctx.uid) return;
       errEl.style.display = 'none';
-      if (aktivMi(ctx.uid)) { bitir(); return; }   // 30 gün bitməyib, pul çıxmır
       mesgul = true;
       goBtn.disabled = true;
-      odenis(ctx.uid).then(function (n) {
-        if (ov !== cari) return;   // pəncərə artıq yoxdur
+      odenis().then(function (n) {
+        if (n.ok) { bitme = n.b; alinmisYaz(); }   // pul çıxıbsa müddət mütləq yadda qalsın
+        if (ov !== cari_ov) return;   // pəncərə artıq yoxdur
         mesgul = false;
         goBtn.disabled = false;
         if (!n.ok) {
           xeta(n.sebeb === 'az' ? CONFIG.yetmirMesaj : (n.sebeb === 'sistem' ? CONFIG.sistemMesaj : CONFIG.xetaMesaj));
           return;
         }
-        alinmis[ctx.uid] = Date.now() + CONFIG.gun * GUN_MS;
-        alinmisYaz(ctx.uid);
         bitir();
       });
     };
   }
 
   alinmisOxu();
-  /* Alınmış günləri bazadan bir dəfə oxuyur (cihaz dəyişəndə də qalsın), dinləmir - kvota yeməsin */
+  /* Rejimin bitmə vaxtını bazadan bir dəfə oxuyur (cihaz dəyişəndə də qalsın), dinləmir - kvota yeməsin */
   if (cari && cari.docId) {
     getDoc(doc(fsdb, 'users', cari.docId)).then(function (sn) {
-      var g = (sn.data() || {}).gizliMesaj;
-      if (g && window.SexsiMesaj) window.SexsiMesaj.alinmisYukle(g);
+      var g = Number((sn.data() || {}).gizliBitme);
+      if (g > bitme) { bitme = g; alinmisYaz(); }
     }).catch(function () {});
   }
+  uiGuncelle();   // seçim yazı xanasının yanında həmişə görünsün
 
   window.SexsiMesaj = {
     ac: ac,
@@ -424,31 +429,42 @@ const cari = cariOyuncu();
 
     /* Göndərərkən: {gizli:false} və ya {gizli:true, to:"uid", ad:"Ad"} */
     param: function () {
+      if (aktiv && !aktivMi() && !cavab[aktiv.uid]) { aktiv = null; uiGuncelle(); }
       return aktiv ? { gizli: true, to: aktiv.uid, ad: aktiv.ad } : { gizli: false };
     },
-    /* Mənə gizli mesaj gələndə: qarşı tərəf rejimi almasa belə, cavab verə bilər */
+    /* Masadakı oyunçunu siyahıya əlavə et (seçimdə görünsün) */
+    oyuncu: function (uid, ad) {
+      if (!uid) return;
+      icazeli[uid] = ad || icazeli[uid] || 'Oyunçu';
+    },
+    /* Çatda ada toxunanda: rejim varsa həmin oyunçuya keçir, yoxsa "Aç" pəncərəsi */
+    sec: function (uid, ad) {
+      if (!uid) return;
+      icazeli[uid] = ad || icazeli[uid] || 'Oyunçu';
+      alinmisOxu();
+      if (aktivMi() || cavab[uid]) { aktiv = { uid: uid, ad: icazeli[uid] }; uiGuncelle(); }
+      else ac({ uid: uid, ad: icazeli[uid] });
+    },
+    /* Mənə gizli mesaj gələndə: rejimi almasam belə, cavab verə bilərəm */
     gelen: function (uid, ad) {
       if (!uid) return;
       icazeli[uid] = ad || icazeli[uid] || 'Oyunçu';
+      cavab[uid] = true;
       uiGuncelle();
     },
     /* Mesaj elementinə əlavə etmək üçün class */
     gizliSinif: function (gizliMi) { return gizliMi ? 'sxm-gizli' : ''; },
-    icazeVarmi: function (uid) { return !!icazeli[uid]; },
-    /* Bu oyunçu üçün 30 günlük müddət hələ bitməyib? */
-    aktivMi: function (uid) { alinmisOxu(); return aktivMi(uid); },
-    /* Firebase-dən oxunan alınmış günləri bura ver: {uid: bitmeMs} */
-    alinmisYukle: function (obj) {
-      if (!obj || typeof obj !== 'object') return;
-      Object.keys(obj).forEach(function (k) {
-        var v = Number(obj[k]);
-        if (v && (!alinmis[k] || alinmis[k] < v)) alinmis[k] = v;
-      });
-      try { localStorage.setItem(saxlamaAcar(), JSON.stringify(alinmis)); } catch (e) {}
+    icazeVarmi: function (uid) { alinmisOxu(); return aktivMi() || !!cavab[uid]; },
+    /* 30 günlük rejim hələ bitməyib? */
+    aktivMi: function () { alinmisOxu(); return aktivMi(); },
+    /* Firebase-dən oxunan bitmə vaxtını bura ver (ms) */
+    alinmisYukle: function (n) {
+      n = Number(n);
+      if (n > bitme) { bitme = n; alinmisYaz(); }
     },
-    /* Masa dəyişəndə seçim sıfırlanır; ödənilmiş 30 gün saxlanır, yenidən "Aç" pulsuz açır (müddət bitməyibsə) */
+    /* Masa dəyişəndə oyunçu siyahısı və seçim sıfırlanır; ödənilmiş 30 gün qalır, Hamı/Gizli seçimi yerində durur */
     masaDeyisdi: function () {
-      icazeli = {}; aktiv = null;
+      icazeli = {}; cavab = {}; aktiv = null;
       uiGuncelle();
     }
   };
