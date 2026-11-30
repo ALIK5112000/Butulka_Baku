@@ -15,8 +15,8 @@
   var CFG = {
     // fayl yolları (oyun.html-ə görə)
     img:      'images/hediyye/opus.png',
-    sesUcus:  'sounds/hediyye/opus_ucus.mp3',
-    sesDusme: 'sounds/hediyye/opus_dusme.mp3',
+    sesUcus:  'sesler/opus_ucus.mp3',
+    sesDusme: 'sesler/opus_dusme.mp3',
     sesSeviyye: 1,
 
     // ---- videodan ----
