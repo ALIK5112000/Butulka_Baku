@@ -31,15 +31,19 @@ window.HediyyeElaveEt({
             : null;
 
         window.HediyyePenceresiBagla();   // hədiyyə pəncərəsini bağla
-        dugme.click();                    // oyunun öz klip seçim pəncərəsini aç
 
-        // Seçmədən bağlasa, hədəf qalıb sonrakı klipə yapışmasın
-        const mo = new MutationObserver(() => {
-            if (pen.hidden) {
-                window.__klipHedef = null;
-                mo.disconnect();
-            }
-        });
-        mo.observe(pen, { attributes: true, attributeFilter: ["hidden"] });
+        // Toxunuş/klik ardıcıllığı tam bitsin (bonus düyməsinə keçməsin), sonra klip pəncərəsini aç
+        setTimeout(() => {
+            dugme.click();   // oyunun öz klip seçim pəncərəsini aç
+
+            // Seçmədən bağlasa, hədəf qalıb sonrakı klipə yapışmasın
+            const mo = new MutationObserver(() => {
+                if (pen.hidden) {
+                    window.__klipHedef = null;
+                    mo.disconnect();
+                }
+            });
+            mo.observe(pen, { attributes: true, attributeFilter: ["hidden"] });
+        }, 350);
     }
 });
