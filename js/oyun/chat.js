@@ -71,10 +71,15 @@ function mesajHedefi(m) {
   return tapilan;
 }
 
-// Yazı xanasına "Ad, " əlavə edir (həmin oyunçuya müraciət).
 // Çatda ada toxunanda da, profil kartındakı mavi məktub düyməsində də bu işləyir.
+// - Menyuda "Gizli" seçilibsə (sexsi-mesaj.js): həmin oyunçu gizli yazının hədəfi olur, mesaj ona gizli gedir.
+// - Seçilməyibsə: yazı xanasına "Ad, " əlavə olunur (həmin oyunçuya müraciət, əvvəlki kimi).
 function hedefeYaz(ad, uid) {
   if (!ad) return;
+  if (uid && window.SexsiMesaj && window.SexsiMesaj.sec && window.SexsiMesaj.sec(uid, ad)) {
+    inp.focus();
+    return;
+  }
   if (uid) adUid.set(ad, uid); // oyunçu hələ çatda yazmasa belə mesajın kimə getdiyi bilinsin
   const mur = ad + ", ";
   if (!inp.value.startsWith(mur)) inp.value = mur + inp.value;
@@ -565,8 +570,8 @@ onChildAdded(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
   a.dataset.cins = m.cins || "";
   a.dataset.vip = m.vip ? "1" : "";
   a.style.color = adRengiTop(m.uid, m.cins, m.vip);
-  a.textContent = (m.vip ? "👑 " : "") + m.ad + ": ";
-  // Ada toxunanda yazı xanasına "Ad, " əlavə olunur (həmin oyunçuya müraciət üçün)
+  a.textContent = m.ad + ": ";   // VIP oyunçunun adından əvvəl tac ikonu çıxmır (VIP rəngi qalır)
+  // Ada toxunanda: Gizli seçilibsə həmin oyunçuya gizli yazılır, yoxsa yazı xanasına "Ad, " əlavə olunur
   if (!cari || m.uid !== cari.docId) {
     a.style.cursor = "pointer";
     a.onclick = () => hedefeYaz(m.ad, m.uid);
@@ -685,8 +690,8 @@ if (cari && cari.docId) {
     a.dataset.cins = m.cins || "";
     a.dataset.vip = m.vip ? "1" : "";
     a.style.color = adRengiTop(m.uid, m.cins, m.vip);
-    // Öz mesajımda "Ad → Kimə", gələn mesajda sadəcə göndərənin adı
-    a.textContent = (m.vip ? "👑 " : "") + m.ad + (menYazdim && m.hedefAd ? " → " + m.hedefAd : "") + ": ";
+    // Öz mesajımda "Ad → Kimə", gələn mesajda sadəcə göndərənin adı (VIP adından əvvəl tac ikonu yoxdur)
+    a.textContent = m.ad + (menYazdim && m.hedefAd ? " → " + m.hedefAd : "") + ": ";
     if (!menYazdim) {
       a.style.cursor = "pointer";
       a.onclick = () => hedefeYaz(m.ad, m.uid);
