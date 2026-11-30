@@ -22,7 +22,7 @@
     gun: 30,                              // neçə gün açıq qalır
     jetonSekil: 'images/bonus/coin.png',  // jeton ikonu
     basliq: 'Şəxsi mesaj',
-    inputSelector: '#chatInput',          // çatın yazı xanasının selektoru (özününkünə uyğunlaşdır)
+    inputSelector: '#mesajInput',          // çatın yazı xanasının selektoru (özününkünə uyğunlaşdır)
     placeholderHami: 'Mesajı bura yaz'
   };
 
@@ -62,6 +62,8 @@
     '.sxm-bar button{flex:none;height:8vw;border:0;border-radius:4vw;padding:0 3.5vw;font-family:inherit;' +
       'font-weight:700;font-size:3.6vw;background:#efecf7;color:#5b4a8e;white-space:nowrap}' +
     '.sxm-bar button.on{background:#7b5bd6;color:#fff}' +
+    '.sxm-bar .sxm-mic{margin-left:auto;background:#7b5bd6;color:#fff;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
+    '.sxm-bar .sxm-mic.rec{background:#e8483a}' +
 
     /* Gizli mesajın fonu - adi mesajlardan fərqlənsin deyə. Mesaj elementinə 'sxm-gizli' class-ı verilir */
     '.sxm-gizli{background:#efe6ff!important;border:.3vw solid #b9a3f0!important;border-radius:3vw!important;position:relative}' +
@@ -106,15 +108,87 @@
     Object.keys(icazeli).forEach(function (uid) {
       h += '<button data-m="' + esc(uid) + '" class="' + (aktiv && aktiv.uid === uid ? 'on' : '') + '">🔒 ' + esc(icazeli[uid]) + '</button>';
     });
+    if (aktiv) h += '<button class="sxm-mic" aria-label="Səs yaz">🎤 Səs</button>';
     bar.innerHTML = h;
-    Array.prototype.forEach.call(bar.querySelectorAll('button'), function (b) {
+    Array.prototype.forEach.call(bar.querySelectorAll('button[data-m]'), function (b) {
       b.onclick = function () {
         var m = b.getAttribute('data-m');
         aktiv = (m === 'hami') ? null : { uid: m, ad: icazeli[m] };
         renderBar();
       };
     });
+    micBagla();
     placeholder();
+  }
+
+  /* ---- Səs yazısı (WhatsApp kimi): 🎤 düyməsini basılı saxla = yazır, burax = göndərilir, sola sürüşdür = ləğv ---- */
+  var SES_MAX = 30;   // maksimum saniyə
+  var rec = null, recStream = null, recChunks = [], recT0 = 0, recTimer = null, recLegv = false, recToken = 0, recX0 = 0;
+
+  function sesGoster(btn) {
+    var s = Math.floor((Date.now() - recT0) / 1000);
+    btn.textContent = recLegv ? '✖ Ləğv' : '🔴 ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2) + '  ← ləğv';
+  }
+
+  function sesDayan(legv) {
+    recToken++;   // hələ mikrofon icazəsi gözlənilirsə, onu da ləğv edir
+    recLegv = !!legv;
+    if (recTimer) { clearInterval(recTimer); recTimer = null; }
+    if (rec && rec.state !== 'inactive') { try { rec.stop(); } catch (e) {} }
+  }
+
+  function sesBasla(btn, x) {
+    if (!aktiv || rec) return;
+    if (!navigator.mediaDevices || !window.MediaRecorder) { alert('Bu cihazda səs yazmaq dəstəklənmir'); return; }
+    var tok = ++recToken;
+    recX0 = x; recLegv = false;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+      if (tok !== recToken) { s.getTracks().forEach(function (t) { t.stop(); }); return; }   // basılı saxlamadan əvvəl buraxıldı
+      recStream = s; recChunks = [];
+      var mt = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0];
+      var r = mt ? new MediaRecorder(s, { mimeType: mt, audioBitsPerSecond: 24000 }) : new MediaRecorder(s);
+      rec = r;
+      var kime = { uid: aktiv.uid, ad: aktiv.ad };
+      r.ondataavailable = function (e) { if (e.data && e.data.size) recChunks.push(e.data); };
+      r.onstop = function () {
+        var sure = Math.round((Date.now() - recT0) / 1000);
+        s.getTracks().forEach(function (t) { t.stop(); });
+        rec = null; recStream = null;
+        btn.classList.remove('rec'); btn.textContent = '🎤 Səs';
+        if (recLegv || sure < 1 || !recChunks.length) return;
+        var fr = new FileReader();
+        fr.onload = function () {
+          if (typeof window.CatGizliSes === 'function') window.CatGizliSes({ data: fr.result, sure: sure, to: kime.uid, ad: kime.ad });
+        };
+        fr.readAsDataURL(new Blob(recChunks, { type: r.mimeType || mt || 'audio/webm' }));
+      };
+      r.start();
+      recT0 = Date.now();
+      btn.classList.add('rec');
+      sesGoster(btn);
+      recTimer = setInterval(function () {
+        sesGoster(btn);
+        if ((Date.now() - recT0) / 1000 >= SES_MAX) sesDayan(false);
+      }, 250);
+    }).catch(function () { alert('Mikrofona icazə verilməyib'); });
+  }
+
+  function micBagla() {
+    var m = bar && bar.querySelector('.sxm-mic');
+    if (!m) return;
+    m.oncontextmenu = function (e) { e.preventDefault(); };
+    m.onpointerdown = function (e) {
+      e.preventDefault();
+      try { m.setPointerCapture(e.pointerId); } catch (x) {}
+      sesBasla(m, e.clientX);
+    };
+    m.onpointermove = function (e) {
+      if (!rec) return;
+      var l = (recX0 - e.clientX) > window.innerWidth * 0.2;
+      if (l !== recLegv) { recLegv = l; sesGoster(m); }
+    };
+    m.onpointerup = function () { sesDayan(recLegv); };
+    m.onpointercancel = function () { sesDayan(true); };
   }
 
   function baslat(ctx) {
@@ -169,7 +243,7 @@
 
     /* Göndərərkən: {gizli:false} və ya {gizli:true, to:"uid"} */
     param: function () {
-      return aktiv ? { gizli: true, to: aktiv.uid } : { gizli: false };
+      return aktiv ? { gizli: true, to: aktiv.uid, ad: aktiv.ad } : { gizli: false };
     },
     /* Mənə gizli mesaj gələndə: qarşı tərəf rejimi almasa belə, cavab verə bilər */
     gelen: function (uid, ad) {
