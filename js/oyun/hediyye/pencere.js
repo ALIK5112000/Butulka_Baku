@@ -30,7 +30,8 @@
     // Bütün hədiyyə fayllarını avtomatik yüklə (HTML-ə əl vurmağa ehtiyac qalmır)
     const HEDIYYE_FAYLLARI = [
         "./opus.js",
-        "./klip.js"
+        "./klip.js",
+        "./mahni.js"
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
         import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
@@ -171,8 +172,12 @@
                 color: #222;
             }
             .hediyye-urek {
-                color: #ff5722;
-                font-size: 3.1vw;
+                width: 3.6vw;
+                height: 3.6vw;
+                max-width: 16px;
+                max-height: 16px;
+                flex-shrink: 0;
+                display: block;
             }
 
             #hediyye-bagla-btn {
@@ -294,7 +299,15 @@
             item.innerHTML = `
                 <img src="${hediyye.sekil}" alt="${hediyye.ad || hediyye.id}">
                 <div class="hediyye-qiymet">
-                    <span class="hediyye-urek">🧡</span>
+                    <svg class="hediyye-urek" viewBox="0 0 24 24">
+                        <defs>
+                            <linearGradient id="hediyyeUrekGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#ec8139"/>
+                                <stop offset="100%" stop-color="#cc481b"/>
+                            </linearGradient>
+                        </defs>
+                        <path d="M12 21.5s-9-5.6-9-12A5 5 0 0 1 12 6.4 5 5 0 0 1 21 9.5c0 6.4-9 12-9 12z" fill="url(#hediyyeUrekGrad)"/>
+                    </svg>
                     <span>${hediyye.qiymet}</span>
                 </div>
             `;
