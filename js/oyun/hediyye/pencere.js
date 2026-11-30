@@ -4,8 +4,10 @@
     window.HediyyelerBaza = window.HediyyelerBaza || [];
     window.SecilmisHediyyeOyuncu = null;
     window.HediyyeSayi = 1;
-    window.HediyyeRejimi = 'auto'; // 'auto' və ya 'manual'
+    window.HediyyeRejimi = 'auto';
     window.HediyyeKateqoriya = 'tum';
+
+    let ozSmaylAciqdir = false; // Öz şəklinə 1-ci dəfə toxunanda true olur
 
     // Öz UID-imizi tapmaq üçün yardımçı
     function menimUidTap() {
@@ -30,7 +32,7 @@
         }
     };
 
-    // Dizayn (CSS) — Şəkildəki ölçülər və görünüş
+    // Dizayn (CSS)
     function stilleriElaveEt() {
         if (document.getElementById('hediyye-pencere-css')) return;
         const style = document.createElement('style');
@@ -111,7 +113,7 @@
                 flex-shrink: 0;
             }
 
-            /* Aşağı hədiyyələr pəncərəsi (şəkildəki ölçüdə) */
+            /* Aşağı hədiyyələr pəncərəsi */
             #hediyye-alt-pencere {
                 position: fixed;
                 bottom: 0;
@@ -351,17 +353,14 @@
         document.body.appendChild(ustBar);
         document.body.appendChild(altPencere);
 
-        // Bağlama (X) düyməsi
         document.getElementById('hediyye-bagla-btn').addEventListener('click', window.HediyyePenceresiBagla);
 
-        // Yuxarıdakı "+" düyməsi ürək mağazasını açsın
         document.getElementById('hediyye-balans-plus-btn').addEventListener('click', () => {
             if (window.HeartShop && typeof window.HeartShop.open === 'function') {
                 window.HeartShop.open();
             }
         });
 
-        // Yuxarıdakı profil ikonuna basanda seçilmiş oyunçunun profili açılsın
         document.getElementById('hediyye-profil-ac-btn').addEventListener('click', () => {
             const hedef = window.SecilmisHediyyeOyuncu;
             if (!hedef) return;
@@ -369,7 +368,6 @@
             oyuncuProfiliniAc(hedef.uid);
         });
 
-        // Say artır / azalt
         document.getElementById('hediyye-say-azalt').addEventListener('click', () => {
             if (window.HediyyeSayi > 1) {
                 window.HediyyeSayi--;
@@ -383,7 +381,6 @@
             }
         });
 
-        // Kateqoriya tabları
         altPencere.querySelectorAll('.hediyye-tab').forEach(btn => {
             btn.addEventListener('click', () => {
                 altPencere.querySelectorAll('.hediyye-tab').forEach(b => b.classList.remove('aktiv'));
@@ -393,7 +390,6 @@
             });
         });
 
-        // Avtomatik / Əl ilə rejim
         altPencere.querySelectorAll('.hediyye-rejim-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 altPencere.querySelectorAll('.hediyye-rejim-btn').forEach(b => b.classList.remove('aktiv'));
@@ -443,7 +439,7 @@
         });
     }
 
-    // Seçilmiş oyunçunun profil modalını açmaq (2-ci toxunuşda)
+    // Seçilmiş oyunçunun profil modalını açmaq
     let icazeliProfilKeçidi = false;
     function oyuncuProfiliniAc(uid) {
         if (!uid) return;
@@ -455,9 +451,34 @@
         }
     }
 
+    // Öz şəklinə toxunanda smayl.js panelini açıb-bağlamaq
+    function smaylPaneliAc() {
+        const smayPanel = document.getElementById('smayPanel');
+        const smayBtn = document.getElementById('smayBtn');
+        if (smayBtn) {
+            // Əgər panel gizlidirsə düyməyə klikləyib açırıq
+            const gorunur = smayPanel && (smayPanel.classList.contains('open') || smayPanel.classList.contains('aktiv') || smayPanel.style.display === 'block' || smayPanel.style.display === 'flex' || smayPanel.offsetHeight > 0);
+            if (!gorunur) {
+                smayBtn.click();
+            }
+        }
+        ozSmaylAciqdir = true;
+    }
+
+    function smaylPaneliBagla() {
+        const smayPanel = document.getElementById('smayPanel');
+        const smayBtn = document.getElementById('smayBtn');
+        const gorunur = smayPanel && (smayPanel.classList.contains('open') || smayPanel.classList.contains('aktiv') || smayPanel.style.display === 'block' || smayPanel.style.display === 'flex' || smayPanel.offsetHeight > 0);
+        if (gorunur && smayBtn) {
+            smayBtn.click();
+        }
+        ozSmaylAciqdir = false;
+    }
+
     // Pəncərəni açmaq və bağlamaq
     window.HediyyePenceresiAc = function (oyuncuMelumat) {
         htmlYarat();
+        smaylPaneliBagla();
         window.SecilmisHediyyeOyuncu = oyuncuMelumat;
         window.HediyyeSayi = 1;
         const saySpan = document.getElementById('hediyye-say-reqem');
@@ -481,11 +502,7 @@
         window.SecilmisHediyyeOyuncu = null;
     };
 
-    // ƏSAS MƏNTİQ:
-    // 1) Başqa oyunçunun şəklinə 1-ci dəfə toxunanda -> profil-modal.js-i dayandır, Hədiyyə pəncərəsini aç!
-    // 2) Eyni oyunçunun şəklinə 2-ci dəfə toxunanda -> Hədiyyə pəncərəsini bağla, profil-modal.js açılsın!
-    // 3) Oyunçu öz şəklinə toxunanda -> heç nə etmə (birbaşa öz profil kartı açılsın)!
-    // 4) Masada boş yerə toxunanda -> açıqdırsa Hədiyyə pəncərəsini bağla!
+    // ƏSAS KLİK İDARƏETMƏSİ
     document.addEventListener('click', function (e) {
         if (icazeliProfilKeçidi) return;
 
@@ -496,21 +513,35 @@
             const toxunulanUid = yerEl.dataset.uid;
             const menimUid = menimUidTap();
 
-            // Öz şəklinə toxunubsa -> profil-modal.js öz işini görsün
+            // 1. ÖZ ŞƏKLİNƏ TOXUNDUQDA:
             if (toxunulanUid && menimUid && String(toxunulanUid) === String(menimUid)) {
                 if (pencereAciqdir) window.HediyyePenceresiBagla();
+
+                // 2-ci toxunuşdursa -> Smayl panelini bağla və Profil Kartını (profile-modal.js) aç!
+                if (ozSmaylAciqdir) {
+                    smaylPaneliBagla();
+                    return; // stopPropagation etmirik ki, profile-modal.js açılsın
+                }
+
+                // 1-ci toxunuşdursa -> Profil kartını dayandır, smayl.js-i aç!
+                e.stopImmediatePropagation();
+                e.stopPropagation();
+                e.preventDefault();
+                smaylPaneliAc();
                 return;
             }
 
-            // Başqa oyunçunun şəklinə toxunubsa:
+            // 2. BAŞQASININ ŞƏKLİNƏ TOXUNDUQDA:
             if (toxunulanUid) {
-                // Əgər bu oyunçunun hədiyyə pəncərəsi artıq açıqdırsa -> 2-ci toxunuşdur, profil açılsın!
+                if (ozSmaylAciqdir) smaylPaneliBagla();
+
+                // 2-ci toxunuşdursa -> Hədiyyə pəncərəsini bağla və oyunçunun Profil Kartını aç!
                 if (pencereAciqdir && window.SecilmisHediyyeOyuncu && String(window.SecilmisHediyyeOyuncu.uid) === String(toxunulanUid)) {
                     window.HediyyePenceresiBagla();
-                    return; // stopPropagation etmirik ki, profile-modal.js işə düşsün
+                    return; // stopPropagation etmirik ki, profile-modal.js açılsın
                 }
 
-                // 1-ci toxunuşdur -> profil kartının açılmasının qarşısını al, hədiyyə pəncərəsini aç!
+                // 1-ci toxunuşdursa -> Profil kartını dayandır, Hədiyyə pəncərəsini aç!
                 e.stopImmediatePropagation();
                 e.stopPropagation();
                 e.preventDefault();
@@ -524,14 +555,20 @@
             }
         }
 
-        // Əgər pəncərə açıqdırsa və pəncərənin/üst panelin öz içinə toxunulmayıbsa (masada boş yerə toxunulubsa) -> bağla!
+        // 3. MASADA BOŞ YERƏ TOXUNDUQDA:
         if (pencereAciqdir) {
             const icinde = e.target.closest('#hediyye-alt-pencere') || e.target.closest('#hediyye-ust-bar');
             if (!icinde) {
                 window.HediyyePenceresiBagla();
             }
         }
-    }, true); // true = capture mərhələsi (profile-modal.js-dən daha əvvəl tutur)
+        if (ozSmaylAciqdir) {
+            const smayIcinde = e.target.closest('#smayPanel') || e.target.closest('#smayBtn');
+            if (!smayIcinde) {
+                smaylPaneliBagla();
+            }
+        }
+    }, true);
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', htmlYarat);
