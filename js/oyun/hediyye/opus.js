@@ -15,8 +15,8 @@
   var CFG = {
     // fayl yolları (oyun.html-ə görə)
     img:      'images/hediyye/opus.png',
-    sesUcus:  'sesler/opus_ucus.mp3',
-    sesDusme: 'sesler/opus_dusme.mp3',
+    sesUcus:  'sounds/hediyye/opus_ucus.mp3',
+    sesDusme: 'sounds/hediyye/opus_dusme.mp3',
     sesSeviyye: 1,
 
     // ---- videodan ----
@@ -204,6 +204,52 @@
     }
   }
 
+  // ---------- pencere.js ilə əlaqə ----------
+  function menimUid() {
+    try {
+      var c = JSON.parse(localStorage.getItem('currentUser'));
+      return c && c.docId ? String(c.docId) : null;
+    } catch (e) { return null; }
+  }
+  function yerTap(uid) {
+    if (uid == null) return null;
+    return document.querySelector('.yer.dolu[data-uid="' + String(uid) + '"]');
+  }
+  function sekilTap(yer) {
+    if (!yer) return null;
+    return yer.querySelector('img') || yer;
+  }
+
+  // pencere.js kartına kliklənəndə çağırılır: hediyye.gonder(oyuncu, {say, rejim})
+  function gonder(oyuncu, ayar) {
+    if (!oyuncu) return;
+    var say = Math.max(1, (ayar && ayar.say) || 1);
+    var to = sekilTap(yerTap(oyuncu.uid));
+    if (!to) return;
+    var from = sekilTap(yerTap(menimUid())) || to;
+    for (var i = 0; i < say; i++) {
+      (function (i) {
+        setTimeout(function () { at({ from: from, to: to }); }, i * 180);
+      })(i);
+    }
+  }
+
   onYukle();
-  global.HediyyeOpus = { at: at, temizle: temizle, rastgele: rastgele, CFG: CFG };
+  global.HediyyeOpus = { at: at, temizle: temizle, rastgele: rastgele, gonder: gonder, CFG: CFG };
+
+  // hədiyyə pəncərəsinə qeydiyyat
+  var kart = {
+    id: 'opus',
+    ad: 'Öpüş',
+    sekil: CFG.img,
+    qiymet: 1,
+    sira: 10,
+    gonder: gonder
+  };
+  if (typeof global.HediyyeElaveEt === 'function') {
+    global.HediyyeElaveEt(kart);
+  } else {
+    global.HedLoadQueue = global.HedLoadQueue || [];
+    global.HedLoadQueue.push(kart);
+  }
 })(window);
