@@ -298,7 +298,9 @@
                     <span>${hediyye.qiymet}</span>
                 </div>
             `;
-            item.addEventListener('click', () => {
+            item.addEventListener('click', (e) => {
+                // Klik yuxarı qalxıb başqa dinləyicilərə (bonus və s.) çatmasın
+                e.stopPropagation();
                 if (!window.SecilmisHediyyeOyuncu) return;
                 if (typeof hediyye.gonder === 'function') {
                     hediyye.gonder(window.SecilmisHediyyeOyuncu, {
