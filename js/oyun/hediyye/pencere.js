@@ -29,7 +29,8 @@
 
     // Bütün hədiyyə fayllarını avtomatik yüklə (HTML-ə əl vurmağa ehtiyac qalmır)
     const HEDIYYE_FAYLLARI = [
-        "./opus.js"
+        "./opus.js",
+        "./klip.js"
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
         import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
