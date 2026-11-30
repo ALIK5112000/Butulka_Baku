@@ -35,6 +35,10 @@ import { PREMIUM_HEDIYYELER, PREMIUM_AYAR, seviyye } from "./premium-hediyye.js"
      küncünə oturur. Uçuş yolu, fırlanma, uçuş və düşmə ölçüsü, düşdüyü yer, səslər və digər hədiyyə atılanda solması videodan
      kadr-kadr ölçülüb (RASTA_* ayarları). Digər hədiyyə (eyni zonadan) GÖNDƏRİLƏN anda rasta papağı 1.95 san ərzində xətti solur
      (gonderSolma). Səslər: sesler/rasta.mp3 (göndərmə), sesler/rasta_dusme.mp3 (düşmə). Şəkil: images/hediyye/rasta.png.
+   - ÖRDƏK ("ordek", rezin ördək): qiyməti 1 ürək. Şəklin sağ-aşağı küncünə (şəklin üstünə, kənara az çıxaraq) oturur, saat əqrəbi
+     istiqamətində 57° əyilmiş halda. Uçuş yolu, fırlanma, uçuş və düşmə ölçüsü, düşdüyü yer videodan kadr-kadr ölçülüb
+     (ORDEK_* ayarları). Səslər videodan kəsilib: sesler/duck.mp3 (göndərmə), sesler/duck_dusme.mp3 (düşmə). Şəkil: images/hediyye/ordek.png.
+     Ayrıca zonası var ("ordek"): başqa hədiyyəni silmir, yalnız yeni ördək düşəndə köhnə ördək solub silinir.
    - YER (ZONA) qaydası: tac və papaqlar ("bas"), kokteyl+soska ("yan") və şəklin üstünə düşənlər ("yuz") bir-birini silmir;
      yalnız eyni zonadakı başqa növ hədiyyə köhnəni solub silir.
    - Topaz, çiyələk, öpüş və pomidor çoxlu atılanda hamısı şəkildə qalır, ən köhnədən başlayaraq sıra ilə tədricən solur,
@@ -50,6 +54,7 @@ const KOKTEL_ALAN_BONUS = 1;
    "bas"   = başa qoyulan (tac, kovboy papağı, rasta papağı) – yalnız başa qoyulan başqa hədiyyə köhnəni silir.
    "yan"   = şəklin sağ-aşağı yanı (kokteyl və soska) – bu yerə düşən başqa növ hədiyyə (kokteyl ↔ soska) köhnəni silir,
              eyni növ (kokteyl→kokteyl, soska→soska) də köhnəni əvəz edir.
+   "ordek" = ördəyin öz zonası – yalnız yeni ördək köhnə ördəyi əvəz edir.
    Yeni hədiyyə üçün zona yazılmasa, ona ayrıca yer verilir (heç kimi silmir, heç kim onu silmir). */
 const zonaDe = g => g.zona || g.qrup || g.id;
 /* GÖNDƏRMƏ ANINDA SOLMA: burada adı yazılan zonalarda köhnə hədiyyə, yeni hədiyyə DÜŞƏNDƏ yox, GÖNDƏRİLƏN anda solmağa başlayır
@@ -165,6 +170,35 @@ const RASTA_OLCU_EYRISI = [[0, 1.02], [.006, 1.047], [.015, 1.097], [.021, 1.169
                            [.693, 1.259], [.713, 1.224], [.737, 1.195], [.76, 1.161], [.783, 1.131], [.807, 1.104], [.83, 1.078],
                            [.853, 1.057], [.876, 1.039], [.899, 1.024], [.92, 1.014], [.943, 1.006], [1, 1]];
 
+/* ÖRDƏK (id "ordek", rezin ördək): videodan (1080x2340, ~60 kadr/san) kadr-kadr ölçülüb. Hər kadrda ördəyin görünən sahəsi
+   fon çıxarılaraq (ördək uçmamışdan əvvəlki kadrlarla fərq) maska kimi tapılıb: bundan ördəyin MƏRKƏZİ, GÖRÜNƏN SAHƏSİ (ölçü)
+   və bucağı (ilk kadrdakı maskanın fırladılıb hər kadrın maskasına ən yaxşı oturduğu bucaq) hesablanıb. Ölçülərin hamısı
+   videodakı şəklin (foto) eninə (185 px) görədir.
+   - Uçuş 5.0 san (ölçülmüş 4.95–5.0). Başlanğıc nöqtə göndərənin şəklinin mərkəzi DEYİL: şəklin eninin 0.028 payı solda,
+     hündürlüyünün 0.022 payı aşağıdadır (ORDEK_BASLA). Yerdəyişmə tacla EYNİ əyri üzrədir: irəliləmə = 1-(1-u)^2
+     (əvvəl sürətli, sonra yavaş-yavaş oturur). Yol düz xəttdir: x və y eyni əyri ilə gedir (ölçmə xətası 1 px-dən azdır).
+   - Fırlanma da eyni əyri üzrə gedir: ördək saat əqrəbi istiqamətində 0°-dən 57°-yə qədər (ORDEK_ACI) fırlanır, yəni baş yuxarı qalxır,
+     quyruq aşağı enir (ördək videoda sol tərəfə baxır).
+   - Ölçü (ORDEK_OLCU_EYRISI), düşəndən sonrakı (son) ölçüyə nisbətdə: ~1.04×-dən başlayıb uçuşun ilk 5%-də 1.26×-ə qalxır,
+     uçuşun 18%-nə qədər 1.13×-ə enir və 50%-ə qədər orada qalır, sonra yenidən 68%-də 1.23×-ə qalxır və yavaş-yavaş
+     kiçilib uçuşun ~96%-də 1×-ə çatır, şəkildə o ölçüdə qalır.
+   - Düşdüyü yer: şəklin SAĞ-AŞAĞI küncü, şəklin üstünə (soska kimi kənara çıxmır). Ördəyin görünən hissəsinin mərkəzi şəklin eninin
+     0.775 payı sağda, hündürlüyünün 0.785 payı aşağıdadır (ORDEK_MX, ORDEK_MY), 57° fırlanmış halda. Ördəyin görünən sahəsi
+     şəklin eninin kvadratının 0.1014 payıdır (ORDEK_ALAN_PAYI). ordek.png-nin en/hündürlüyü və şəffaf kənarları nə olursa olsun,
+     ördək videodakı qədər görünsün deyə şəklin dolu piksellərinin sahəsi və mərkəzi kodla avtomatik ölçülür (ordekSerhedOlc).
+   - Kölgə kodla çəkilmir (hd-nosh).
+   - Videodakı səs qeydi görüntüdən ~0.42 san gecikir, ona görə səslər öz başlanğıcından kəsilib: göndərmə səsi (duck.mp3) uçuş
+     başlayanda, düşmə səsi (duck_dusme.mp3) ördək oturanda çalınır. */
+const ORDEK_ID = "ordek";
+const ORDEK_ALAN_PAYI = 0.1014;
+const ORDEK_MX = 0.7751, ORDEK_MY = 0.7846;
+const ORDEK_ACI = 57;
+const ORDEK_BASLA = [-0.0278, 0.0222];
+const ORDEK_OLCU_EYRISI = [[0, 1.037], [.01, 1.073], [.02, 1.13], [.03, 1.18], [.04, 1.225], [.052, 1.265], [.065, 1.26],
+                           [.08, 1.237], [.10, 1.211], [.12, 1.193], [.14, 1.169], [.16, 1.143], [.18, 1.133], [.50, 1.133],
+                           [.56, 1.162], [.60, 1.175], [.64, 1.211], [.68, 1.23], [.72, 1.182], [.76, 1.136], [.80, 1.101],
+                           [.84, 1.063], [.88, 1.035], [.92, 1.015], [.96, 1.006], [1, 1]];
+
 const QAL_OMUR = 15000, QAL_SOLMA = 2500, QAL_ADDIM = 400;
 /* Başqa növ hədiyyə düşəndə şəkildəki köhnə növün hədiyyələri (məs. topaz atılanda pomidor) ən köhnədən başlayaraq
    bir-bir solur, YENİ atılan növ qalır. Solmaların başlanğıcı arasında CAPRAZ_ADDIM ms (çox olsa CAPRAZ_PENCERE-yə sıxılır). */
@@ -214,10 +248,20 @@ const SADE_HEDIYYELER = [
      Səs faylları: sesler/soska.mp3 (göndərmə) və sesler/soska_dusme.mp3 (düşmə). */
   { id: SOSKA_ID, e: "🍼", img: SEKIL_PAPKA + "soska.png", q: 1, k: "yeni", s: SES_PAPKA + "soska.mp3", sl: SES_PAPKA + "soska_dusme.mp3", ucusMs: 5020, soska: true, solMs: 2000, zona: "yan",
     variantlar: ["qirmizi.png", "pembe.png", "yasil.png", "goyqurshagi.png", "mavi.png"] },
+  /* ordek: rezin ördək, qiymət 1 ürək. Şəklin sağ-aşağı küncünə oturur, 57° əyilmiş halda. Uçuşu, fırlanması, ölçüsü və düşdüyü yer
+     videodan ölçülüb (ORDEK_*, ucurOrdek). Öz zonası var ("ordek"): başqa hədiyyəni silmir, yeni ördək düşəndə köhnə ördək solMs ms
+     ərzində solub silinir (başqa hədiyyə ilə birlikdə solsun istəsən zona: "yan" yaz). Şəkil: images/hediyye/ordek.png.
+     Səs faylları: sesler/duck.mp3 (göndərmə) və sesler/duck_dusme.mp3 (düşmə). */
+  { id: ORDEK_ID, e: "🦆", img: SEKIL_PAPKA + "ordek.png", q: 1, k: "yeni", s: SES_PAPKA + "duck.mp3", sl: SES_PAPKA + "duck_dusme.mp3", ucusMs: 5000, ordek: true, solMs: 2000, zona: "ordek" },
 ];
 
 /* animasiya və göndərmə kodu hədiyyəni id ilə axtarır: sadə + premium hamısı bir siyahıda */
 const HEDIYYELER = [...SADE_HEDIYYELER, ...PREMIUM_HEDIYYELER];
+
+/* şəklin üstündə TƏK nöqtədə oturan hədiyyələr (hər alan üçün yer sabitdir: noqte() hesablayır, bazaya təsadüfi yer yazılmır) */
+const SABIT_YER = g => !!(g.koktel || g.soska || g.ordek);
+/* "stk" üslubunda (şrift ölçüsü + noqte ilə) çəkilən hədiyyələr */
+const STK_NOV = g => !!(g.yapis || g.koktel || g.soska || g.ordek);
 
 /* basıb saxlama: bu müddətdən uzun saxlasa davamlı göndərməyə başlayır, sonra hər ARALIQ ms-dən bir göndərir */
 const BASMA_GECIKME = 300;
@@ -963,12 +1007,12 @@ function gonder(g, c, alici) {
   const yigUpd = {};
   let yigVar = false;
 
-  const sekileOturur = !!(g.yapis || g.yigim || g.koktel || g.soska);
+  const sekileOturur = !!(g.yapis || g.yigim || g.koktel || g.soska || g.ordek);
 
   if (sekileOturur) {
     const p = {};
     alanlar.forEach(k => {
-      const q = (g.koktel || g.soska)
+      const q = SABIT_YER(g)
         ? { x: 50, y: 50, r: 0 }
         : g.yapis
         ? { x: 20 + Math.round(Math.random() * 60), y: 20 + Math.round(Math.random() * 60), r: Math.round(Math.random() * 70 - 35) }
@@ -1249,7 +1293,51 @@ function rastaSapma(fs, aci, olc) {
   return [(ox * c - oy * s) * olc, (ox * s + oy * c) * olc];
 }
 
-const olcu = (d, r) => d.i === "g21" ? koktelOlcusu(r.width).fs : d.i === RASTA_ID ? rastaOlcusu(r.width).fs : r.width * (d.i === "g15" ? 0.38 : d.i === PAPAQ_ID ? PAPAQ_OLCU : d.i === SOSKA_ID ? SOSKA_OLCU : d.i === "g3" ? POMIDOR_OTUR_OLCU : 0.4);
+/* ÖRDƏYİN ÖLÇÜSÜ: rasta papağı ilə eyni üsul. ordek.png yüklənəndə dolu (şəffaf olmayan) piksellərin SAHƏSİ və MƏRKƏZİ ölçülür.
+   aem = dolu sahə (em²), ox/oy = dolu hissənin mərkəzinin şəkil qutusunun mərkəzindən sapması (em ilə). Şəkil yüklənənə qədər
+   ehtiyat dəyərlər işləyir (aem 0.7, sapma 0). Beləcə ordek.png-nin en/hündürlüyü və şəffaf kənarları nə olursa olsun,
+   ördək videodakı qədər (ORDEK_ALAN_PAYI) görünür və eyni nöqtəyə (ORDEK_MX/MY) oturur. */
+const ORDEK_OLCUM = { aem: 0.7, ox: 0, oy: 0 };
+(function ordekSerhedOlc() {
+  const g = HEDIYYELER.find(h => h.id === ORDEK_ID);
+  if (!g || !g.img) return;
+  const im = new Image();
+  im.onload = () => {
+    try {
+      const w = im.naturalWidth, h = im.naturalHeight;
+      if (!w || !h) return;
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      const cx = c.getContext("2d", { willReadFrequently: true });
+      cx.drawImage(im, 0, 0);
+      const d = cx.getImageData(0, 0, w, h).data;
+      let n = 0, sx = 0, sy = 0;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (d[(y * w + x) * 4 + 3] > 128) { n++; sx += x + 0.5; sy += y + 0.5; }
+        }
+      }
+      if (!n) return;
+      ORDEK_OLCUM.aem = n / (h * h);
+      ORDEK_OLCUM.ox = (sx / n - w / 2) / h;
+      ORDEK_OLCUM.oy = (sy / n - h / 2) / h;
+      dbg("ördək ölçüsü: aem=" + ORDEK_OLCUM.aem.toFixed(3) + " ox=" + ORDEK_OLCUM.ox.toFixed(3) + " oy=" + ORDEK_OLCUM.oy.toFixed(3) + " / " + w + "x" + h);
+    } catch (e) { dbg("ÖRDƏK ÖLÇÜ XƏTASI: " + e.message); }
+  };
+  im.src = g.img;
+})();
+/* rw = şəklin (foto) eni. Qaytarır: ördəyin şrift ölçüsü (px): görünən sahə = ORDEK_ALAN_PAYI × rw² */
+function ordekOlcusu(rw) {
+  return { fs: rw * Math.sqrt(ORDEK_ALAN_PAYI / ORDEK_OLCUM.aem) };
+}
+/* dolu hissənin mərkəzinin qutu mərkəzindən sapması (px): fs = şrift ölçüsü, aci = fırlanma (dərəcə), olc = ölçü əmsalı */
+function ordekSapma(fs, aci, olc) {
+  const a = aci * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const ox = ORDEK_OLCUM.ox * fs, oy = ORDEK_OLCUM.oy * fs;
+  return [(ox * c - oy * s) * olc, (ox * s + oy * c) * olc];
+}
+
+const olcu = (d, r) => d.i === "g21" ? koktelOlcusu(r.width).fs : d.i === RASTA_ID ? rastaOlcusu(r.width).fs : d.i === ORDEK_ID ? ordekOlcusu(r.width).fs : r.width * (d.i === "g15" ? 0.38 : d.i === PAPAQ_ID ? PAPAQ_OLCU : d.i === SOSKA_ID ? SOSKA_OLCU : d.i === "g3" ? POMIDOR_OTUR_OLCU : 0.4);
 function noqte(d, r) {
   /* tac və papaq şəklin EYNİ nöqtəsinə, eyni bucaqla oturur */
   if (d.i === "g15" || d.i === PAPAQ_ID) return [r.left + r.width * 0.022, r.top + r.height * 0.022, -44];
@@ -1257,6 +1345,11 @@ function noqte(d, r) {
     /* rasta papağı: görünən hissənin mərkəzi (RASTA_MX, RASTA_MY) nöqtəsinə düşsün deyə qutunun mərkəzi sapma qədər sürüşdürülür */
     const sp = rastaSapma(rastaOlcusu(r.width).fs, RASTA_ACI, 1);
     return [r.left + r.width * RASTA_MX - sp[0], r.top + r.height * RASTA_MY - sp[1], RASTA_ACI];
+  }
+  if (d.i === ORDEK_ID) {
+    /* ördək: şəklin sağ-aşağı küncü. Görünən hissənin mərkəzi (ORDEK_MX, ORDEK_MY) nöqtəsinə düşsün deyə qutunun mərkəzi sapma qədər sürüşdürülür */
+    const sp = ordekSapma(ordekOlcusu(r.width).fs, ORDEK_ACI, 1);
+    return [r.left + r.width * ORDEK_MX - sp[0], r.top + r.height * ORDEK_MY - sp[1], ORDEK_ACI];
   }
   if (d.i === "g21") {
     const k = koktelOlcusu(r.width);
@@ -1454,6 +1547,40 @@ function ucurRasta(g, x, to, pa, b) {
     });
 }
 
+/* ÖRDƏK uçuşu: videodakı kimi. pa = başlanğıc nöqtə (göndərənin şəklinin mərkəzindən ORDEK_BASLA qədər kənarda, oynaBir-də hesablanır).
+   Ördəyin GÖRÜNƏN hissəsinin mərkəzi pa-dan (ORDEK_MX/MY nöqtəsinə) tacla eyni əyri üzrə gedir (pr = 1-(1-u)^2),
+   fırlanma da eyni əyri üzrə 0°-dən ORDEK_ACI-yə (saat əqrəbi istiqamətində 57°) qədər, ölçü ORDEK_OLCU_EYRISI üzrədir.
+   Ulduz izi yoxdur (videoda yoxdur). Şəklin qutusunun mərkəzi görünən hissənin mərkəzindən fərqli ola bilər, ona görə hər kadrda
+   sapma (ordekSapma) çıxılır. Göndərmə səsi hədiyyə başlayanda (oyna-da), düşmə səsi ördək oturanda çalınır. */
+function ucurOrdek(g, x, to, pa, b) {
+  const r0 = fotoRect(b);
+  if (!r0) return;
+  const d = document.createElement("div");
+  d.className = "hd-fly";
+  d.style.left = pa[0] + "px"; d.style.top = pa[1] + "px";
+  d.style.fontSize = ordekOlcusu(r0.width).fs + "px";
+  d.style.opacity = "0";
+  d.innerHTML = gorsel(g) + (x.c > 1 ? "<i>x" + x.c + "</i>" : "");
+  fxLayer().appendChild(d);
+  canli(to, g.ucusMs || 5000,
+    r => [r.left + r.width * ORDEK_MX, r.top + r.height * ORDEK_MY, ORDEK_ACI, ordekOlcusu(r.width).fs],
+    (u, h) => {
+      const pr = 1 - (1 - u) * (1 - u);
+      const k = egri(ORDEK_OLCU_EYRISI, u);
+      const rot = h[2] * pr;
+      const sp = ordekSapma(h[3], rot, k);
+      d.style.fontSize = h[3] + "px";
+      d.style.opacity = 1;
+      d.style.transform = tr((h[0] - pa[0]) * pr - sp[0], (h[1] - pa[1]) * pr - sp[1], k.toFixed(3), rot.toFixed(2));
+    },
+    () => {
+      sesCal(g.sl);
+      ogelen.add(x.n + "|" + to);
+      yigimCiz();
+      d.remove();
+    });
+}
+
 /* SOSKA uçuşu: videodakı kimi. pa = başlanğıc nöqtə (göndərənin şəklindən SOSKA_BASLA qədər kənarda, oynaBir-də hesablanır).
    Soskanın GÖRÜNƏN gövdəsinin mərkəzi x və y üçün AYRI əyrilərlə başlanğıcdan (pa) sona (SOSKA_MX/MY nöqtəsi) gedir,
    ölçü SOSKA_OLCU_EYRISI üzrədir, fırlanma yoxdur. Ulduz izi yoxdur (videoda yoxdur).
@@ -1627,6 +1754,12 @@ function oynaBir(kimden, x, to) {
     /* soska göndərənin şəklinin mərkəzindən yox, SOSKA_BASLA qədər yuxarı-sağdan çıxır (videodakı kimi) */
     const ra = a && fotoRect(a);
     ucurSoska(g, x, to, ra ? [ra.left + ra.width * (0.5 + SOSKA_BASLA[0]), ra.top + ra.height * (0.5 + SOSKA_BASLA[1])] : pa, b, x.p[to]);
+    return;
+  }
+  if (g.ordek && x.p && x.p[to]) {
+    /* ördək göndərənin şəklinin mərkəzindən yox, ORDEK_BASLA qədər kənardan çıxır (videodakı kimi) */
+    const ra = a && fotoRect(a);
+    ucurOrdek(g, x, to, ra ? [ra.left + ra.width * (0.5 + ORDEK_BASLA[0]), ra.top + ra.height * (0.5 + ORDEK_BASLA[1])] : pa, b);
     return;
   }
   const py = g.yigim && x.p && x.p[to];
@@ -1822,69 +1955,4 @@ function yigimCiz() {
 
       for (let idx = 0; idx < L.length; idx++) {
         const [key, e, , g] = L[idx];
-        const kk = key + "|" + uid;
-        const solMs = g.qal ? QAL_SOLMA : (g.solMs || OPUS.SOLMA_MS);
-        let sol = g.qal
-          ? (qalSol[idx] || 0)
-          : (idx < L.length - 1 ? ((ZONA_GONDER_SOLMA[zonaDe(g)] || g.gonderSolma) ? (num(L[idx + 1][1].t) || L[idx + 1][2]) : L[idx + 1][2]) : 0);   // "yan" zonada (kokteyl, soska) və gonderSolma hədiyyədə (rasta): növbəti hədiyyənin GÖNDƏRİLMƏ anında
-        const cs = caprazSol[key];
-        if (cs && (!sol || cs < sol)) sol = cs;
-
-        if (sol && srv - sol >= solMs) {
-          if (yigEl[kk]) { yigEl[kk].el.remove(); delete yigEl[kk]; }
-          if (!yigSilinir.has(kk)) { yigSilinir.add(kk); remove(ref(rtdb, YIG_YOL + uid + "/" + key)).catch(() => {}); }
-          continue;
-        }
-        const ok = ogelen.has(kk) || (Date.now() - (ogorulen[kk] || Date.now()) > 8000);
-        if (!ok) continue;
-
-        let rec = yigEl[kk];
-        if (!gor) { if (rec) rec.el.style.display = "none"; continue; }
-        if (!rec) {
-          const el = document.createElement("div");
-          el.className = (g.yapis || g.koktel || g.soska) ? ("hd-stk" + ((g.koktel || g.soska || g.rastaUcus) ? " hd-nosh" : "")) : "hd-yig";
-          el.style.zIndex = (g.tacUcus || g.papaqUcus || g.rastaUcus) ? "2" : "1";
-          el.innerHTML = g.yapis ? gorselStk(g) : gorselV(g, e.v);
-          yigQat.appendChild(el);
-          rec = yigEl[kk] = { el, sol: false, k: "" };
-        }
-        const el = rec.el;
-        let k, stil;
-        if (g.yapis || g.koktel || g.soska) {
-          const [px, py, rot] = noqte(e, r);
-          const fs = olcu(e, r);
-          k = [px, py, rot, fs].join("|");
-          stil = () => {
-            el.style.display = "block";
-            el.style.fontSize = fs + "px";
-            el.style.left = px + "px"; el.style.top = py + "px";
-            el.style.transform = "translate(-50%,-50%) rotate(" + rot + "deg)";
-          };
-        } else {
-          /* düşəndən sonrakı ölçü = uçuş ölçüsü × son əmsal (topaz: 0.8, çiyələk: 0.67, öpüş: 1) */
-          const L2 = r.width * yigBaza(g) * yigSon(g);
-          const lx = r.left + r.width * e.x / 100 - L2 / 2, ly = r.top + r.height * e.y / 100 - L2 / 2;
-          k = [lx, ly, L2, e.r].join("|");
-          stil = () => {
-            el.style.display = "flex";
-            el.style.width = el.style.height = L2 + "px";
-            el.style.fontSize = (L2 * 0.8) + "px";
-            el.style.left = lx + "px"; el.style.top = ly + "px";
-            el.style.transform = "rotate(" + e.r + "deg)";
-          };
-        }
-        if (rec.k !== k || el.style.display === "none") { rec.k = k; stil(); }
-
-        if (sol && srv >= sol && !rec.sol) {
-          rec.sol = true;
-          const an = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: solMs, easing: "linear", fill: "both" });
-          an.currentTime = Math.max(0, srv - sol);
-        }
-      }
-    }
-  }
-}
-(function kadrDongusu() {
-  try { qatKalibrle(); yigimCiz(); kalPanel(); } catch (e) { dbg("KADR XƏTASI: " + e.message); }
-  requestAnimationFrame(kadrDongusu);
-})();
+    
