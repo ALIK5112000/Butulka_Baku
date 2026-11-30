@@ -4,8 +4,9 @@
    - Rejim ALINMAYIBSA: seçimdə "🔒 Gizli" çıxır, basanda "Aç" pəncərəsi açılır.
      "Aç" basılanda balansdan 1000 jeton çıxılır və rejim 30 gün aktiv olur (users/{docId}.gizliBitme).
      Jeton çatmırsa "Kifayət qədər jetonunuz yoxdur" yazılır.
-   - Rejim ALINIBSA (30 gün ərzində): seçimdə oyunçuların adları çıxır, istədiyin adı seç və gizli yaz.
-     Profil kartındakı gizli mesaj düyməsi və ya çatda ada toxunmaq da həmin oyunçunu seçir.
+   - Rejim ALINIBSA (30 gün ərzində): seçimdə "🔒 Gizli" seçirsən, sonra çatda oyunçunun adına toxunursan
+     (və ya onun profil kartındakı gizli mesaj düyməsinə basırsan) və mesaj ona gizli gedir.
+     Hədəf seçilməyibsə göndərmə dayandırılır, mesaj ümumi çata getmir.
    Gizli seçiləndə smayliyin solunda 🎤 çıxır: basılı saxla = səs yazır, burax = göndərilir, sola sürüşdür = ləğv.
    Bu fayl type="module" ilə yüklənməlidir.
 
@@ -42,6 +43,8 @@ const cari = cariOyuncu();
     inputSelector: '#mesajInput',         // çatın yazı xanası
     smaySelector: '#smayBtn',             // smaylik düyməsi (mikrofon onun solunda durur)
     placeholderHami: 'Mesajı bura yaz',
+    placeholderGizli: 'Gizli: çatda oyunçunun adına toxun',
+    gonderSelector: '#gonderBtn',
     yetmirMesaj: 'Kifayət qədər jetonunuz yoxdur',
     xetaMesaj: 'Xəta baş verdi, yenidən cəhd et',
     sistemMesaj: 'Jeton sistemi tapılmadı',
@@ -93,6 +96,7 @@ const cari = cariOyuncu();
     '.sxm-menu button{display:block;width:100%;height:9.4vw;border:0;background:none;padding:0 4.2vw;text-align:left;font-family:inherit;' +
       'font-weight:700;font-size:3.6vw;color:#282136;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.sxm-menu button.on{background:#f1ecff;color:#7b5bd6}' +
+    '.sxm-sep{padding:1.6vw 4.2vw .6vw;font-weight:700;font-size:2.8vw;color:#7b5bd6;white-space:nowrap;border-top:.2vw solid #eee;margin-top:.8vw}' +
     '.sxm-menu button.hint{height:auto;padding:2vw 4.2vw;white-space:normal;font-weight:500;font-size:3vw;color:#999}' +
 
     /* Mikrofon düyməsi (smayliyin solunda) */
@@ -158,7 +162,8 @@ const cari = cariOyuncu();
   /* ---- Gizli çat rejimi ---- */
   var icazeli = {};   // bu masada tanıdığım oyunçular {uid: ad}
   var cavab = {};     // mənə gizli yazanlar {uid: true} - rejimi almasam da cavab verə bilərəm
-  var aktiv = null;   // hazırda seçilmiş gizli hədəf {uid, ad}; null = Hamı
+  var aktiv = null;   // hazırda seçilmiş gizli hədəf {uid, ad}; null = hədəf yoxdur
+  var gizliSec = false;   // menyuda "Gizli" seçilib (hədəf çatda ada toxunanda seçilir)
   var chip = null, mic = null, menuOv = null, menu = null;
 
   function esc(s) {
@@ -170,7 +175,7 @@ const cari = cariOyuncu();
   function placeholder() {
     var i = inp();
     if (!i) return;
-    i.placeholder = aktiv ? (aktiv.ad + ' adlı oyunçuya gizli yaz') : CONFIG.placeholderHami;
+    i.placeholder = aktiv ? (aktiv.ad + ' adlı oyunçuya gizli yaz') : (gizliSec ? CONFIG.placeholderGizli : CONFIG.placeholderHami);
   }
 
   function menuBagla() {
@@ -178,29 +183,19 @@ const cari = cariOyuncu();
     if (menuOv) { menuOv.remove(); menuOv = null; }
   }
 
-  function siyahi() {
-    return Object.keys(icazeli).filter(function (uid) { return aktivMi() || cavab[uid]; });
-  }
-
+  /* Seçim: yalnız "Hamı" və "Gizli". Gizli seçiləndə hədəf çatda ada və ya profil kartındakı gizli mesaj düyməsi ilə seçilir */
   function menuAc() {
     if (!chip) return;
     menuBagla();
     var r = chip.getBoundingClientRect();
+    var gizliAktiv = !!(gizliSec || aktiv);
     menuOv = document.createElement('div');
     menuOv.className = 'sxm-menuov';
     menu = document.createElement('div');
     menu.className = 'sxm-menu';
-    var h = '<button data-m="hami" class="' + (aktiv ? '' : 'on') + '">🌐 Hamı</button>';
-    var lst = siyahi();
-    lst.forEach(function (uid) {
-      h += '<button data-m="' + esc(uid) + '" class="' + (aktiv && aktiv.uid === uid ? 'on' : '') + '">🔒 ' + esc(icazeli[uid]) + '</button>';
-    });
-    if (!aktivMi()) {
-      h += '<button data-m="__al">🔒 Gizli</button>';
-    } else if (!lst.length) {
-      h += '<button class="hint" disabled>Oyunçu seçmək üçün çatda adına və ya profilinə toxun</button>';
-    }
-    menu.innerHTML = h;
+    menu.innerHTML =
+      '<button data-m="hami" class="' + (gizliAktiv ? '' : 'on') + '">🌐 Hamı</button>' +
+      '<button data-m="gizli" class="' + (gizliAktiv ? 'on' : '') + '">🔒 Gizli</button>';
     document.body.appendChild(menuOv);
     document.body.appendChild(menu);
     menu.style.left = Math.max(2, r.left) + 'px';
@@ -209,10 +204,11 @@ const cari = cariOyuncu();
     Array.prototype.forEach.call(menu.querySelectorAll('button'), function (b) {
       b.onclick = function () {
         var m = b.getAttribute('data-m');
-        if (!m) return;
         menuBagla();
-        if (m === '__al') { ac({}); return; }
-        aktiv = (m === 'hami') ? null : { uid: m, ad: icazeli[m] };
+        alinmisOxu();
+        if (m === 'hami') { gizliSec = false; aktiv = null; uiGuncelle(); return; }
+        if (!aktivMi()) { ac({}); return; }   // rejim alınmayıb: "Aç" pəncərəsi
+        gizliSec = true;
         uiGuncelle();
       };
     });
@@ -222,7 +218,10 @@ const cari = cariOyuncu();
   function uiGuncelle() {
     var i = inp();
     if (!i) return;
-    if (aktiv && !aktivMi() && !cavab[aktiv.uid]) aktiv = null;   // müddət bitib
+    if (!aktivMi()) {   // müddət bitib
+      if (aktiv && !cavab[aktiv.uid]) aktiv = null;
+      if (!aktiv) gizliSec = false;
+    }
     Array.prototype.forEach.call(document.querySelectorAll('.sxm-chip'), function (c) { if (c !== chip) c.remove(); });   // artıq qalmış təkrar seçimləri təmizlə
     if (!chip || !chip.isConnected) {
       chip = document.createElement('button');
@@ -231,8 +230,8 @@ const cari = cariOyuncu();
       chip.onclick = function () { if (menu) menuBagla(); else menuAc(); };
       i.parentNode.insertBefore(chip, i);
     }
-    chip.className = 'sxm-chip' + (aktiv ? ' priv' : '');
-    chip.innerHTML = (aktiv ? '🔒 Gizli' : '🌐 Hamı') + '<i>▼</i>';
+    chip.className = 'sxm-chip' + ((aktiv || gizliSec) ? ' priv' : '');
+    chip.innerHTML = ((aktiv || gizliSec) ? '🔒 Gizli' : '🌐 Hamı') + '<i>▼</i>';
 
     if (aktiv) {
       if (!mic || !mic.isConnected) {
@@ -330,6 +329,7 @@ const cari = cariOyuncu();
     if (!ctx || !ctx.uid) return;
     icazeli[ctx.uid] = ctx.ad || 'Oyunçu';
     aktiv = { uid: ctx.uid, ad: icazeli[ctx.uid] };
+    gizliSec = true;
     uiGuncelle();
   }
 
@@ -349,8 +349,8 @@ const cari = cariOyuncu();
         baslat(ctx);
         if (typeof opt.onAc === 'function') opt.onAc(ctx);
       } else {
+        gizliSec = true;
         uiGuncelle();
-        menuAc();
       }
       return;
     }
@@ -388,7 +388,7 @@ const cari = cariOyuncu();
     function bitir() {
       bagla();
       if (ctx.uid) baslat(ctx);   // oyunçu seçilib: Gizli seçilir, mikrofon çıxır
-      else { uiGuncelle(); setTimeout(menuAc, 60); }   // oyunçu seçilməyib: siyahı açılır
+      else { gizliSec = true; uiGuncelle(); }   // oyunçu seçilməyib: Gizli rejimi açılır, hədəf çatda ada toxunanda seçilir
       if (typeof opt.onAc === 'function') opt.onAc(ctx);
     }
 
@@ -439,14 +439,19 @@ const cari = cariOyuncu();
       if (!uid) return;
       icazeli[uid] = ad || icazeli[uid] || 'Oyunçu';
     },
-    /* Çatda ada toxunanda: rejim varsa həmin oyunçuya keçir, yoxsa "Aç" pəncərəsi */
+    /* Çatda ada toxunanda çağır. "Gizli" seçilibsə həmin oyunçu hədəf olur və true qaytarır.
+       Gizli seçilməyibsə heç nə etmir və false qaytarır (chat.js öz adi işini görsün). */
     sec: function (uid, ad) {
-      if (!uid) return;
-      icazeli[uid] = ad || icazeli[uid] || 'Oyunçu';
+      if (!uid || !gizliSec) return false;
       alinmisOxu();
-      if (aktivMi() || cavab[uid]) { aktiv = { uid: uid, ad: icazeli[uid] }; uiGuncelle(); }
-      else ac({ uid: uid, ad: icazeli[uid] });
+      if (!aktivMi() && !cavab[uid]) return false;
+      icazeli[uid] = ad || icazeli[uid] || 'Oyunçu';
+      aktiv = { uid: uid, ad: icazeli[uid] };
+      uiGuncelle();
+      return true;
     },
+    /* Gizli rejimdədirmi (hədəf seçilməsə də) */
+    gizliRejim: function () { return !!(gizliSec || aktiv); },
     /* Mənə gizli mesaj gələndə: rejimi almasam belə, cavab verə bilərəm */
     gelen: function (uid, ad) {
       if (!uid) return;
@@ -466,8 +471,29 @@ const cari = cariOyuncu();
     },
     /* Masa dəyişəndə oyunçu siyahısı və seçim sıfırlanır; ödənilmiş 30 gün qalır, Hamı/Gizli seçimi yerində durur */
     masaDeyisdi: function () {
-      icazeli = {}; cavab = {}; aktiv = null;
+      icazeli = {}; cavab = {}; aktiv = null; gizliSec = false;
       uiGuncelle();
     }
   };
+
+  /* Gizli seçilib amma hədəf seçilməyibsə mesaj ümumi çata GETMƏSİN: göndərməni dayandır */
+  function uyari() {
+    var i = inp();
+    if (!i) return;
+    i.placeholder = 'Əvvəl çatda oyunçunun adına toxun';
+    setTimeout(placeholder, 2200);
+  }
+  function blokla(e) {
+    if (!gizliSec || aktiv) return;
+    var t = e.target;
+    var gonder = t && t.closest && t.closest(CONFIG.gonderSelector);
+    var enter = e.type === 'keydown' && e.key === 'Enter' && t && t.matches && t.matches(CONFIG.inputSelector);
+    if (!gonder && !enter) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.type === 'click' || enter) uyari();
+  }
+  ['click', 'pointerdown', 'mousedown', 'touchstart', 'keydown'].forEach(function (n) {
+    document.addEventListener(n, blokla, true);
+  });
 })();
