@@ -30,13 +30,20 @@
         }
     };
 
+    // Bütün hədiyyə fayllarını avtomatik yüklə (HTML-ə əl vurmağa ehtiyac qalmır)
+    const HEDIYYE_FAYLLARI = [
+        "./opus.js"
+    ];
+    HEDIYYE_FAYLLARI.forEach(fayl => {
+        import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
+    });
+
     // Dizayn (CSS)
     function stilleriElaveEt() {
         if (document.getElementById('hediyye-pencere-css')) return;
         const style = document.createElement('style');
         style.id = 'hediyye-pencere-css';
         style.textContent = `
-            /* Yuxarı məlumat paneli (#ustPanel ilə eyni ölçüdə) */
             #hediyye-ust-bar {
                 position: fixed;
                 top: 0;
@@ -110,7 +117,6 @@
                 flex-shrink: 0;
             }
 
-            /* Aşağı hədiyyələr pəncərəsi (#chatYeri ilə tam eyni ölçüdə — yuxarı çıxmır) */
             #hediyye-alt-pencere {
                 position: fixed;
                 bottom: 0;
@@ -127,7 +133,6 @@
                 overflow: hidden;
             }
 
-            /* Üst filtr və rejim sətri */
             .hediyye-filter-bar {
                 display: flex;
                 align-items: center;
@@ -180,7 +185,6 @@
                 font-weight: 700;
             }
 
-            /* Say (- 1 +) sətri */
             .hediyye-say-bar {
                 display: flex;
                 align-items: center;
@@ -226,7 +230,6 @@
                 color: #222;
             }
 
-            /* Hədiyyələr şəbəkəsi (5 sütun) */
             #hediyye-grid-list {
                 flex: 1;
                 overflow-y: auto;
@@ -271,7 +274,6 @@
                 font-size: 3.1vw;
             }
 
-            /* Sağ alt küncdəki yaşıl bağlama (X) düyməsi */
             #hediyye-bagla-btn {
                 position: absolute;
                 bottom: 2.4vw;
@@ -300,7 +302,6 @@
         document.head.appendChild(style);
     }
 
-    // Pəncərəni tam #chatYeri və #ustPanel ölçülərinə oturtmaq (chatdan yuxarı çıxmır)
     function olculeriYenile() {
         const ustBar = document.getElementById('hediyye-ust-bar');
         const altPencere = document.getElementById('hediyye-alt-pencere');
@@ -314,7 +315,6 @@
         ustBar.style.top = (ur && ur.height > 0 ? ur.top : 0) + 'px';
         ustBar.style.height = (ur && ur.height > 0 ? ur.height : innerWidth * 0.124) + 'px';
 
-        // Alt hədiyyə pəncərəsi tam #chatYeri-nin üst sərhədindən başlayır
         const chatTop = (cr && cr.height > 0) ? cr.top : (innerHeight * 0.55);
         altPencere.style.top = chatTop + 'px';
         altPencere.style.bottom = '0px';
