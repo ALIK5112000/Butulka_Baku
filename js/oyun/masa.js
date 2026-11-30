@@ -29,6 +29,16 @@ for (let i = 0; i < OTURACAQ_SAYI; i++) {
   const d = document.createElement("div");
   d.className = "yer yer-" + i + (ALT_YERLER.includes(i) ? " alt-yer" : "");
   d.innerHTML = '<div class="foto"></div><div class="ad"></div>';
+  
+  // Oyunçunun şəklinə toxunduqda hədiyyə pəncərəsini aç
+  d.querySelector(".foto").addEventListener("click", () => {
+    const o = d._oyuncu;
+    if (!o || !o.uid) return;
+    if (typeof window.HediyyePenceresiAc === "function") {
+      window.HediyyePenceresiAc(o);
+    }
+  });
+
   masa.appendChild(d);
   yerler.push(d);
 }
@@ -156,6 +166,10 @@ function cizdir(data) {
     if (o && ayrilmisMi(o)) o = null;          // ayrılmış oyunçu göstərilmir
     if (o && gorulen.has(o.uid)) o = null;
     if (o) gorulen.add(o.uid);
+    
+    // Hədiyyə pəncərəsi üçün oyunçu məlumatını saxla
+    d._oyuncu = o ? { ...o, yer: i } : null;
+
     const sekil = o ? gorunenSekil(o) : "";
     const sig = o ? o.uid + "|" + o.ad + "|" + sekil : "";
     if (d._sig === sig) return;      // dəyişməyən yer yenidən çəkilmir
@@ -392,9 +406,6 @@ export async function masadanCix() {
   } catch (e) {}
 }
 window.masadanCix = masadanCix;
-
-// QEYD: əvvəlki "pagehide -> __masaCixir = true" ləğv edildi. Səhifə yalnız gizlənəndə (başqa tətbiqə keçəndə)
-// bayraq qalıb bərpanı həmişəlik dayandırırdı və oyunçu oyundan atılırdı.
 
 // Çıxış düyməsi (#cixisBtn): yeri dərhal sil, bərpa etmə. Səhifədən getməsə (ləğv edilsə) 4 san sonra yenidən otur
 document.addEventListener("click", (e) => {
