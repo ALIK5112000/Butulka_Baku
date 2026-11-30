@@ -36,13 +36,12 @@
         const style = document.createElement('style');
         style.id = 'hediyye-pencere-css';
         style.textContent = `
+            /* Yuxarı məlumat paneli (#ustPanel ilə eyni ölçüdə) */
             #hediyye-ust-bar {
                 position: fixed;
                 top: 0;
                 left: 0;
-                width: 100%;
-                height: 12.5vw;
-                max-height: 56px;
+                right: 0;
                 background: #f5f5f5;
                 display: none;
                 align-items: center;
@@ -52,6 +51,7 @@
                 z-index: 9998;
                 box-shadow: 0 2px 6px rgba(0,0,0,0.16);
                 font-family: Roboto, Arial, sans-serif;
+                user-select: none;
             }
             .hediyye-ust-sol {
                 display: flex;
@@ -59,10 +59,10 @@
                 gap: 2.8vw;
             }
             .hediyye-ust-profil-ikon {
-                width: 8.5vw;
-                height: 8.5vw;
-                max-width: 36px;
-                max-height: 36px;
+                width: 8vw;
+                height: 8vw;
+                max-width: 34px;
+                max-height: 34px;
                 border-radius: 50%;
                 background: #2b8be6;
                 color: #fff;
@@ -73,35 +73,35 @@
                 flex-shrink: 0;
             }
             .hediyye-ust-profil-ikon svg {
-                width: 5vw;
-                height: 5vw;
-                max-width: 20px;
-                max-height: 20px;
+                width: 4.8vw;
+                height: 4.8vw;
+                max-width: 19px;
+                max-height: 19px;
             }
             .hediyye-ust-metn {
                 display: flex;
                 flex-direction: column;
-                line-height: 1.25;
+                line-height: 1.2;
             }
             .hediyye-ust-basliq {
-                font-size: 3.1vw;
+                font-size: 3vw;
                 color: #9e9e9e;
             }
             .hediyye-ust-ad {
-                font-size: 3.8vw;
+                font-size: 3.7vw;
                 font-weight: 700;
                 color: #424242;
             }
             .hediyye-ust-plus {
-                width: 8.5vw;
-                height: 8.5vw;
-                max-width: 36px;
-                max-height: 36px;
+                width: 8vw;
+                height: 8vw;
+                max-width: 34px;
+                max-height: 34px;
                 border-radius: 50%;
                 background: #93c83a;
                 color: #fff;
                 border: none;
-                font-size: 5.5vw;
+                font-size: 5.2vw;
                 font-weight: 700;
                 display: flex;
                 align-items: center;
@@ -110,44 +110,45 @@
                 flex-shrink: 0;
             }
 
+            /* Aşağı hədiyyələr pəncərəsi (#chatYeri ilə tam eyni ölçüdə — yuxarı çıxmır) */
             #hediyye-alt-pencere {
                 position: fixed;
                 bottom: 0;
                 left: 0;
-                width: 100%;
-                height: 44.5vh;
+                right: 0;
                 background: #ffffff;
-                border-top-left-radius: 3.2vw;
-                border-top-right-radius: 3.2vw;
-                box-shadow: 0 -3px 14px rgba(0,0,0,0.22);
+                box-shadow: 0 -2px 10px rgba(0,0,0,0.18);
                 z-index: 9998;
                 display: none;
                 flex-direction: column;
                 box-sizing: border-box;
                 font-family: Roboto, Arial, sans-serif;
                 user-select: none;
+                overflow: hidden;
             }
 
+            /* Üst filtr və rejim sətri */
             .hediyye-filter-bar {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                padding: 2.2vw 2.8vw 1.2vw 2.8vw;
+                padding: 1.8vw 2.6vw 1vw 2.6vw;
                 gap: 1.5vw;
+                flex-shrink: 0;
             }
             .hediyye-tabs {
                 display: flex;
                 background: #f0f0f0;
-                border-radius: 2vw;
-                padding: 0.6vw;
-                gap: 0.5vw;
+                border-radius: 1.8vw;
+                padding: 0.5vw;
+                gap: 0.4vw;
             }
             .hediyye-tab {
                 border: none;
                 background: transparent;
-                padding: 1.2vw 2.4vw;
-                border-radius: 1.6vw;
-                font-size: 3.1vw;
+                padding: 1vw 2.2vw;
+                border-radius: 1.4vw;
+                font-size: 3vw;
                 font-weight: 500;
                 color: #555;
                 cursor: pointer;
@@ -160,15 +161,15 @@
             .hediyye-rejim-qrup {
                 display: flex;
                 background: #f0f0f0;
-                border-radius: 2vw;
-                padding: 0.6vw;
+                border-radius: 1.8vw;
+                padding: 0.5vw;
             }
             .hediyye-rejim-btn {
                 border: none;
                 background: transparent;
-                padding: 1.2vw 2.4vw;
-                border-radius: 1.6vw;
-                font-size: 3.1vw;
+                padding: 1vw 2.2vw;
+                border-radius: 1.4vw;
+                font-size: 3vw;
                 font-weight: 500;
                 color: #555;
                 cursor: pointer;
@@ -179,31 +180,33 @@
                 font-weight: 700;
             }
 
+            /* Say (- 1 +) sətri */
             .hediyye-say-bar {
                 display: flex;
                 align-items: center;
                 justify-content: flex-end;
-                padding: 0.5vw 3.2vw 1.5vw 3.2vw;
-                gap: 2.2vw;
-                font-size: 3.4vw;
+                padding: 0.4vw 3vw 1.2vw 3vw;
+                gap: 2vw;
+                font-size: 3.2vw;
                 color: #444;
                 font-weight: 500;
+                flex-shrink: 0;
             }
             .hediyye-say-qutu {
                 display: flex;
                 align-items: center;
-                gap: 2.5vw;
+                gap: 2.2vw;
             }
             .hediyye-say-btn {
-                width: 6.8vw;
-                height: 6.8vw;
-                max-width: 28px;
-                max-height: 28px;
+                width: 6.4vw;
+                height: 6.4vw;
+                max-width: 26px;
+                max-height: 26px;
                 border-radius: 50%;
                 border: none;
                 background: #eeeeee;
                 color: #333;
-                font-size: 4.2vw;
+                font-size: 4vw;
                 font-weight: 700;
                 display: flex;
                 align-items: center;
@@ -214,22 +217,23 @@
                 background: #dcdcdc;
             }
             #hediyye-say-reqem {
-                min-width: 7vw;
+                min-width: 6.5vw;
                 text-align: center;
-                padding: 0.8vw 2vw;
+                padding: 0.6vw 1.8vw;
                 border: 1px solid #e0e0e0;
-                border-radius: 1.5vw;
+                border-radius: 1.4vw;
                 font-weight: 700;
                 color: #222;
             }
 
+            /* Hədiyyələr şəbəkəsi (5 sütun) */
             #hediyye-grid-list {
                 flex: 1;
                 overflow-y: auto;
-                padding: 1vw 2vw 14vw 2vw;
+                padding: 0.8vw 2vw 12vw 2vw;
                 display: grid;
                 grid-template-columns: repeat(5, 1fr);
-                gap: 2.5vw 1.2vw;
+                gap: 2.2vw 1.2vw;
                 align-content: start;
             }
             .hediyye-item {
@@ -238,7 +242,7 @@
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                padding: 1vw 0.5vw;
+                padding: 0.8vw 0.4vw;
                 border-radius: 2vw;
                 transition: transform 0.1s ease, background 0.1s ease;
             }
@@ -247,39 +251,40 @@
                 background: #f3f3f3;
             }
             .hediyye-item img {
-                width: 12.5vw;
-                height: 12.5vw;
-                max-width: 54px;
-                max-height: 54px;
+                width: 12vw;
+                height: 12vw;
+                max-width: 52px;
+                max-height: 52px;
                 object-fit: contain;
-                margin-bottom: 1vw;
+                margin-bottom: 0.8vw;
             }
             .hediyye-qiymet {
                 display: flex;
                 align-items: center;
                 gap: 0.8vw;
-                font-size: 3.3vw;
+                font-size: 3.2vw;
                 font-weight: 700;
                 color: #222;
             }
             .hediyye-urek {
                 color: #ff5722;
-                font-size: 3.2vw;
+                font-size: 3.1vw;
             }
 
+            /* Sağ alt küncdəki yaşıl bağlama (X) düyməsi */
             #hediyye-bagla-btn {
                 position: absolute;
-                bottom: 3vw;
-                right: 3.5vw;
-                width: 11.5vw;
-                height: 11.5vw;
-                max-width: 48px;
-                max-height: 48px;
+                bottom: 2.4vw;
+                right: 2.6vw;
+                width: 10.5vw;
+                height: 10.5vw;
+                max-width: 44px;
+                max-height: 44px;
                 border-radius: 50%;
                 background: #93c83a;
                 color: #ffffff;
                 border: none;
-                font-size: 5vw;
+                font-size: 4.8vw;
                 font-weight: 700;
                 box-shadow: 0 3px 8px rgba(0,0,0,0.25);
                 cursor: pointer;
@@ -294,6 +299,34 @@
         `;
         document.head.appendChild(style);
     }
+
+    // Pəncərəni tam #chatYeri və #ustPanel ölçülərinə oturtmaq (chatdan yuxarı çıxmır)
+    function olculeriYenile() {
+        const ustBar = document.getElementById('hediyye-ust-bar');
+        const altPencere = document.getElementById('hediyye-alt-pencere');
+        if (!ustBar || !altPencere) return;
+
+        const u = document.getElementById('ustPanel');
+        const c = document.getElementById('chatYeri');
+        const ur = u ? u.getBoundingClientRect() : null;
+        const cr = c ? c.getBoundingClientRect() : null;
+
+        ustBar.style.top = (ur && ur.height > 0 ? ur.top : 0) + 'px';
+        ustBar.style.height = (ur && ur.height > 0 ? ur.height : innerWidth * 0.124) + 'px';
+
+        // Alt hədiyyə pəncərəsi tam #chatYeri-nin üst sərhədindən başlayır
+        const chatTop = (cr && cr.height > 0) ? cr.top : (innerHeight * 0.55);
+        altPencere.style.top = chatTop + 'px';
+        altPencere.style.bottom = '0px';
+        altPencere.style.height = 'auto';
+    }
+
+    window.addEventListener('resize', () => {
+        const altPencere = document.getElementById('hediyye-alt-pencere');
+        if (altPencere && altPencere.style.display === 'flex') {
+            olculeriYenile();
+        }
+    });
 
     function htmlYarat() {
         if (document.getElementById('hediyye-alt-pencere')) return;
@@ -343,6 +376,7 @@
 
         document.body.appendChild(ustBar);
         document.body.appendChild(altPencere);
+        olculeriYenile();
 
         document.getElementById('hediyye-bagla-btn').addEventListener('click', window.HediyyePenceresiBagla);
 
@@ -430,7 +464,6 @@
         });
     }
 
-    // Profil kartını açmaq (smayl.js-də olduğu kimi window.ProfilKart.ac)
     function profilKartiniAc(uid) {
         if (!uid) return;
         if (window.ProfilKart && typeof window.ProfilKart.ac === 'function') {
@@ -445,6 +478,7 @@
 
     window.HediyyePenceresiAc = function (oyuncuMelumat) {
         htmlYarat();
+        olculeriYenile();
         if (window.SmaylPanel && typeof window.SmaylPanel.bagla === 'function') {
             window.SmaylPanel.bagla();
         }
@@ -471,8 +505,6 @@
         window.SecilmisHediyyeOyuncu = null;
     };
 
-    // BÜTÜN TOXUNUŞ HADİSƏLƏRİNİ (pointerdown, touchstart, mousedown, click) ƏN BİRİNCİ TUT!
-    // Çünki profile-modal.js pointerdown/touchstart-da açılırdısa, yalnız click-i dayandırmaq kifayət etmirdi.
     let sonToxunusVaxti = 0;
 
     function hadiseniBlokla(e) {
@@ -489,11 +521,8 @@
             const toxunulanUid = yerEl.dataset.uid;
             if (!toxunulanUid) return;
 
-            // profile-modal.js-in avtomatik açılmasının qarşısını HƏMİŞƏ alırıq,
-            // çünki 1-ci və 2-ci toxunuşu özümüz dəqiq idarə edəcəyik!
             hadiseniBlokla(e);
 
-            // pointerdown və click ard-arda gələndə ikiqat işləməsin (300ms qoruma)
             const indi = Date.now();
             if (indi - sonToxunusVaxti < 300) return;
             sonToxunusVaxti = indi;
@@ -504,7 +533,6 @@
             if (menimUid && String(toxunulanUid) === String(menimUid)) {
                 if (pencereAciqdir) window.HediyyePenceresiBagla();
 
-                // 2-ci toxunuş (smayl paneli artıq açıqdır) -> Smaylı bağla və Profil Kartını aç!
                 if (smaylAciqdirmi()) {
                     if (window.SmaylPanel && typeof window.SmaylPanel.bagla === 'function') {
                         window.SmaylPanel.bagla();
@@ -513,7 +541,6 @@
                     return;
                 }
 
-                // 1-ci toxunuş -> Smaylik yerini aç!
                 if (window.SmaylPanel && typeof window.SmaylPanel.ac === 'function') {
                     window.SmaylPanel.ac();
                 }
@@ -525,14 +552,12 @@
                 window.SmaylPanel.bagla();
             }
 
-            // 2-ci toxunuş (həmin oyunçunun hədiyyə pəncərəsi artıq açıqdır) -> Pəncərəni bağla və onun Profil Kartını aç!
             if (pencereAciqdir && window.SecilmisHediyyeOyuncu && String(window.SecilmisHediyyeOyuncu.uid) === String(toxunulanUid)) {
                 window.HediyyePenceresiBagla();
                 profilKartiniAc(toxunulanUid);
                 return;
             }
 
-            // 1-ci toxunuş -> Hədiyyə pəncərəsini aç!
             const oyuncuMelumat = yerEl._oyuncu || {
                 uid: toxunulanUid,
                 ad: yerEl.querySelector('.ad')?.textContent || 'Oyunçu'
@@ -550,7 +575,6 @@
         }
     }
 
-    // window səviyyəsində capture: true — bütün fayllardan (profile-modal.js daxil) ƏVVƏL işləyir
     ['pointerdown', 'touchstart', 'mousedown', 'click'].forEach(evName => {
         window.addEventListener(evName, toxunusIdareEt, { capture: true, passive: false });
     });
