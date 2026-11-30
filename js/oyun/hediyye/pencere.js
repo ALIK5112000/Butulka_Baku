@@ -3,9 +3,6 @@
 (function () {
     window.HediyyelerBaza = window.HediyyelerBaza || [];
     window.SecilmisHediyyeOyuncu = null;
-    window.HediyyeSayi = 1;
-    window.HediyyeRejimi = 'auto';
-    window.HediyyeKateqoriya = 'tum';
 
     // Öz UID-imizi tapmaq üçün yardımçı
     function menimUidTap() {
@@ -133,107 +130,10 @@
                 overflow: hidden;
             }
 
-            .hediyye-filter-bar {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                padding: 1.8vw 2.6vw 1vw 2.6vw;
-                gap: 1.5vw;
-                flex-shrink: 0;
-            }
-            .hediyye-tabs {
-                display: flex;
-                background: #f0f0f0;
-                border-radius: 1.8vw;
-                padding: 0.5vw;
-                gap: 0.4vw;
-            }
-            .hediyye-tab {
-                border: none;
-                background: transparent;
-                padding: 1vw 2.2vw;
-                border-radius: 1.4vw;
-                font-size: 3vw;
-                font-weight: 500;
-                color: #555;
-                cursor: pointer;
-            }
-            .hediyye-tab.aktiv {
-                background: #f7c63e;
-                color: #222;
-                font-weight: 700;
-            }
-            .hediyye-rejim-qrup {
-                display: flex;
-                background: #f0f0f0;
-                border-radius: 1.8vw;
-                padding: 0.5vw;
-            }
-            .hediyye-rejim-btn {
-                border: none;
-                background: transparent;
-                padding: 1vw 2.2vw;
-                border-radius: 1.4vw;
-                font-size: 3vw;
-                font-weight: 500;
-                color: #555;
-                cursor: pointer;
-            }
-            .hediyye-rejim-btn.aktiv {
-                background: #673ab7;
-                color: #fff;
-                font-weight: 700;
-            }
-
-            .hediyye-say-bar {
-                display: flex;
-                align-items: center;
-                justify-content: flex-end;
-                padding: 0.4vw 3vw 1.2vw 3vw;
-                gap: 2vw;
-                font-size: 3.2vw;
-                color: #444;
-                font-weight: 500;
-                flex-shrink: 0;
-            }
-            .hediyye-say-qutu {
-                display: flex;
-                align-items: center;
-                gap: 2.2vw;
-            }
-            .hediyye-say-btn {
-                width: 6.4vw;
-                height: 6.4vw;
-                max-width: 26px;
-                max-height: 26px;
-                border-radius: 50%;
-                border: none;
-                background: #eeeeee;
-                color: #333;
-                font-size: 4vw;
-                font-weight: 700;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                cursor: pointer;
-            }
-            .hediyye-say-btn:active {
-                background: #dcdcdc;
-            }
-            #hediyye-say-reqem {
-                min-width: 6.5vw;
-                text-align: center;
-                padding: 0.6vw 1.8vw;
-                border: 1px solid #e0e0e0;
-                border-radius: 1.4vw;
-                font-weight: 700;
-                color: #222;
-            }
-
             #hediyye-grid-list {
                 flex: 1;
                 overflow-y: auto;
-                padding: 0.8vw 2vw 12vw 2vw;
+                padding: 2.5vw 2vw 12vw 2vw;
                 display: grid;
                 grid-template-columns: repeat(5, 1fr);
                 gap: 2.2vw 1.2vw;
@@ -350,26 +250,6 @@
         const altPencere = document.createElement('div');
         altPencere.id = 'hediyye-alt-pencere';
         altPencere.innerHTML = `
-            <div class="hediyye-filter-bar">
-                <div class="hediyye-tabs">
-                    <button type="button" class="hediyye-tab" data-kat="ozel">Özəl</button>
-                    <button type="button" class="hediyye-tab" data-kat="yeni">Yeni</button>
-                    <button type="button" class="hediyye-tab aktiv" data-kat="tum">Tüm</button>
-                    <button type="button" class="hediyye-tab" data-kat="ok">OK</button>
-                </div>
-                <div class="hediyye-rejim-qrup">
-                    <button type="button" class="hediyye-rejim-btn aktiv" data-rejim="auto">Avtomatik</button>
-                    <button type="button" class="hediyye-rejim-btn" data-rejim="manual">Əl ilə</button>
-                </div>
-            </div>
-            <div class="hediyye-say-bar">
-                <span>Say</span>
-                <div class="hediyye-say-qutu">
-                    <button type="button" class="hediyye-say-btn" id="hediyye-say-azalt">−</button>
-                    <span id="hediyye-say-reqem">1</span>
-                    <button type="button" class="hediyye-say-btn" id="hediyye-say-artir">+</button>
-                </div>
-            </div>
             <div id="hediyye-grid-list"></div>
             <button type="button" id="hediyye-bagla-btn">✕</button>
         `;
@@ -393,36 +273,6 @@
             window.HediyyePenceresiBagla();
             profilKartiniAc(uid);
         });
-
-        document.getElementById('hediyye-say-azalt').addEventListener('click', () => {
-            if (window.HediyyeSayi > 1) {
-                window.HediyyeSayi--;
-                document.getElementById('hediyye-say-reqem').textContent = window.HediyyeSayi;
-            }
-        });
-        document.getElementById('hediyye-say-artir').addEventListener('click', () => {
-            if (window.HediyyeSayi < 99) {
-                window.HediyyeSayi++;
-                document.getElementById('hediyye-say-reqem').textContent = window.HediyyeSayi;
-            }
-        });
-
-        altPencere.querySelectorAll('.hediyye-tab').forEach(btn => {
-            btn.addEventListener('click', () => {
-                altPencere.querySelectorAll('.hediyye-tab').forEach(b => b.classList.remove('aktiv'));
-                btn.classList.add('aktiv');
-                window.HediyyeKateqoriya = btn.dataset.kat;
-                hediyyeSiyahisiniCek();
-            });
-        });
-
-        altPencere.querySelectorAll('.hediyye-rejim-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                altPencere.querySelectorAll('.hediyye-rejim-btn').forEach(b => b.classList.remove('aktiv'));
-                btn.classList.add('aktiv');
-                window.HediyyeRejimi = btn.dataset.rejim;
-            });
-        });
     }
 
     function hediyyeSiyahisiniCek() {
@@ -430,11 +280,7 @@
         if (!grid) return;
         grid.innerHTML = '';
 
-        let siyahi = [...window.HediyyelerBaza].sort((a, b) => (a.sira || 99) - (b.sira || 99));
-        if (window.HediyyeKateqoriya !== 'tum') {
-            const filtrli = siyahi.filter(h => !h.kateqoriya || h.kateqoriya === window.HediyyeKateqoriya || h.kateqoriya === 'tum');
-            if (filtrli.length > 0) siyahi = filtrli;
-        }
+        const siyahi = [...window.HediyyelerBaza].sort((a, b) => (a.sira || 99) - (b.sira || 99));
 
         if (siyahi.length === 0) {
             grid.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; color:#999; padding:8vw 0; font-size:3.5vw;">Hədiyyələr yüklənir...</div>`;
@@ -455,8 +301,8 @@
                 if (!window.SecilmisHediyyeOyuncu) return;
                 if (typeof hediyye.gonder === 'function') {
                     hediyye.gonder(window.SecilmisHediyyeOyuncu, {
-                        say: window.HediyyeSayi,
-                        rejim: window.HediyyeRejimi
+                        say: 1,
+                        rejim: 'auto'
                     });
                 }
             });
@@ -483,9 +329,6 @@
             window.SmaylPanel.bagla();
         }
         window.SecilmisHediyyeOyuncu = oyuncuMelumat;
-        window.HediyyeSayi = 1;
-        const saySpan = document.getElementById('hediyye-say-reqem');
-        if (saySpan) saySpan.textContent = '1';
 
         const adSpan = document.getElementById('hediyye-hedef-ad');
         if (adSpan) {
