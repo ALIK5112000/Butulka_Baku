@@ -1,7 +1,7 @@
 /* sexsi-mesaj.js - Gizli (şəxsi) mesaj rejimi + çatın yazı xanasında Hamı/Gizli seçimi + səs yazısı
 
    Yazı xanasının yanında HƏMİŞƏ "🌐 Hamı ▾" seçimi görünür.
-   - Rejim ALINMAYIBSA: seçimdə "🔒 Gizli · 1000 jeton" çıxır, basanda "Aç" pəncərəsi açılır.
+   - Rejim ALINMAYIBSA: seçimdə "🔒 Gizli" çıxır, basanda "Aç" pəncərəsi açılır.
      "Aç" basılanda balansdan 1000 jeton çıxılır və rejim 30 gün aktiv olur (users/{docId}.gizliBitme).
      Jeton çatmırsa "Kifayət qədər jetonunuz yoxdur" yazılır.
    - Rejim ALINIBSA (30 gün ərzində): seçimdə oyunçuların adları çıxır, istədiyin adı seç və gizli yaz.
@@ -32,6 +32,7 @@ const cari = cariOyuncu();
 
 (function () {
   'use strict';
+  if (window.SexsiMesaj) return;   // fayl 2 dəfə yüklənibsə (başqa fayldan import + oyun.html), ikinci nüsxə işləməsin
 
   var CONFIG = {
     qiymet: 1000,                         // şəxsi mesajın qiyməti (jeton)
@@ -195,7 +196,7 @@ const cari = cariOyuncu();
       h += '<button data-m="' + esc(uid) + '" class="' + (aktiv && aktiv.uid === uid ? 'on' : '') + '">🔒 ' + esc(icazeli[uid]) + '</button>';
     });
     if (!aktivMi()) {
-      h += '<button data-m="__al">🔒 Gizli · ' + CONFIG.qiymet + ' jeton</button>';
+      h += '<button data-m="__al">🔒 Gizli</button>';
     } else if (!lst.length) {
       h += '<button class="hint" disabled>Oyunçu seçmək üçün çatda adına və ya profilinə toxun</button>';
     }
@@ -222,6 +223,7 @@ const cari = cariOyuncu();
     var i = inp();
     if (!i) return;
     if (aktiv && !aktivMi() && !cavab[aktiv.uid]) aktiv = null;   // müddət bitib
+    Array.prototype.forEach.call(document.querySelectorAll('.sxm-chip'), function (c) { if (c !== chip) c.remove(); });   // artıq qalmış təkrar seçimləri təmizlə
     if (!chip || !chip.isConnected) {
       chip = document.createElement('button');
       chip.type = 'button';
