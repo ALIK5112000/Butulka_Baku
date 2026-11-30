@@ -25,6 +25,8 @@ const QIFIL_ACIQ_SVG = '<svg viewBox="0 0 40 48" fill="none" stroke="#f4a548" st
 
 const cari = cariOyuncu();
 const yol = `masalar/${MASA_NOMRESI}/chat`;
+// Gizli mesajlar ayrı yola yazılır: hər oyunçunun öz "qutusu" var, yalnız onu dinləyir (ümumi çatda görünmür)
+const gizliKok = `masalar/${MASA_NOMRESI}/gizli`;
 const qutu = document.getElementById("mesajlar");
 const inp = document.getElementById("mesajInput");
 const panel = document.getElementById("smayPanel");
@@ -80,7 +82,7 @@ function hedefeYaz(ad, uid) {
 }
 window.CatHedef = hedefeYaz;
 
-// Kimsə mənim adıma vurub mənə yazanda çalınan səs (sesler/mesaj.mp3)
+// Kimsə mənim adıma vurub mənə yazanda (və ya mənə gizli yazanda) çalınan səs (sesler/mesaj.mp3)
 const mesajSesi = new Audio("sesler/mesaj.mp3");
 mesajSesi.preload = "auto";
 let sesHazir = false;
@@ -586,6 +588,126 @@ onChildAdded(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
 // Çatın ilk yükü (son mesajlar) gəlib bitəndən sonra gələn mesajlar "təzə" sayılır
 onValue(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), () => { catYuklendi = true; }, { onlyOnce: true });
 
+// Səs mesajı oynadıcısı: ▶/⏸ düyməsi + irəliləyiş xətti + müddət (eyni anda yalnız bir səs oxunur)
+let aktivSes = null;
+function sesOynadici(m) {
+  const w = document.createElement("div");
+  w.style.cssText = "display:flex;align-items:center;gap:2vw;min-width:46vw;margin-top:.6vw;";
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = "▶";
+  b.style.cssText = "flex:none;width:9vw;height:9vw;border:0;border-radius:50%;background:#7b5bd6;color:#fff;font-size:3.6vw;padding:0;display:flex;align-items:center;justify-content:center;touch-action:manipulation;";
+  const pr = document.createElement("div");
+  pr.style.cssText = "flex:1;height:1.4vw;background:#d9cdf7;border-radius:1vw;overflow:hidden;";
+  const dol = document.createElement("div");
+  dol.style.cssText = "height:100%;width:0;background:#7b5bd6;";
+  pr.appendChild(dol);
+  const sr = document.createElement("span");
+  const fmt = (x) => Math.floor(x / 60) + ":" + ("0" + Math.floor(x % 60)).slice(-2);
+  sr.style.cssText = "flex:none;font-size:3.2vw;color:#5b4a8e;font-weight:700;";
+  sr.textContent = fmt(Number(m.sure) || 0);
+  w.append(b, pr, sr);
+  let au = null;
+  const sifirla = () => { b.textContent = "▶"; dol.style.width = "0"; };
+  b.onclick = () => {
+    if (!au) {
+      au = new Audio(m.ses);
+      au.ontimeupdate = () => { dol.style.width = Math.min(100, (au.currentTime / (Number(m.sure) || au.duration || 1)) * 100) + "%"; };
+      au.onended = sifirla;
+    }
+    if (au.paused) {
+      if (aktivSes && aktivSes !== au) { aktivSes.pause(); if (aktivSes._sifirla) aktivSes._sifirla(); }
+      au._sifirla = sifirla;
+      aktivSes = au;
+      au.play().catch(() => {});
+      b.textContent = "⏸";
+    } else {
+      au.pause();
+      b.textContent = "▶";
+    }
+  };
+  return w;
+}
+
+// Gizli səs mesajı göndərmək (sexsi-mesaj.js-dəki 🎤 düyməsi bunu çağırır)
+window.CatGizliSes = function (o) {
+  if (!o || !o.to || !o.data || !men || !cari) return;
+  if (men.mutedUntil && Number(men.mutedUntil) > Date.now()) { toast("Admin tərəfindən chatda susdurulmusunuz"); return; }
+  if (!window.SexsiMesaj || !window.SexsiMesaj.icazeVarmi(o.to)) { toast("Bu oyunçuya gizli yazmaq üçün şəxsi mesajı açmalısan"); return; }
+  const mesaj = {
+    uid: cari.docId,
+    ad: men.username,
+    vip: vipMi(men),
+    cins: cinsTap(men.gender),
+    metn: "🎤 Səs mesajı",
+    ses: o.data,
+    sure: o.sure,
+    gizli: true,
+    hedefUid: o.to,
+    hedefAd: o.ad || "",
+    vaxt: serverTimestamp()
+  };
+  push(ref(rtdb, `${gizliKok}/${o.to}`), mesaj);
+  push(ref(rtdb, `${gizliKok}/${cari.docId}`), mesaj);
+};
+
+// ---- GİZLİ MESAJLAR ----
+// Hər oyunçu yalnız öz qutusunu (masalar/N/gizli/MENİM_ID) dinləyir. Göndərən mesajı həm qarşı tərəfin, həm də öz qutusuna yazır.
+// Mesaj fərqli fonla ("sxm-gizli", sexsi-mesaj.js verir) görünür. Mənə gələn təzə gizli mesajda səs çalınır
+// və göndərənə cavab yazmaq icazəsi açılır (o rejimi almasa belə).
+let gizliYuklendi = false;
+if (cari && cari.docId) {
+  const menimQutu = ref(rtdb, `${gizliKok}/${cari.docId}`);
+
+  onChildAdded(query(menimQutu, limitToLast(SON_MESAJ_SAYI)), (s) => {
+    const m = s.val();
+    if (!m || !m.uid) return;
+    const menYazdim = m.uid === cari.docId;
+    const teze = gizliYuklendi && Date.now() + serverOffset - pushVaxti(s.key) <= 30000;
+    if (m.ad && m.uid) adUid.set(m.ad, m.uid);
+
+    // Mənə gələn təzə gizli mesaj: cavab icazəsi + səs (bloklu oyunçudan səs çalınmır)
+    if (!menYazdim && teze) {
+      if (window.SexsiMesaj && window.SexsiMesaj.gelen) window.SexsiMesaj.gelen(m.uid, m.ad);
+      if (!blokdaMi(m.uid)) mesajSesiCal();
+    }
+
+    const d = document.createElement("div");
+    d.className = "mesaj";
+    const f = document.createElement("div");
+    f.className = "mfoto";
+    fotoVer(f, m.uid);
+    const g = document.createElement("div");
+    g.className = "mgovde mkart" + (m.cins === "q" ? " qiz" : "") + " mene " + (window.SexsiMesaj ? window.SexsiMesaj.gizliSinif(true) : "sxm-gizli");
+    const a = document.createElement("span");
+    a.className = "mad";
+    a.dataset.uid = m.uid || "";
+    a.dataset.cins = m.cins || "";
+    a.dataset.vip = m.vip ? "1" : "";
+    a.style.color = adRengiTop(m.uid, m.cins, m.vip);
+    // Öz mesajımda "Ad → Kimə", gələn mesajda sadəcə göndərənin adı
+    a.textContent = (m.vip ? "👑 " : "") + m.ad + (menYazdim && m.hedefAd ? " → " + m.hedefAd : "") + ": ";
+    if (!menYazdim) {
+      a.style.cursor = "pointer";
+      a.onclick = () => hedefeYaz(m.ad, m.uid);
+    }
+    if (m.ses && typeof m.ses === "string" && m.ses.length < 600000) {
+      g.append(a, sesOynadici(m));
+    } else {
+      const t = document.createElement("span");
+      t.textContent = m.metn;
+      g.append(a, t);
+    }
+    d.append(f, g);
+    blokGizle(d, m.uid);
+    qutu.appendChild(d);
+    while (qutu.children.length > 60) qutu.removeChild(qutu.firstChild);
+    qutu.scrollTop = qutu.scrollHeight;
+  });
+
+  onValue(query(menimQutu, limitToLast(SON_MESAJ_SAYI)), () => { gizliYuklendi = true; }, { onlyOnce: true });
+}
+
 function gonder() {
   const metn = inp.value.trim();
   tanisYaz(metn, cari.docId);
@@ -600,6 +722,14 @@ function gonder() {
     toast("Smaylik göndərmək yalnız VIP üçündür");
     return;
   }
+
+  // Hamı / Gizli seçimi (sexsi-mesaj.js-dən)
+  const p = window.SexsiMesaj ? window.SexsiMesaj.param() : { gizli: false };
+  if (p.gizli && !window.SexsiMesaj.icazeVarmi(p.to)) {
+    toast("Bu oyunçuya gizli yazmaq üçün şəxsi mesajı açmalısan");
+    return;
+  }
+
   inp.value = "";
   const mesaj = {
     uid: cari.docId,
@@ -609,6 +739,17 @@ function gonder() {
     metn: metn.slice(0, 300),
     vaxt: serverTimestamp()
   };
+
+  // Gizli mesaj: ümumi çata yox, qarşı tərəfin və öz qutuma yazılır
+  if (p.gizli) {
+    mesaj.gizli = true;
+    mesaj.hedefUid = p.to;
+    mesaj.hedefAd = p.ad || "";
+    push(ref(rtdb, `${gizliKok}/${p.to}`), mesaj);
+    push(ref(rtdb, `${gizliKok}/${cari.docId}`), mesaj);
+    return;
+  }
+
   // Kiminsə adına vurub yazılıbsa ("Ad, ..." ilə başlayırsa) həmin oyunçunun ID-si də mesaja yazılır
   const hedefUid = mesajHedefi(mesaj);
   if (hedefUid) mesaj.hedefUid = hedefUid;
@@ -631,12 +772,15 @@ document.getElementById("smayBtn").onclick = () => panel.classList.toggle("ac");
 
 onValue(query(ref(rtdb, yol), limitToFirst(1)), (s) => { if (!s.exists()) qutu.innerHTML = ""; });
 
-// Masa boşdursa (özümdən başqa oturan oyunçu yoxdursa) köhnə çat avtomatik silinir.
+// Masa boşdursa (özümdən başqa oturan oyunçu yoxdursa) köhnə çat avtomatik silinir (gizli mesajlar da).
 // (Hamı çıxanda çatda heç kim qalmır, ona görə təmizləmə növbəti girişdə edilir; nəticə eynidir.)
 if (cari && cari.docId) {
   get(ref(rtdb, `masalar/${MASA_NOMRESI}/oturacaqlar`)).then((s) => {
     const v = s.val() || {};
     const baskasi = Object.values(v).some((o) => o && o.uid && o.uid !== cari.docId);
-    if (!baskasi) remove(ref(rtdb, yol)).catch(() => {});
+    if (!baskasi) {
+      remove(ref(rtdb, yol)).catch(() => {});
+      remove(ref(rtdb, gizliKok)).catch(() => {});
+    }
   }).catch(() => {});
 }
