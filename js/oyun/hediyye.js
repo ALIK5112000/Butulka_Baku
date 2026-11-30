@@ -39,10 +39,6 @@ import { PREMIUM_HEDIYYELER, PREMIUM_AYAR, seviyye } from "./premium-hediyye.js"
      istiqamətində 57° əyilmiş halda. Uçuş yolu, fırlanma, uçuş və düşmə ölçüsü, düşdüyü yer videodan kadr-kadr ölçülüb
      (ORDEK_* ayarları). Səslər videodan kəsilib: sesler/duck.mp3 (göndərmə), sesler/duck_dusme.mp3 (düşmə). Şəkil: images/hediyye/ordek.png.
      Ayrıca zonası var ("ordek"): başqa hədiyyəni silmir, yalnız yeni ördək düşəndə köhnə ördək solub silinir.
-   - HIPPO ("hippo", çəhrayı begemot oyuncaq) və PİNQVİN ("pinqvin", mavi pinqvin oyuncaq): qiyməti 2 ürək. Şəklin ortasından bir az sağda
-     oturur. Uçuş yolu, fırlanma (hippo 101°, pinqvin 166°, saat əqrəbi), uçuş və düşmə ölçüsü, düşdüyü yer videodan kadr-kadr ölçülüb
-     (OYUNCAQLAR, ucurOyuncaq). Hər birinin öz zonası var: bir-birini və başqa hədiyyəni silmir, yalnız yeni nüsxə köhnəsini əvəz edir.
-     Şəkillər: images/hediyye/begemot.png, pinqvin.png. Səslər: sesler/hippo.mp3, hippo_dusme.mp3, pinqvin.mp3, pinqvin_dusme.mp3.
    - YER (ZONA) qaydası: tac və papaqlar ("bas"), kokteyl+soska ("yan") və şəklin üstünə düşənlər ("yuz") bir-birini silmir;
      yalnız eyni zonadakı başqa növ hədiyyə köhnəni solub silir.
    - Topaz, çiyələk, öpüş və pomidor çoxlu atılanda hamısı şəkildə qalır, ən köhnədən başlayaraq sıra ilə tədricən solur,
@@ -203,35 +199,6 @@ const ORDEK_OLCU_EYRISI = [[0, 1.037], [.01, 1.073], [.02, 1.13], [.03, 1.18], [
                            [.56, 1.162], [.60, 1.175], [.64, 1.211], [.68, 1.23], [.72, 1.182], [.76, 1.136], [.80, 1.101],
                            [.84, 1.063], [.88, 1.035], [.92, 1.015], [.96, 1.006], [1, 1]];
 
-/* OYUNCAQLAR (id "hippo" və "pinqvin"): videodan kadr-kadr ölçülüb. Hər kadrda hədiyyənin görünən sahəsi fon çıxarılaraq
-   (hədiyyə uçmamışdan əvvəlki kadrla fərq) maska kimi tapılıb: bundan MƏRKƏZ, GÖRÜNƏN SAHƏ (ölçü) və bucaq (son kadrdakı maskanın
-   fırladılıb hər kadrın maskasına ən yaxşı oturduğu bucaq) hesablanıb. Ölçülərin hamısı videodakı şəklin (foto) eninə (184 px) görədir.
-   - Yerdəyişmə tacla EYNİ əyri üzrədir: irəliləmə = 1-(1-u)^2, yol düz xəttdir (ölçmə xətası ~1.7 px).
-   - Fırlanma da eyni əyri üzrə gedir: dik (0°) başlayır, ACI dərəcəyə qədər SAAT ƏQRƏBİ istiqamətində fırlanıb oturur.
-     hippo: 101.3° (yan yıxılmış, başı sağa), pinqvin: 165.8° (demək olar başıaşağı).
-   - Başlanğıc nöqtə göndərənin şəklinin mərkəzinə çox yaxındır: BASLA = [en payı, hündürlük payı] (şəklin mərkəzindən).
-   - Düşdüyü yer: şəklin ortasından bir az sağda (MX, MY = görünən hissənin mərkəzi, şəklin eni/hündürlüyü payı).
-     Hippo və pinqvin bir-birini silmir: hər birinin öz zonası var, yalnız eyni növün yeni nüsxəsi köhnəni əvəz edir.
-   - alanPayi = düşəndən sonra görünən sahənin şəklin eninin kvadratına payı. Şəklin en/hündürlüyü və şəffaf kənarları nə olursa olsun,
-     şəklin dolu piksellərinin sahəsi və mərkəzi kodla avtomatik ölçülür (oyuncaqSerhedOlc), şrift ölçüsü ona görə seçilir.
-   - olcuEgri: [uçuşun payı 0..1, düşəndən sonrakı ölçüyə nisbət]. Əvvəl ~1.0-dan sürətlə 1.3×/1.25×-ə qalxır, uçuşun ~68%-nə qədər orada
-     qalır, sonra yavaş-yavaş kiçilib 1×-ə çatır və şəkildə o ölçüdə qalır.
-   - Kölgə kodla çəkilmir (hd-nosh), videoda yoxdur.
-   - Səslər: göndərmə səsi uçuş başlayanda, düşmə səsi oyuncaq oturanda çalınır. */
-const HIPPO_ID = "hippo", PINQVIN_ID = "pinqvin";
-const OYUNCAQLAR = {
-  [HIPPO_ID]: {
-    alanPayi: 0.1133, MX: 0.6044, MY: 0.5315, ACI: 101.3, BASLA: [-0.014, 0.012],
-    olcuEgri: [[0, 1.063], [.037, 1.274], [.07, 1.302], [.21, 1.311], [.30, 1.299], [.51, 1.296], [.58, 1.286], [.664, 1.272],
-               [.699, 1.244], [.735, 1.186], [.777, 1.13], [.816, 1.094], [.854, 1.051], [.893, 1.026], [.932, 1.007], [1, 1]]
-  },
-  [PINQVIN_ID]: {
-    alanPayi: 0.1015, MX: 0.686, MY: 0.5616, ACI: 165.8, BASLA: [-0.011, -0.002],
-    olcuEgri: [[0, 1.014], [.036, 1.198], [.07, 1.214], [.17, 1.227], [.30, 1.229], [.40, 1.238], [.50, 1.249], [.68, 1.246],
-               [.722, 1.189], [.754, 1.145], [.784, 1.112], [.82, 1.081], [.852, 1.055], [.886, 1.032], [.918, 1.015], [.954, 1.004], [1, 1]]
-  }
-};
-
 const QAL_OMUR = 15000, QAL_SOLMA = 2500, QAL_ADDIM = 400;
 /* Başqa növ hədiyyə düşəndə şəkildəki köhnə növün hədiyyələri (məs. topaz atılanda pomidor) ən köhnədən başlayaraq
    bir-bir solur, YENİ atılan növ qalır. Solmaların başlanğıcı arasında CAPRAZ_ADDIM ms (çox olsa CAPRAZ_PENCERE-yə sıxılır). */
@@ -286,22 +253,15 @@ const SADE_HEDIYYELER = [
      ərzində solub silinir (başqa hədiyyə ilə birlikdə solsun istəsən zona: "yan" yaz). Şəkil: images/hediyye/ordek.png.
      Səs faylları: sesler/duck.mp3 (göndərmə) və sesler/duck_dusme.mp3 (düşmə). */
   { id: ORDEK_ID, e: "🦆", img: SEKIL_PAPKA + "ordek.png", q: 1, k: "yeni", s: SES_PAPKA + "duck.mp3", sl: SES_PAPKA + "duck_dusme.mp3", ucusMs: 5000, ordek: true, solMs: 2000, zona: "ordek" },
-  /* hippo: çəhrayı begemot oyuncaq, qiymət 2 ürək (dəyişmək istəsən q-nu dəyiş). Öz zonası var: başqa hədiyyəni silmir, yeni hippo
-     düşəndə köhnə hippo solMs ms ərzində solub silinir. Uçuşu, fırlanması, ölçüsü, düşdüyü yer videodan ölçülüb (OYUNCAQLAR, ucurOyuncaq).
-     Şəkil: images/hediyye/begemot.png. Səslər: sesler/hippo.mp3 (göndərmə), sesler/hippo_dusme.mp3 (düşmə). */
-  { id: HIPPO_ID, e: "🦛", img: SEKIL_PAPKA + "begemot.png", q: 2, k: "yeni", s: SES_PAPKA + "hippo.mp3", sl: SES_PAPKA + "hippo_dusme.mp3", ucusMs: 5020, oyuncaq: true, solMs: 2000, zona: HIPPO_ID },
-  /* pinqvin: mavi pinqvin oyuncaq, qiymət 2 ürək. Hippo ilə eyni qaydada, öz zonası var (hippo və pinqvin bir-birini silmir).
-     Şəkil: images/hediyye/pinqvin.png. Səslər: sesler/pinqvin.mp3 (göndərmə), sesler/pinqvin_dusme.mp3 (düşmə). */
-  { id: PINQVIN_ID, e: "🐧", img: SEKIL_PAPKA + "pinqvin.png", q: 2, k: "yeni", s: SES_PAPKA + "pinqvin.mp3", sl: SES_PAPKA + "pinqvin_dusme.mp3", ucusMs: 4900, oyuncaq: true, solMs: 2000, zona: PINQVIN_ID },
 ];
 
 /* animasiya və göndərmə kodu hədiyyəni id ilə axtarır: sadə + premium hamısı bir siyahıda */
 const HEDIYYELER = [...SADE_HEDIYYELER, ...PREMIUM_HEDIYYELER];
 
 /* şəklin üstündə TƏK nöqtədə oturan hədiyyələr (hər alan üçün yer sabitdir: noqte() hesablayır, bazaya təsadüfi yer yazılmır) */
-const SABIT_YER = g => !!(g.koktel || g.soska || g.ordek || g.oyuncaq);
+const SABIT_YER = g => !!(g.koktel || g.soska || g.ordek);
 /* "stk" üslubunda (şrift ölçüsü + noqte ilə) çəkilən hədiyyələr */
-const STK_NOV = g => !!(g.yapis || g.koktel || g.soska || g.ordek || g.oyuncaq);
+const STK_NOV = g => !!(g.yapis || g.koktel || g.soska || g.ordek);
 
 /* basıb saxlama: bu müddətdən uzun saxlasa davamlı göndərməyə başlayır, sonra hər ARALIQ ms-dən bir göndərir */
 const BASMA_GECIKME = 300;
@@ -1047,7 +1007,7 @@ function gonder(g, c, alici) {
   const yigUpd = {};
   let yigVar = false;
 
-  const sekileOturur = !!(g.yapis || g.yigim || g.koktel || g.soska || g.ordek || g.oyuncaq);
+  const sekileOturur = !!(g.yapis || g.yigim || g.koktel || g.soska || g.ordek);
 
   if (sekileOturur) {
     const p = {};
@@ -1377,55 +1337,7 @@ function ordekSapma(fs, aci, olc) {
   return [(ox * c - oy * s) * olc, (ox * s + oy * c) * olc];
 }
 
-/* OYUNCAQLARIN ÖLÇÜSÜ (hippo, pinqvin): rasta papağı və ördəklə eyni üsul. Şəkil yüklənəndə dolu (şəffaf olmayan) piksellərin SAHƏSİ və
-   MƏRKƏZİ ölçülür: aem = dolu sahə (em²), ox/oy = dolu hissənin mərkəzinin şəkil qutusunun mərkəzindən sapması (em ilə).
-   Şəkil yüklənənə qədər ehtiyat dəyərlər işləyir (aem 0.7, sapma 0). */
-const OYUNCAQ_OLCUM = {};
-Object.keys(OYUNCAQLAR).forEach(id => { OYUNCAQ_OLCUM[id] = { aem: 0.7, ox: 0, oy: 0 }; });
-(function oyuncaqSerhedOlc() {
-  Object.keys(OYUNCAQLAR).forEach(id => {
-    const g = HEDIYYELER.find(h => h.id === id);
-    if (!g || !g.img) return;
-    const im = new Image();
-    im.onload = () => {
-      try {
-        const w = im.naturalWidth, h = im.naturalHeight;
-        if (!w || !h) return;
-        const c = document.createElement("canvas");
-        c.width = w; c.height = h;
-        const cx = c.getContext("2d", { willReadFrequently: true });
-        cx.drawImage(im, 0, 0);
-        const d = cx.getImageData(0, 0, w, h).data;
-        let n = 0, sx = 0, sy = 0;
-        for (let y = 0; y < h; y++) {
-          for (let x = 0; x < w; x++) {
-            if (d[(y * w + x) * 4 + 3] > 128) { n++; sx += x + 0.5; sy += y + 0.5; }
-          }
-        }
-        if (!n) return;
-        const o = OYUNCAQ_OLCUM[id];
-        o.aem = n / (h * h);
-        o.ox = (sx / n - w / 2) / h;
-        o.oy = (sy / n - h / 2) / h;
-        dbg(id + " ölçüsü: aem=" + o.aem.toFixed(3) + " ox=" + o.ox.toFixed(3) + " oy=" + o.oy.toFixed(3) + " / " + w + "x" + h);
-      } catch (e) { dbg(id.toUpperCase() + " ÖLÇÜ XƏTASI: " + e.message); }
-    };
-    im.src = g.img;
-  });
-})();
-/* rw = şəklin (foto) eni. Qaytarır: oyuncağın şrift ölçüsü (px): görünən sahə = alanPayi × rw² */
-function oyuncaqOlcusu(id, rw) {
-  return { fs: rw * Math.sqrt(OYUNCAQLAR[id].alanPayi / OYUNCAQ_OLCUM[id].aem) };
-}
-/* dolu hissənin mərkəzinin qutu mərkəzindən sapması (px): fs = şrift ölçüsü, aci = fırlanma (dərəcə), olc = ölçü əmsalı */
-function oyuncaqSapma(id, fs, aci, olc) {
-  const a = aci * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
-  const o = OYUNCAQ_OLCUM[id];
-  const ox = o.ox * fs, oy = o.oy * fs;
-  return [(ox * c - oy * s) * olc, (ox * s + oy * c) * olc];
-}
-
-const olcu = (d, r) => OYUNCAQLAR[d.i] ? oyuncaqOlcusu(d.i, r.width).fs : d.i === "g21" ? koktelOlcusu(r.width).fs : d.i === RASTA_ID ? rastaOlcusu(r.width).fs : d.i === ORDEK_ID ? ordekOlcusu(r.width).fs : r.width * (d.i === "g15" ? 0.38 : d.i === PAPAQ_ID ? PAPAQ_OLCU : d.i === SOSKA_ID ? SOSKA_OLCU : d.i === "g3" ? POMIDOR_OTUR_OLCU : 0.4);
+const olcu = (d, r) => d.i === "g21" ? koktelOlcusu(r.width).fs : d.i === RASTA_ID ? rastaOlcusu(r.width).fs : d.i === ORDEK_ID ? ordekOlcusu(r.width).fs : r.width * (d.i === "g15" ? 0.38 : d.i === PAPAQ_ID ? PAPAQ_OLCU : d.i === SOSKA_ID ? SOSKA_OLCU : d.i === "g3" ? POMIDOR_OTUR_OLCU : 0.4);
 function noqte(d, r) {
   /* tac və papaq şəklin EYNİ nöqtəsinə, eyni bucaqla oturur */
   if (d.i === "g15" || d.i === PAPAQ_ID) return [r.left + r.width * 0.022, r.top + r.height * 0.022, -44];
@@ -1438,12 +1350,6 @@ function noqte(d, r) {
     /* ördək: şəklin sağ-aşağı küncü. Görünən hissənin mərkəzi (ORDEK_MX, ORDEK_MY) nöqtəsinə düşsün deyə qutunun mərkəzi sapma qədər sürüşdürülür */
     const sp = ordekSapma(ordekOlcusu(r.width).fs, ORDEK_ACI, 1);
     return [r.left + r.width * ORDEK_MX - sp[0], r.top + r.height * ORDEK_MY - sp[1], ORDEK_ACI];
-  }
-  if (OYUNCAQLAR[d.i]) {
-    /* hippo / pinqvin: görünən hissənin mərkəzi (MX, MY) nöqtəsinə düşsün deyə qutunun mərkəzi sapma qədər sürüşdürülür */
-    const c = OYUNCAQLAR[d.i];
-    const sp = oyuncaqSapma(d.i, oyuncaqOlcusu(d.i, r.width).fs, c.ACI, 1);
-    return [r.left + r.width * c.MX - sp[0], r.top + r.height * c.MY - sp[1], c.ACI];
   }
   if (d.i === "g21") {
     const k = koktelOlcusu(r.width);
@@ -1675,40 +1581,6 @@ function ucurOrdek(g, x, to, pa, b) {
     });
 }
 
-/* OYUNCAQ uçuşu (hippo, pinqvin): videodakı kimi. pa = başlanğıc nöqtə (göndərənin şəklinin mərkəzindən BASLA qədər, oynaBir-də hesablanır).
-   Görünən hissənin mərkəzi pa-dan (MX/MY nöqtəsinə) tacla eyni əyri üzrə gedir (pr = 1-(1-u)^2), fırlanma da eyni əyri üzrə 0°-dən ACI-yə
-   (saat əqrəbi istiqamətində), ölçü olcuEgri üzrədir. Ulduz izi yoxdur (videoda yoxdur). Şəklin qutusunun mərkəzi görünən hissənin
-   mərkəzindən fərqli ola bilər, ona görə hər kadrda sapma (oyuncaqSapma) çıxılır. Göndərmə səsi oyna()-da, düşmə səsi oyuncaq oturanda çalınır. */
-function ucurOyuncaq(g, x, to, pa, b) {
-  const c = OYUNCAQLAR[g.id];
-  const r0 = fotoRect(b);
-  if (!r0) return;
-  const d = document.createElement("div");
-  d.className = "hd-fly";
-  d.style.left = pa[0] + "px"; d.style.top = pa[1] + "px";
-  d.style.fontSize = oyuncaqOlcusu(g.id, r0.width).fs + "px";
-  d.style.opacity = "0";
-  d.innerHTML = gorsel(g) + (x.c > 1 ? "<i>x" + x.c + "</i>" : "");
-  fxLayer().appendChild(d);
-  canli(to, g.ucusMs || 5000,
-    r => [r.left + r.width * c.MX, r.top + r.height * c.MY, c.ACI, oyuncaqOlcusu(g.id, r.width).fs],
-    (u, h) => {
-      const pr = 1 - (1 - u) * (1 - u);
-      const k = egri(c.olcuEgri, u);
-      const rot = h[2] * pr;
-      const sp = oyuncaqSapma(g.id, h[3], rot, k);
-      d.style.fontSize = h[3] + "px";
-      d.style.opacity = 1;
-      d.style.transform = tr((h[0] - pa[0]) * pr - sp[0], (h[1] - pa[1]) * pr - sp[1], k.toFixed(3), rot.toFixed(2));
-    },
-    () => {
-      sesCal(g.sl);
-      ogelen.add(x.n + "|" + to);
-      yigimCiz();
-      d.remove();
-    });
-}
-
 /* SOSKA uçuşu: videodakı kimi. pa = başlanğıc nöqtə (göndərənin şəklindən SOSKA_BASLA qədər kənarda, oynaBir-də hesablanır).
    Soskanın GÖRÜNƏN gövdəsinin mərkəzi x və y üçün AYRI əyrilərlə başlanğıcdan (pa) sona (SOSKA_MX/MY nöqtəsi) gedir,
    ölçü SOSKA_OLCU_EYRISI üzrədir, fırlanma yoxdur. Ulduz izi yoxdur (videoda yoxdur).
@@ -1890,15 +1762,197 @@ function oynaBir(kimden, x, to) {
     ucurOrdek(g, x, to, ra ? [ra.left + ra.width * (0.5 + ORDEK_BASLA[0]), ra.top + ra.height * (0.5 + ORDEK_BASLA[1])] : pa, b);
     return;
   }
-  if (g.oyuncaq && x.p && x.p[to]) {
-    /* hippo / pinqvin göndərənin şəklinin mərkəzindən BASLA qədər kənardan çıxır (videodakı kimi) */
-    const c = OYUNCAQLAR[g.id];
-    const ra = a && fotoRect(a);
-    ucurOyuncaq(g, x, to, ra ? [ra.left + ra.width * (0.5 + c.BASLA[0]), ra.top + ra.height * (0.5 + c.BASLA[1])] : pa, b);
-    return;
-  }
   const py = g.yigim && x.p && x.p[to];
   if (py) { ucurYigim(g, x, to, pa, b, py); return; }
   const p = g.yapis && x.p && x.p[to];
   if (p && g.rastaUcus) {
-    /* rasta papağı 
+    /* rasta papağı göndərənin şəklinin mərkəzindən yox, RASTA_BASLA qədər kənardan çıxır (videodakı kimi) */
+    const ra = a && fotoRect(a);
+    ucurRasta(g, x, to, ra ? [ra.left + ra.width * (0.5 + RASTA_BASLA[0]), ra.top + ra.height * (0.5 + RASTA_BASLA[1])] : pa, b);
+    return;
+  }
+  if (p && g.pomidor) { ucurPomidor(g, x, to, pa, b, p); return; }
+  if (p && g.tacUcus) { ucurTac(g, x, to, pa, b, p); return; }
+  if (p && g.papaqUcus) { ucurPapaq(g, x, to, pa, b, p); return; }
+  if (p) { ucurYapis(g, x, to, pa, b, p); return; }
+  const d = document.createElement("div");
+  d.className = "hd-fly";
+  d.style.left = pa[0] + "px"; d.style.top = pa[1] + "px";
+  d.style.opacity = "0";
+  d.innerHTML = gorsel(g) + (x.c > 1 ? "<i>x" + x.c + "</i>" : "");
+  fxLayer().appendChild(d);
+  const ease = bez(.42, 0, .58, 1);
+  canli(to, 1800,
+    r => [r.left + r.width / 2, r.top + r.height / 2, 0],
+    (u, h) => {
+      const e = ease(u);
+      const k = e < .15 ? 0 : e < .6 ? (e - .15) / .45 : 1;
+      const s = e < .15 ? .4 + .6 * (e / .15) : e < .6 ? 1 + .1 * k : e < .85 ? 1.1 + .5 * ((e - .6) / .25) : 1.6 + .3 * ((e - .85) / .15);
+      d.style.opacity = e < .15 ? e / .15 : e < .85 ? 1 : 1 - (e - .85) / .15;
+      d.style.transform = tr((h[0] - pa[0]) * k, (h[1] - pa[1]) * k, s, 0);
+    },
+    () => d.remove());
+}
+
+function oyna(kimden, x) {
+  const g = HEDIYYELER.find(h => h.id === x.i);
+  if (g && g.video) { premiumGelen(kimden, x, g); return; }   // premium: video yalnız alıcıda
+  if (g) sesCal(g.s);
+  const l = Array.isArray(x.to) ? x.to : [x.to];
+  l.forEach((to, i) => setTimeout(() => oynaBir(kimden, x, to), i * 120));
+}
+
+let ilk = true;
+const sonN = {};
+onValue(ref(rtdb, "masalar/" + MASA_NOMRESI + "/hediyye"), s => {
+  const v = s.val() || {};
+  for (const uid in v) {
+    const x = v[uid];
+    if (!x || sonN[uid] === x.n) continue;
+    sonN[uid] = x.n;
+    if (!ilk) oyna(uid, x);
+  }
+  for (const uid in sonN) if (!v[uid]) delete sonN[uid];
+  ilk = false;
+});
+
+/* ======================= ÖPÜŞ YIĞIMI (g.yigim) ======================= */
+const OLCU_EYRISI = [[0, .7], [.012, 1.17], [.05, 1.32], [.11, 1.28], [.16, 1.27], [.22, 1.28], [.28, 1.37], [.36, 1.48],
+                     [.42, 1.55], [.49, 1.55], [.57, 1.51], [.63, 1.45], [.69, 1.41], [.77, 1.24], [.86, 1.09], [.93, 1.02], [1, 1]];
+const YAVASLA = "cubic-bezier(0.5,1,0.89,1)";
+
+let yigData = {}, yigIlk = true, yigQat = null;
+const ogelen = new Set();
+const ogorulen = {};
+const yigEl = {};
+const yigSilinir = new Set();
+
+onValue(ref(rtdb, "masalar/" + MASA_NOMRESI + "/yigim"), s => {
+  yigData = s.val() || {};
+  for (const uid in yigData) for (const key in (yigData[uid] || {})) {
+    if (!yigData[uid][key]) continue;
+    const kk = key + "|" + uid;
+    if (!(kk in ogorulen)) { ogorulen[kk] = Date.now(); if (yigIlk) ogelen.add(kk); }
+  }
+  yigIlk = false;
+  yigimCiz();
+});
+
+function ucurYigim(g, x, to, pa, b, p) {
+  const r0 = fotoRect(b);
+  if (!r0) return;
+  /* ölçü: hədiyyənin öz əyrisi varsa (topaz, çiyələk) o, yoxsa köhnə öpüş əyrisi; yerdəyişmə əyrisi də eləcə.
+     Fırlanma: g.spin dərəcə (çiyələk 210°), yoxdursa köhnə 90°; hərəkətlə eyni əyri üzrə gedir. */
+  const ms = g.ucusMs || 4900, L = r0.width * yigBaza(g), dir = p.d < 0 ? -1 : 1;
+  const spinD = g.spin != null ? g.spin : 90;
+  const olcuE = g.olcuEgri || OLCU_EYRISI;
+  const ease = g.ucusEase ? bez(g.ucusEase[0], g.ucusEase[1], g.ucusEase[2], g.ucusEase[3]) : bez(0.5, 1, 0.89, 1);
+  const a = document.createElement("div");
+  a.className = "hd-yf";
+  a.style.cssText = "left:" + (pa[0] - L / 2) + "px;top:" + (pa[1] - L / 2) + "px;width:" + L + "px;height:" + L + "px;font-size:" + (L * 0.8) + "px";
+  a.innerHTML = '<div class="hd-yf-r"><div class="hd-yf-s">' + gorselV(g, p.v) + "</div></div>" + (x.c > 1 ? "<i>x" + x.c + "</i>" : "");
+  fxLayer().appendChild(a);
+  const rot = a.firstChild, olc = rot.firstChild;
+  olc.style.opacity = "0";
+  canli(to, ms,
+    r => [r.left + r.width * p.x / 100, r.top + r.height * p.y / 100, p.r],
+    (u, h) => {
+      const e = ease(u);
+      a.style.transform = "translate(" + ((h[0] - pa[0]) * e) + "px," + ((h[1] - pa[1]) * e) + "px)";
+      rot.style.transform = "rotate(" + (h[2] - spinD * dir * (1 - e)) + "deg)";
+      olc.style.transform = "scale(" + egri(olcuE, u) + ")";
+      olc.style.opacity = u > 0 ? 1 : 0;
+    },
+    () => {
+      sesCal(g.sl);
+      ogelen.add(x.n + "|" + to);
+      yigimCiz();
+      a.remove();
+    });
+}
+
+function yigimCiz() {
+  if (!yigQat) { yigQat = document.createElement("div"); yigQat.className = "hd-yigQat"; (document.getElementById("masa") || document.body).appendChild(yigQat); qatTransformUygula(); qatGorunurlukYenile(); }
+  const gizli = gizliKes;
+
+  const srv = Date.now() + offset;
+  for (const kk in yigEl) {
+    const [key, uid] = kk.split("|");
+    if (!(yigData[uid] && yigData[uid][key])) { yigEl[kk].el.remove(); delete yigEl[kk]; yigSilinir.delete(kk); }
+  }
+  for (const uid in yigData) {
+    const col = yigData[uid];
+    if (!col) continue;
+    const f = fotoTap(uid), r = f && fotoRect(f);
+    const gor = !!r && !gizli;
+
+    const qruplar = {};
+    for (const key in col) {
+      const e = col[key];
+      if (!e) continue;
+      const gh = HEDIYYELER.find(h => h.id === e.i);
+      if (!gh) continue;
+      const land = num(e.l) || (num(e.t) + (gh.ucusMs || 4900));
+      const qk = gh.qrup || e.i;
+      (qruplar[qk] = qruplar[qk] || []).push([key, e, land, gh]);
+    }
+
+    /* NÖVLƏRARASI SOLMA (yalnız EYNİ zonada): bir növ hədiyyə düşəndə həmin yerdə olan BAŞQA növ hədiyyələr (hələ solmayanlar)
+       həmin hədiyyənin düşmə vaxtından başlayaraq ən köhnədən bir-bir solur. Hər hədiyyənin solma vaxtı
+       onu əvəz edən ilk fərqli növ hədiyyəyə görə bir dəfə təyin olunur, ona görə sonradan dəyişmir.
+       Soska və kokteyl eyni zonada ("yan") olduğu üçün soska atıldıqdan sonra kokteyl düşəndə soska solub silinir.
+       ZONA_GONDER_SOLMA-da yazılan zonalarda ("yan": soska, kokteyl) solma yeni hədiyyənin düşmə anında yox, GÖNDƏRİLMƏ anında
+       başlayır və köhnələr növbəsiz, eyni anda solur: kokteyl atılanda soska, soska atılanda kokteyl solmağa başlayır.
+       Eyni qayda zonası ZONA_GONDER_SOLMA-da olmayan, amma özündə gonderSolma: true olan hədiyyəyə (rasta papağı) də tətbiq olunur:
+       rasta papağı tac, kovboy papağı və ya başqa hədiyyə ilə ("bas" zonası) əvəz olunanda GÖNDƏRİLƏN anda solmağa başlayır. */
+    const caprazSol = {};
+    {
+      const zonalar = {};
+      for (const gk in qruplar) for (const it of qruplar[gk]) {
+        const zk = zonaDe(it[3]);
+        (zonalar[zk] = zonalar[zk] || []).push([gk, it]);
+      }
+      for (const zk in zonalar) {
+        const hamisi = zonalar[zk];
+        const gond = !!ZONA_GONDER_SOLMA[zk];
+        /* solmanı başladan an: göndərilmə vaxtı (e.t, "gond" zonalarda) və ya düşmə vaxtı (it[2]) */
+        const tetik = x => (gond && num(x[1].t)) || x[2];
+        hamisi.sort((a, b) => tetik(a[1]) - tetik(b[1]));
+        let gozle = [];
+        for (const [gk, it] of hamisi) {
+          const getdi = gozle.filter(w => w[0] !== gk);
+          if (getdi.length) {
+            const addim = gond ? 0 : Math.min(CAPRAZ_ADDIM, CAPRAZ_PENCERE / getdi.length);
+            getdi.forEach((w, i) => {
+              /* köhnə hədiyyə (w) göndərmə anında solmalıdır? (zona qaydası və ya hədiyyənin öz gonderSolma ayarı) */
+              const gs = gond || !!w[1][3].gonderSolma;
+              caprazSol[w[1][0]] = (gs ? (num(it[1].t) || it[2]) : it[2]) + (gs ? 0 : i * addim);
+            });
+            gozle = gozle.filter(w => w[0] === gk);
+          }
+          gozle.push([gk, it]);
+        }
+      }
+    }
+
+    for (const gid in qruplar) {
+      const L = qruplar[gid].sort((a, b) => a[2] - b[2]);
+
+      /* "qal" hədiyyələr (topaz, çiyələk, öpüş, pomidor): hamısı qalır; i-ci hədiyyə ən tez düşməsindən QAL_OMUR sonra,
+         özündən sonrakı hədiyyə düşəndən əvvəl yox, əvvəlki hədiyyənin solmasından ən azı QAL_ADDIM sonra solur.
+         Beləcə köhnədən başlayaraq sıra ilə solur, SON hədiyyənin solma vaxtı yoxdur və qalır.
+         Hər vaxt yalnız özündən əvvəlkilərdən və növbətidən asılıdır, ona görə yeni hədiyyə gələndə
+         artıq solmağa başlayanlar geri qayıtmır. */
+      const qalSol = {};
+      if (L.length > 1 && L[0][3].qal) {
+        let evvel = 0;
+        for (let i = 0; i < L.length - 1; i++) {
+          if (!L[i][3].qal) continue;
+          const sv = Math.max(L[i][2] + QAL_OMUR, L[i + 1][2], evvel + QAL_ADDIM);
+          qalSol[i] = sv; evvel = sv;
+        }
+      }
+
+      for (let idx = 0; idx < L.length; idx++) {
+        const [key, e, , g] = L[idx];
+    
