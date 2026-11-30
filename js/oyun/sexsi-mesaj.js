@@ -1,17 +1,19 @@
-/* sexsi-mesaj.js - "Şəxsi mesaj" pəncərəsi + çatda Hamı/Gizli rejimi
-   Profil kartındakı gizli mesaj düyməsinə basanda açılır. "Aç" basılanda çatın yazı yerinin üstündə
-   "🌐 Hamı" və "🔒 Ad" seçimi çıxır. Gizli seçiləndə mesajı yalnız həmin oyunçu görür.
+/* sexsi-mesaj.js - "Şəxsi mesaj" pəncərəsi + çatın yazı xanasında Hamı/Gizli seçimi + səs yazısı
+   Profil kartındakı gizli mesaj düyməsinə basanda açılır. "Aç" basılanda yazı xanasının içində
+   "🌐 Hamı ▾" seçimi çıxır (basanda Hamı / Gizli siyahısı açılır). Gizli seçiləndə yazı xanasında
+   smayliyin solunda 🎤 düyməsi görünür: basılı saxla = səs yazır, burax = göndərilir, sola sürüşdür = ləğv.
 
    İSTİFADƏ:
      SexsiMesaj.ac({ uid: "...", ad: "...", onAc: function (ctx) { ... } })
      SexsiMesaj.bagla()
 
    ÇAT KODU ÜÇÜN (chat.js):
-     SexsiMesaj.param()              -> {gizli:false}  və ya  {gizli:true, to:"uid"}   (göndərəndə)
-     SexsiMesaj.gelen(uid, ad)       -> mənə gizli mesaj gələndə çağır (qarşı tərəf cavab verə bilsin)
-     SexsiMesaj.gizliSinif(gizliMi)  -> mesaj elementinə əlavə ediləcək class ('sxm-gizli' və ya '')
-     SexsiMesaj.masaDeyisdi()        -> masa dəyişəndə çağır (icazələr sıfırlanır)
+     SexsiMesaj.param()              -> {gizli:false}  və ya  {gizli:true, to:"uid", ad:"Ad"}
+     SexsiMesaj.gelen(uid, ad)       -> mənə gizli mesaj gələndə (qarşı tərəf cavab verə bilsin)
+     SexsiMesaj.gizliSinif(gizliMi)  -> mesaj elementinə class ('sxm-gizli' və ya '')
+     SexsiMesaj.masaDeyisdi()        -> icazələri sıfırlayır
      SexsiMesaj.icazeVarmi(uid)      -> bu oyunçuya gizli yaza bilərəmmi
+   Səs: window.CatGizliSes({data, sure, to, ad}) (chat.js-də) çağırılır.
 
    Qiyməti və günü dəyişmək üçün aşağıdakı CONFIG-ə bax. */
 (function () {
@@ -22,7 +24,8 @@
     gun: 30,                              // neçə gün açıq qalır
     jetonSekil: 'images/bonus/coin.png',  // jeton ikonu
     basliq: 'Şəxsi mesaj',
-    inputSelector: '#mesajInput',          // çatın yazı xanasının selektoru (özününkünə uyğunlaşdır)
+    inputSelector: '#mesajInput',         // çatın yazı xanası
+    smaySelector: '#smayBtn',             // smaylik düyməsi (mikrofon onun solunda durur)
     placeholderHami: 'Mesajı bura yaz'
   };
 
@@ -56,14 +59,25 @@
     '@keyframes sxmFade{from{opacity:0}to{opacity:1}}' +
     '@keyframes sxmIn{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}' +
 
-    /* Hamı / Gizli seçim paneli (çatın yazı xanasının üstündə) */
-    '.sxm-bar{display:flex;gap:2vw;padding:2vw 3vw;background:#fff;border-top:.19vw solid #e4e2ed;' +
-      'font-family:Inter,Roboto,Arial,sans-serif;overflow-x:auto;-webkit-tap-highlight-color:transparent}' +
-    '.sxm-bar button{flex:none;height:8vw;border:0;border-radius:4vw;padding:0 3.5vw;font-family:inherit;' +
-      'font-weight:700;font-size:3.6vw;background:#efecf7;color:#5b4a8e;white-space:nowrap}' +
-    '.sxm-bar button.on{background:#7b5bd6;color:#fff}' +
-    '.sxm-bar .sxm-mic{margin-left:auto;background:#7b5bd6;color:#fff;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
-    '.sxm-bar .sxm-mic.rec{background:#e8483a}' +
+    /* Yazı xanasının içindəki Hamı/Gizli seçimi */
+    '.sxm-chip{flex:none;display:flex;align-items:center;height:6.6vw;border:0;border-radius:3.3vw;padding:0 2.4vw;margin:0 1.6vw 0 1.8vw;' +
+      'font-family:Inter,Roboto,Arial,sans-serif;font-weight:700;font-size:3vw;line-height:1;white-space:nowrap;max-width:26vw;' +
+      'background:#efecf7;color:#5b4a8e;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}' +
+    '.sxm-chip.priv{background:#7b5bd6;color:#fff}' +
+    '.sxm-chip i{font-style:normal;font-size:2.4vw;margin-left:1.2vw}' +
+    '.sxm-menuov{position:fixed;inset:0;z-index:10004;background:transparent}' +
+    '.sxm-menu{position:fixed;z-index:10005;background:#fff;border-radius:3.5vw;box-shadow:0 1vw 4vw rgba(0,0,0,.32);padding:1.4vw 0;' +
+      'min-width:38vw;max-width:70vw;font-family:Inter,Roboto,Arial,sans-serif;animation:sxmIn .12s ease-out}' +
+    '.sxm-menu button{display:block;width:100%;height:9.4vw;border:0;background:none;padding:0 4.2vw;text-align:left;font-family:inherit;' +
+      'font-weight:700;font-size:3.6vw;color:#282136;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.sxm-menu button.on{background:#f1ecff;color:#7b5bd6}' +
+
+    /* Mikrofon düyməsi (smayliyin solunda) */
+    '.sxm-mic{flex:none;width:6.6vw;height:6.6vw;border:0;border-radius:50%;background:#e9e9ec;color:#777;padding:0;margin:0 1.6vw 0 0;' +
+      'display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-user-select:none;user-select:none;' +
+      '-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}' +
+    '.sxm-mic svg{width:3.8vw;height:3.8vw}' +
+    '.sxm-mic.rec{background:#e8483a;color:#fff;transform:scale(1.25)}' +
 
     /* Gizli mesajın fonu - adi mesajlardan fərqlənsin deyə. Mesaj elementinə 'sxm-gizli' class-ı verilir */
     '.sxm-gizli{background:#efe6ff!important;border:.3vw solid #b9a3f0!important;border-radius:3vw!important;position:relative}' +
@@ -74,12 +88,13 @@
   document.head.appendChild(st);
 
   var X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="#584c70" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 3.5l17 17M20.5 3.5l-17 17"/></svg>';
+  var MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>';
   var ov = null;
 
   /* ---- Gizli çat rejimi ---- */
   var icazeli = {};   // bu masada gizli yaza biləcəyim oyunçular {uid: ad}
   var aktiv = null;   // hazırda seçilmiş gizli hədəf {uid, ad}; null = Hamı
-  var bar = null;
+  var chip = null, mic = null, menuOv = null, menu = null;
 
   function esc(s) {
     return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
@@ -89,45 +104,94 @@
 
   function placeholder() {
     var i = inp();
-    if (i) i.placeholder = aktiv ? (aktiv.ad + ' adlı oyunçuya gizli yaz') : CONFIG.placeholderHami;
+    if (!i) return;
+    i.placeholder = aktiv ? (aktiv.ad + ' adlı oyunçuya gizli yaz') : CONFIG.placeholderHami;
   }
 
-  function renderBar() {
-    if (!bar) {
-      bar = document.createElement('div');
-      bar.className = 'sxm-bar';
-      var i = inp();
-      var host = i && (i.parentElement || i);
-      if (host && host.parentNode) host.parentNode.insertBefore(bar, host);
-      else {
-        bar.style.cssText += ';position:fixed;left:0;right:0;bottom:18vw;z-index:10000';
-        document.body.appendChild(bar);
-      }
-    }
+  function menuBagla() {
+    if (menu) { menu.remove(); menu = null; }
+    if (menuOv) { menuOv.remove(); menuOv = null; }
+  }
+
+  function menuAc() {
+    if (!chip) return;
+    menuBagla();
+    var r = chip.getBoundingClientRect();
+    menuOv = document.createElement('div');
+    menuOv.className = 'sxm-menuov';
+    menu = document.createElement('div');
+    menu.className = 'sxm-menu';
     var h = '<button data-m="hami" class="' + (aktiv ? '' : 'on') + '">🌐 Hamı</button>';
     Object.keys(icazeli).forEach(function (uid) {
       h += '<button data-m="' + esc(uid) + '" class="' + (aktiv && aktiv.uid === uid ? 'on' : '') + '">🔒 ' + esc(icazeli[uid]) + '</button>';
     });
-    if (aktiv) h += '<button class="sxm-mic" aria-label="Səs yaz">🎤 Səs</button>';
-    bar.innerHTML = h;
-    Array.prototype.forEach.call(bar.querySelectorAll('button[data-m]'), function (b) {
+    menu.innerHTML = h;
+    document.body.appendChild(menuOv);
+    document.body.appendChild(menu);
+    menu.style.left = Math.max(2, r.left) + 'px';
+    menu.style.bottom = (window.innerHeight - r.top + 6) + 'px';
+    menuOv.onclick = menuBagla;
+    Array.prototype.forEach.call(menu.querySelectorAll('button'), function (b) {
       b.onclick = function () {
         var m = b.getAttribute('data-m');
         aktiv = (m === 'hami') ? null : { uid: m, ad: icazeli[m] };
-        renderBar();
+        menuBagla();
+        uiGuncelle();
       };
     });
-    micBagla();
+  }
+
+  /* Yazı xanasının içinə: solda Hamı/Gizli seçimi, sağda (smayliyin solunda) mikrofon */
+  function uiGuncelle() {
+    var i = inp();
+    if (!i) return;
+    var var_ = Object.keys(icazeli).length > 0;
+    if (!var_) {
+      sesDayan(true);
+      if (chip) { chip.remove(); chip = null; }
+      if (mic) { mic.remove(); mic = null; }
+      menuBagla();
+      placeholder();
+      return;
+    }
+    if (!chip || !chip.isConnected) {
+      chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'sxm-chip';
+      chip.onclick = function () { if (menu) menuBagla(); else menuAc(); };
+      i.parentNode.insertBefore(chip, i);
+    }
+    chip.className = 'sxm-chip' + (aktiv ? ' priv' : '');
+    chip.innerHTML = (aktiv ? '🔒 Gizli' : '🌐 Hamı') + '<i>▼</i>';
+
+    if (aktiv) {
+      if (!mic || !mic.isConnected) {
+        mic = document.createElement('button');
+        mic.type = 'button';
+        mic.className = 'sxm-mic';
+        mic.setAttribute('aria-label', 'Səs yaz');
+        mic.innerHTML = MIC_SVG;
+        var say = document.querySelector(CONFIG.smaySelector);
+        if (say && say.parentNode) say.parentNode.insertBefore(mic, say);
+        else i.parentNode.insertBefore(mic, i.nextSibling);
+        micBagla();
+      }
+    } else {
+      sesDayan(true);
+      if (mic) { mic.remove(); mic = null; }
+    }
     placeholder();
   }
 
-  /* ---- Səs yazısı (WhatsApp kimi): 🎤 düyməsini basılı saxla = yazır, burax = göndərilir, sola sürüşdür = ləğv ---- */
+  /* ---- Səs yazısı (WhatsApp kimi): 🎤 basılı saxla = yazır, burax = göndərilir, sola sürüşdür = ləğv ---- */
   var SES_MAX = 30;   // maksimum saniyə
   var rec = null, recStream = null, recChunks = [], recT0 = 0, recTimer = null, recLegv = false, recToken = 0, recX0 = 0;
 
-  function sesGoster(btn) {
+  function sesGoster() {
+    var i = inp();
+    if (!i) return;
     var s = Math.floor((Date.now() - recT0) / 1000);
-    btn.textContent = recLegv ? '✖ Ləğv' : '🔴 ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2) + '  ← ləğv';
+    i.placeholder = recLegv ? '✖ Ləğv edilir' : '🔴 ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2) + '   ← sola sürüşdür = ləğv';
   }
 
   function sesDayan(legv) {
@@ -137,7 +201,7 @@
     if (rec && rec.state !== 'inactive') { try { rec.stop(); } catch (e) {} }
   }
 
-  function sesBasla(btn, x) {
+  function sesBasla(x) {
     if (!aktiv || rec) return;
     if (!navigator.mediaDevices || !window.MediaRecorder) { alert('Bu cihazda səs yazmaq dəstəklənmir'); return; }
     var tok = ++recToken;
@@ -154,7 +218,8 @@
         var sure = Math.round((Date.now() - recT0) / 1000);
         s.getTracks().forEach(function (t) { t.stop(); });
         rec = null; recStream = null;
-        btn.classList.remove('rec'); btn.textContent = '🎤 Səs';
+        if (mic) mic.classList.remove('rec');
+        placeholder();
         if (recLegv || sure < 1 || !recChunks.length) return;
         var fr = new FileReader();
         fr.onload = function () {
@@ -164,28 +229,28 @@
       };
       r.start();
       recT0 = Date.now();
-      btn.classList.add('rec');
-      sesGoster(btn);
+      if (mic) mic.classList.add('rec');
+      sesGoster();
       recTimer = setInterval(function () {
-        sesGoster(btn);
+        sesGoster();
         if ((Date.now() - recT0) / 1000 >= SES_MAX) sesDayan(false);
       }, 250);
     }).catch(function () { alert('Mikrofona icazə verilməyib'); });
   }
 
   function micBagla() {
-    var m = bar && bar.querySelector('.sxm-mic');
+    var m = mic;
     if (!m) return;
     m.oncontextmenu = function (e) { e.preventDefault(); };
     m.onpointerdown = function (e) {
       e.preventDefault();
       try { m.setPointerCapture(e.pointerId); } catch (x) {}
-      sesBasla(m, e.clientX);
+      sesBasla(e.clientX);
     };
     m.onpointermove = function (e) {
       if (!rec) return;
       var l = (recX0 - e.clientX) > window.innerWidth * 0.2;
-      if (l !== recLegv) { recLegv = l; sesGoster(m); }
+      if (l !== recLegv) { recLegv = l; sesGoster(); }
     };
     m.onpointerup = function () { sesDayan(recLegv); };
     m.onpointercancel = function () { sesDayan(true); };
@@ -195,7 +260,7 @@
     if (!ctx || !ctx.uid) return;
     icazeli[ctx.uid] = ctx.ad || 'Oyunçu';
     aktiv = { uid: ctx.uid, ad: icazeli[ctx.uid] };
-    renderBar();
+    uiGuncelle();
   }
 
   function bagla() {
@@ -231,7 +296,7 @@
     ov.querySelector('.sxm-no').onclick = bagla;
     ov.querySelector('.sxm-go').onclick = function () {
       bagla();
-      baslat(ctx);   // çatda Hamı/Gizli paneli çıxır, gizli seçilir
+      baslat(ctx);   // yazı xanasında Hamı/Gizli seçimi və mikrofon çıxır, gizli seçilir
       if (typeof opt.onAc === 'function') opt.onAc(ctx);
     };
   }
@@ -241,7 +306,7 @@
     bagla: bagla,
     CONFIG: CONFIG,
 
-    /* Göndərərkən: {gizli:false} və ya {gizli:true, to:"uid"} */
+    /* Göndərərkən: {gizli:false} və ya {gizli:true, to:"uid", ad:"Ad"} */
     param: function () {
       return aktiv ? { gizli: true, to: aktiv.uid, ad: aktiv.ad } : { gizli: false };
     },
@@ -249,16 +314,15 @@
     gelen: function (uid, ad) {
       if (!uid) return;
       icazeli[uid] = ad || icazeli[uid] || 'Oyunçu';
-      renderBar();
+      uiGuncelle();
     },
     /* Mesaj elementinə əlavə etmək üçün class */
     gizliSinif: function (gizliMi) { return gizliMi ? 'sxm-gizli' : ''; },
     icazeVarmi: function (uid) { return !!icazeli[uid]; },
-    /* Masa dəyişəndə hamısı sıfırlanır; yenidən yazmaq üçün Aç ilə təzədən başlamaq lazımdır */
+    /* Masa dəyişəndə hamısı sıfırlanır; yenidən yazmaq üçün "Aç" ilə təzədən başlamaq lazımdır */
     masaDeyisdi: function () {
       icazeli = {}; aktiv = null;
-      if (bar) { bar.remove(); bar = null; }
-      placeholder();
+      uiGuncelle();
     }
   };
 })();
