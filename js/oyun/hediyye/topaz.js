@@ -3,7 +3,12 @@
 // alıcının şəklinə uçur, şəkil üzərində təsadüfi yerə düşür.
 // Yeni topaz atılanda həmin oyunçunun üstündəki köhnə topaz silinir.
 
-const SEKIL_QOVLUQ = 'images/hediyyeler/';
+// Şəkil qovluğu: aşağıdakı variantlardan ilk işləyəni avtomatik tapılır
+const QOVLUQ_VARIANTLARI = [
+  'images/hediyyeler/', 'images/hediyeler/', 'images/Hediyyeler/',
+  'images/Hediyeler/', 'images/hediyyələr/', 'images/hediyyeler/'
+];
+let SEKIL_QOVLUQ = QOVLUQ_VARIANTLARI[0];
 const SES_QOVLUQ = 'sesler/';
 const SES_UCUS = 'topaz.mp3';        // atılanda
 const SES_DUSME = 'topaz_dusme.mp3'; // şəklin üstünə düşəndə
@@ -21,9 +26,30 @@ const QOS_YUKSEKLIK = 0.12; // uçuşda yüngül qövs (ekran hündürlüyünə 
 const BUTUN = [];
 FORMALAR.forEach(f => RENGLER.forEach(r => BUTUN.push(`topaz_${f}_${r}.png`)));
 
-// Preload
+// Preload (qovluq tapıldıqdan sonra çağırılır)
 const _cache = {};
-BUTUN.forEach(ad => { const i = new Image(); i.src = SEKIL_QOVLUQ + ad; _cache[ad] = i; });
+function onYukle() {
+  BUTUN.forEach(ad => { const i = new Image(); i.src = SEKIL_QOVLUQ + ad; _cache[ad] = i; });
+}
+
+function qovluguTap() {
+  const test = 'topaz_dair_firuze.png';
+  return new Promise(resolve => {
+    let i = 0;
+    const novbeti = () => {
+      if (i >= QOVLUQ_VARIANTLARI.length) {
+        console.error('topaz.js: şəkil qovluğu tapılmadı. Yoxlananlar:', QOVLUQ_VARIANTLARI);
+        return resolve(false);
+      }
+      const yol = QOVLUQ_VARIANTLARI[i++];
+      const img = new Image();
+      img.onload = () => { SEKIL_QOVLUQ = yol; resolve(true); };
+      img.onerror = novbeti;
+      img.src = yol + test;
+    };
+    novbeti();
+  });
+}
 
 let _sonSecilen = null;
 function tesadufiTopaz() {
@@ -125,7 +151,6 @@ export function topazAt(alanFoto, atanFoto, key, opts = {}) {
 window.TopazHediyye = { topazAt, topazTemizle, hamisiniTemizle, BUTUN };
 
 // ---- Hədiyyə pəncərəsinə qeydiyyat (pencere.js -> HediyyeElaveEt) ----
-const IKON = SEKIL_QOVLUQ + 'topaz_dair_firuze.png';
 
 function yerTap(uid) {
   if (uid == null) return null;
@@ -149,15 +174,21 @@ export function topazGonder(oyuncu) {
   topazAt(alan, atan && atan !== alan ? atan : null, String(oyuncu.uid));
 }
 
-if (typeof window.HediyyeElaveEt === 'function') {
+function pencereyeQeydEt() {
+  if (typeof window.HediyyeElaveEt !== 'function') {
+    console.error('topaz.js: window.HediyyeElaveEt tapılmadı (pencere.js yüklənməyib?)');
+    return;
+  }
   window.HediyyeElaveEt({
     id: 'topaz',
     ad: 'Topaz',
-    sekil: IKON,
+    sekil: SEKIL_QOVLUQ + 'topaz_dair_firuze.png',
     qiymet: 1,
     sira: 11,
     gonder: (oyuncu /*, secimler */) => topazGonder(oyuncu)
   });
-} else {
-  console.error('topaz.js: window.HediyyeElaveEt tapılmadı (pencere.js yüklənməyib?)');
 }
+
+// əvvəl qeydiyyat (pəncərədə dərhal görünsün), qovluq tapılınca ikonu düzəlt
+pencereyeQeydEt();
+qovluguTap().then(ok => { if (ok) { pencereyeQeydEt(); onYukle(); } });
