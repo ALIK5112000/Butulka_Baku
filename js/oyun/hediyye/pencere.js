@@ -4,6 +4,30 @@
     window.HediyyelerBaza = window.HediyyelerBaza || [];
     window.SecilmisHediyyeOyuncu = null;
 
+    // Şəkil üzərinə yapışan bütün hədiyyələrin (pomidor, öpüş və s.) bir-birini tədricən soldurması üçün ümumi sistem
+    window.SekilHediyyeSolsun = function (uid, saniye, istisnaEl) {
+        if (!uid) return;
+        saniye = saniye || 2.5;
+        const list = document.querySelectorAll('[data-yapisan-uid="' + String(uid) + '"]');
+        for (let i = 0; i < list.length; i++) {
+            const el = list[i];
+            if (istisnaEl && el === istisnaEl) continue;
+            if (el.__solur) continue;
+            el.__solur = true;
+            el.style.transition = 'opacity ' + saniye + 's linear';
+            el.style.opacity = '0';
+            setTimeout(() => {
+                if (el.parentNode) el.parentNode.removeChild(el);
+            }, saniye * 1000 + 60);
+        }
+    };
+
+    window.SekilHediyyeQondu = function (uid, el, saniye) {
+        if (!uid || !el) return;
+        el.setAttribute('data-yapisan-uid', String(uid));
+        window.SekilHediyyeSolsun(uid, saniye || 2.5, el);
+    };
+
     // Öz UID-imizi tapmaq üçün yardımçı
     function menimUidTap() {
         try {
