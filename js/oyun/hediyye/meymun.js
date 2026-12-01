@@ -20,21 +20,24 @@
     sesDus: 'sesler/meymun_dusme.mp3',   // fotoya düşəndə (səs faylının adını dəyiş)
 
     uçuşSaniye: 2.2,        // uçuş müddəti (videodakı kimi)
-    olcu: 0.36,             // fotonun enine nisbətən ölçü
-    sonOlcuCarpani: 0.92,
+    olcu: 0.38,             // fotonun enine nisbətən ölçü (videodan ölçülüb: ~0.38)
+    sonOlcuCarpani: 1.0,     // videoda ölçü uçuş boyu və qonduqdan sonra dəyişmir
     kicilmeBaslama: 1.5,
     kicilmeBitme: 2.1,
-    baslangicOlcu: 0.8,     // uçuşun əvvəlində ölçü (son ölçüyə nisbətən)
-    qövsYuksekliyi: 0.35,   // qövsün hündürlüyü (məsafəyə nisbətən)
-    donusDerece: 540,       // uçuş boyu fırlanma (dərəcə)
-    sonAciMin: -25, sonAciMax: 25, // qonduqdan sonrakı təsadüfi əyilmə
+    baslangicOlcu: 1.0,     // uçuşun əvvəlində ölçü (videoda sabitdir)
+    qövsYuksekliyi: 0.06,   // videoda uçuş demək olar düz xətdir (çox yüngül qövs)
+    donusDerece: 0,         // videoda uçuş zamanı fırlanma YOXDUR (əyilmə uçuş boyu sabit qalır)
+    sonAciMin: -35, sonAciMax: 20, // hər hədiyyənin təsadüfi əyilməsi (uçuşda da, qonanda da eyni)
 
-    yerMinX: 0.18, yerMaxX: 0.82,
-    yerMinY: 0.18, yerMaxY: 0.82,
+    yerMinX: 0.08, yerMaxX: 0.92,   // videoda yığın fotonun bütün sahəsini tutur
+    yerMinY: 0.08, yerMaxY: 0.92,
 
-    maksQalan: 5,
-    kohneSolmaSaniye: 1.8,
-    omurSaniye: 22,
+    // Limit YOXDUR: çoxlu atılanda hamısı qalır.
+    // Sonuncu hədiyyə qonandan kalmaSaniye sonra hamısı ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
+    kalmaSaniye: 12,
+    kohneSolmaSaniye: 1.8,   // hər birinin solma müddəti
+    solmaUmumiMs: 4000,      // bütün yığının tam solması təxminən bu qədər çəkir
+    omurSaniye: 30,          // bazada qeydin saxlanma müddəti (kalma + solma-dan uzun olmalıdır)
     digerSolmaSaniye: 3.5,
     solduranlar: ['opus', 'pomidor', 'gul']
   };
@@ -194,36 +197,37 @@
   function meymunSolsun(uid, saniye) {
     if (!uid) return;
     var s = String(uid);
+    if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
     var list = document.querySelectorAll('.hediyye-meymun-qonmus[data-meymun-uid="' + s + '"]');
-    var novbe = 0;
+    var aktiv = [];
     for (var i = 0; i < list.length; i++) {
-      var el = list[i];
-      if (el.__solur) continue;
-      (function (target, gecikme) {
-        setTimeout(function () {
-          tekSoldur(target, saniye || MEYMUN.kohneSolmaSaniye);
-        }, gecikme);
-      })(el, novbe * 350);
-      novbe++;
+      if (!list[i].__solur) aktiv.push(list[i]);
     }
+    // ən əvvəl atılan birinci solur (DOM ardıcıllığı = atılma ardıcıllığı)
+    var addim = clamp(MEYMUN.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
+    aktiv.forEach(function (el, novbe) {
+      setTimeout(function () {
+        tekSoldur(el, saniye || MEYMUN.kohneSolmaSaniye);
+      }, novbe * addim);
+    });
   }
 
-  function enKohneniSoldur(uid) {
+  // Hər yeni hədiyyə qonanda sayğac sıfırlanır; sonuncudan kalmaSaniye sonra hamısı tək-tək solur
+  var solmaPlanlari = {};
+  function solmaPlanla(uid) {
     if (!uid) return;
     var s = String(uid);
-    var aktivler = [];
-    var list = document.querySelectorAll('.hediyye-meymun-qonmus[data-meymun-uid="' + s + '"]');
-    for (var i = 0; i < list.length; i++) {
-      if (!list[i].__solur) aktivler.push(list[i]);
-    }
-    while (aktivler.length > MEYMUN.maksQalan) {
-      tekSoldur(aktivler.shift(), MEYMUN.kohneSolmaSaniye);
-    }
+    if (solmaPlanlari[s]) clearTimeout(solmaPlanlari[s]);
+    solmaPlanlari[s] = setTimeout(function () {
+      delete solmaPlanlari[s];
+      meymunSolsun(s, MEYMUN.kohneSolmaSaniye);
+    }, MEYMUN.kalmaSaniye * 1000);
   }
 
   function meymunSilDerhal(uid) {
     if (!uid) return;
     var s = String(uid);
+    if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
     var list = document.querySelectorAll('.hediyye-meymun-qonmus[data-meymun-uid="' + s + '"]');
     for (var i = 0; i < list.length; i++) {
       if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
@@ -286,7 +290,7 @@
 
         if (alanUid) {
           izlemeyeElaveEt(yer, alanUid, rx, ry);
-          enKohneniSoldur(alanUid);
+          solmaPlanla(alanUid);
           if (window.SekilHediyyeSolsun) {
             document.querySelectorAll('[data-yapisan-uid="' + String(alanUid) + '"]:not(.hediyye-meymun-qonmus)').forEach(function (el, idx) {
               if (el.__solur) return;
@@ -299,10 +303,6 @@
             });
           }
         }
-
-        setTimeout(function () {
-          tekSoldur(yer, MEYMUN.kohneSolmaSaniye);
-        }, MEYMUN.omurSaniye * 1000);
 
         if (!sessiz) sesCal(MEYMUN.sesDus);
         resolve();
