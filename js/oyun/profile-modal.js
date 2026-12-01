@@ -248,8 +248,8 @@ if (MEN) onValue(ref(rtdb, "blok/" + MEN), s => {
   if (sonD && ownerUid && ov.classList.contains("open")) ciz(sonD);
 });
 
-const xalVer = (uid, sahe, n = 1) => {
-  if (!uid || !n || n <= 0) return;
+const xalVer = (uid, sahe, n = 1, sync = null) => {
+  if (!uid || (!sync && (!n || n <= 0))) return;
   const uRef = doc(fsdb, "users", uid);
 
   return runTransaction(fsdb, async tx => {
@@ -257,7 +257,21 @@ const xalVer = (uid, sahe, n = 1) => {
     if (!snap.exists()) return;
     const d = snap.data() || {};
 
+    /* sync: eyni RTDB öpüş sayğacı bir neçə dəfə işləsə belə (iki tab, təkrar dinləyici)
+       öpüş Firestore-a yalnız BİR dəfə əlavə olunur. opusSync.{masa} = sayğacın artıq əlavə olunmuş dəyəri */
+    const extra = {};
+    let say = n;
+    if (sync) {
+      const key = "opusSync." + sync.masa;
+      const prev = d.opusSync ? d.opusSync[sync.masa] : undefined;
+      if (prev === undefined || sync.v < prev) { tx.update(uRef, { [key]: sync.v }); return; }
+      if (sync.v === prev) return;
+      say = sync.v - prev;
+      extra[key] = sync.v;
+    }
+
     if (aktivDonmaVarmi(d, sahe)) {
+      if (sync) tx.update(uRef, extra);
       return;
     }
 
@@ -271,7 +285,7 @@ const xalVer = (uid, sahe, n = 1) => {
         if (d.saxlanilanXallar && d.saxlanilanXallar[sahe] !== undefined) {
           const kohne = num(d.saxlanilanXallar[sahe]);
           yenile["saxlanilanXallar." + sahe] = deleteField();
-          yenile[sahe] = kohne + n;
+          yenile[sahe] = kohne + say;
           bitmisVar = true;
         }
       }
@@ -286,23 +300,23 @@ const xalVer = (uid, sahe, n = 1) => {
         if (sKey && d[sKey] !== undefined) {
           const kohne = num(d[sKey]);
           yenile[sKey] = 0;
-          yenile[sahe] = kohne + n;
+          yenile[sahe] = kohne + say;
           bitmisVar = true;
         }
       }
     }
 
     if (bitmisVar) {
-      tx.update(uRef, yenile);
+      tx.update(uRef, { ...yenile, ...extra });
       return;
     }
 
-    tx.update(uRef, { ...yenile, [sahe]: num(d[sahe]) + n });
+    tx.update(uRef, { ...yenile, ...extra, [sahe]: num(d[sahe]) + say });
   }).catch(e => console.error("Xal xətası:", e));
 };
 
 window.Xallar = {
-  opus: (uid, n = 1) => xalVer(uid, "kisses", n),
+  opus: () => {},   /* öpüşü yalnız aşağıdakı RTDB dinləyicisi sayır; başqa yerdən çağırış təkrar saymasın */
   musiqiQosdu: uid => xalVer(uid, "music", 9),
   musiqiHediyye: (uid, n = 1) => xalVer(uid, "music", n),
   smayl: (uid, n = 1) => xalVer(uid, "smiles", n),
@@ -313,12 +327,10 @@ window.Xallar = {
   donmaYoxla: donmaVaxtiYoxla
 };
 
-if (MEN) {
-  let evvel = null;
+if (MEN && !window.__opusSayDinleyici) {
+  window.__opusSayDinleyici = true;   /* fayl iki dəfə yüklənsə belə dinləyici bir dəfə qurulur */
   onValue(ref(rtdb, "masalar/" + MASA_NOMRESI + "/opus/" + MEN), s => {
-    const v = num(s.val());
-    if (evvel !== null && v > evvel) xalVer(MEN, "kisses", v - evvel);
-    evvel = v;
+    xalVer(MEN, "kisses", 1, { masa: String(MASA_NOMRESI), v: num(s.val()) });
   });
 }
 
@@ -957,9 +969,25 @@ onValue(ref(rtdb, "masalar/" + MASA_NOMRESI + "/raund/spin"), s => {
 
 function ackart(uid) {
   const S = window.SmaylPanel, H = window.HediyyePanel;
+  /* yeni hədiyyə pəncərəsi (hediyye/pencere.js) varsa ondan istifadə olunur */
+  const yeni = typeof window.HediyyePenceresiAc === "function";
   if (uid === MEN) {
+    if (yeni && typeof window.HediyyePenceresiBagla === "function") window.HediyyePenceresiBagla();
     if (H) H.bagla();
     if (S && !document.querySelector(".sp-root.open")) { S.ac(); return; }
+  } else if (yeni) {
+    if (S) S.bagla();
+    const sec = window.SecilmisHediyyeOyuncu;
+    /* 2-ci toxunuş: hədiyyə pəncərəsi bu oyunçu üçün artıq açıqdır -> profil kartı */
+    if (sec && String(sec.uid) === String(uid)) {
+      window.HediyyePenceresiBagla();
+      window.ProfilKart.ac(uid);
+      return;
+    }
+    /* 1-ci toxunuş: hədiyyə pəncərəsi */
+    const dd = udata[uid];
+    window.HediyyePenceresiAc({ uid, ad: (dd && dd.username) || "Oyunçu" });
+    return;
   } else if (H) {
     if (S) S.bagla();
     if (typeof H.modu === "function" && H.modu()) { H.isaretle(uid); return; }
@@ -994,6 +1022,9 @@ window.addEventListener("click", e => {
     if (!m) continue;
     const o = oturacaqlar[m[1]];
     if (o && o.uid && icinde(el, e.clientX, e.clientY)) {
+      /* oturacaq şəklinə toxunuşu hediyye/pencere.js idarə edir (1-ci toxunuş hədiyyə, 2-ci profil).
+         Burada heç nə açılmır, yoxsa profil kartı birinci toxunuşda açılardı */
+      if (typeof window.HediyyePenceresiAc === "function") return;
       ackart(o.uid);
       return;
     }
