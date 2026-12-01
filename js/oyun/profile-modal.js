@@ -5,7 +5,7 @@ import { doc, onSnapshot, updateDoc, runTransaction, collection, query, where, g
 import { ref, onValue, onChildAdded, push, serverTimestamp, set, remove } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import { topMu, topDeyis, TOP_RENG } from "./top-oyuncular.js";
 import { lentHtml } from "./lent-stiller.js";
-import "./sexsi-mesaj.js";
+import "./sexsi-mesaj.js";   /* "Şəxsi mesaj" pəncərəsi + çatda Hamı/Gizli seçimi və səs yazısı (window.SexsiMesaj) */
 
 /* ================= DONMA VAXTI YOXLAMA VƏ BƏRPA ================= */
 const FREEZE_FIELD_MAP = {
@@ -288,18 +288,17 @@ const xalVer = (uid, sahe, n = 1) => {
   }).catch(e => console.error("Xal xətası:", e));
 };
 
-// Eyni öpüş hadisəsi üçün 1 saniyə içində təkrar +1 yazılmasının qarşısını alır
-let sonOpusXalMs = 0;
-function tekOpusXaliVer(uid, miqdar = 1) {
+let sonOpusMs = 0;
+function birDefeOpusXali(uid) {
   if (!uid) return;
   const indi = Date.now();
-  if (uid === MEN && indi - sonOpusXalMs < 1200) return;
-  if (uid === MEN) sonOpusXalMs = indi;
+  if (uid === MEN && indi - sonOpusMs < 1500) return;
+  if (uid === MEN) sonOpusMs = indi;
   return xalVer(uid, "kisses", 1);
 }
 
 window.Xallar = {
-  opus: (uid, n = 1) => tekOpusXaliVer(uid, n),
+  opus: (uid, n = 1) => birDefeOpusXali(uid),
   musiqiQosdu: uid => xalVer(uid, "music", 9),
   musiqiHediyye: (uid, n = 1) => xalVer(uid, "music", n),
   smayl: (uid, n = 1) => xalVer(uid, "smiles", n),
@@ -310,16 +309,12 @@ window.Xallar = {
   donmaYoxla: donmaVaxtiYoxla
 };
 
-/* DÜZƏLİŞ: Masadakı öpüş sayğacı (masalar/{masa}/opus/{MEN}) artanda
-   kisses reytinq xalı YALNIZ +1 artır (3-3 artma problemi aradan qaldırılıb). */
 if (MEN && !window.__opusXalDinleyici) {
   window.__opusXalDinleyici = true;
   let evvel = null;
   onValue(ref(rtdb, "masalar/" + MASA_NOMRESI + "/opus/" + MEN), s => {
     const v = num(s.val());
-    if (evvel !== null && v > evvel) {
-      tekOpusXaliVer(MEN, 1);
-    }
+    if (evvel !== null && v > evvel) birDefeOpusXali(MEN);
     evvel = v;
   });
 }
@@ -725,7 +720,7 @@ function qur() {
         '<button class="pf-btn pf-kick" style="background:#ec5440">' + IC.qalxan + "</button>" +
         '<button class="pf-btn t" style="background:#ef8c0b">Buto</button>" +
         '<button class="pf-btn" style="background:#f9a23a">' + IC.tesdiq + "</button>" +
-        '<button class="pf-btn pf-giz" aria-label="Gizli mesaj"><img src="images/profil/gizli_mesaj.png" alt=""></button>' +
+        '<button class="pf-btn pf-giz" aria-label="Gizli mesaj"><img src="images/profil/gizli_mesaj.png" alt=""></button>" +
         '<button class="pf-btn pf-mail" style="background:#4fa9de">' + IC.mail + "</button>" +
       "</div></div></div>" +
     "</div>";
