@@ -3,7 +3,7 @@
    • Göndərənin şəklindən çıxıb qövslə, fırlana-fırlana alanın fotosuna düşür
    • Foto üzərində təsadüfi yerə qonur, oyunçu ortaya çıxanda/yerinə qayıdanda onu izləyir
    • Oyunçu yer dəyişəndə və ya masadan çıxanda hamıda silinir
-   • Çoxlu atılanda hamısı qalır, ən əvvəl atılandan başlayaraq tədricən solur
+   • Çoxlu atılanda hamısı qalır, sonra tək-tək solur; SONUNCU atılan isə başqa hədiyyə atılana qədər qalır
    • Opus, pomidor və ya gül atılanda meymun tədricən solur */
 (function () {
   'use strict';
@@ -33,7 +33,8 @@
     yerMinY: 0.08, yerMaxY: 0.92,
 
     // Limit YOXDUR: çoxlu atılanda hamısı qalır.
-    // Sonuncu hədiyyə qonandan kalmaSaniye sonra hamısı ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
+    // Sonuncu hədiyyə qonandan kalmaSaniye sonra əvvəlkilər ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
+    // Ən son atılan solmur — yeni hədiyyə atılana qədər qalır.
     kalmaSaniye: 12,
     kohneSolmaSaniye: 1.8,   // hər birinin solma müddəti
     solmaUmumiMs: 4000,      // bütün yığının tam solması təxminən bu qədər çəkir
@@ -194,7 +195,7 @@
     }, saniye * 1000 + 60);
   }
 
-  function meymunSolsun(uid, saniye) {
+  function meymunSolsun(uid, saniye, sonuSaxla) {
     if (!uid) return;
     var s = String(uid);
     if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
@@ -203,6 +204,7 @@
     for (var i = 0; i < list.length; i++) {
       if (!list[i].__solur) aktiv.push(list[i]);
     }
+    if (sonuSaxla && aktiv.length) aktiv.pop(); // ən son atılan qalır
     // ən əvvəl atılan birinci solur (DOM ardıcıllığı = atılma ardıcıllığı)
     var addim = clamp(MEYMUN.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
     aktiv.forEach(function (el, novbe) {
@@ -220,7 +222,7 @@
     if (solmaPlanlari[s]) clearTimeout(solmaPlanlari[s]);
     solmaPlanlari[s] = setTimeout(function () {
       delete solmaPlanlari[s];
-      meymunSolsun(s, MEYMUN.kohneSolmaSaniye);
+      meymunSolsun(s, MEYMUN.kohneSolmaSaniye, true);
     }, MEYMUN.kalmaSaniye * 1000);
   }
 
@@ -391,26 +393,23 @@
       aci: p.aci,
       vaxt: db.serverTimestamp()
     }).catch(function (e) { console.warn('Meymun: bazaya yazılmadı', e); });
-
-    setTimeout(function () {
-      if (db) db.remove(itemRef).catch(function () {});
-    }, (MEYMUN.omurSaniye + MEYMUN.kohneSolmaSaniye + 2) * 1000);
   }
 
-  function bazadanGoster(uid, paketId, g, deneme) {
+  function bazadanGoster(uid, paketId, g, deneme, son) {
     deneme = deneme || 0;
     var uidStr = String(uid);
     var kime = avatarTap(uidStr);
     if (!kime) {
-      if (deneme < 25) setTimeout(function () { bazadanGoster(uidStr, paketId, g, deneme + 1); }, 300);
+      if (deneme < 25) setTimeout(function () { bazadanGoster(uidStr, paketId, g, deneme + 1, son); }, 300);
       return;
     }
 
     var yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
-    if (yas >= MEYMUN.omurSaniye) return;
+    if (yas >= MEYMUN.omurSaniye && !son) return; // ən son atılan həmişə göstərilir
 
     var opt = { sekil: g.sekil, rx: g.rx, ry: g.ry, aci: g.aci };
-    if (yas >= MEYMUN.uçuşSaniye + 0.5) opt.oturmus = true;
+    if (son && yas >= MEYMUN.omurSaniye) opt.oturmus = true;
+    else if (yas >= MEYMUN.uçuşSaniye + 0.5) opt.oturmus = true;
     else opt.baslangic = yas;
 
     meymunGonder(g.kimden || uidStr, uidStr, opt);
@@ -436,13 +435,23 @@
           return;
         }
 
-        Object.keys(node).sort().forEach(function (paketId) {
+        var paketIdler = Object.keys(node).sort();
+        var sonId = paketIdler[paketIdler.length - 1];
+        paketIdler.forEach(function (paketId) {
           var g = node[paketId];
           if (!g || !g.vaxt) return;
           var acar = uid + '_' + paketId;
+
+          // köhnəlmiş (və artıq ən son olmayan) qeydləri bazadan təmizlə
+          if (paketId !== sonId && typeof g.vaxt === 'number' &&
+              (serverVaxt() - g.vaxt) / 1000 > MEYMUN.omurSaniye) {
+            db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/meymun/' + paketId)).catch(function () {});
+            return;
+          }
+
           if (goruldu[acar]) return;
           goruldu[acar] = true;
-          bazadanGoster(uid, paketId, g, 0);
+          bazadanGoster(uid, paketId, g, 0, paketId === sonId);
         });
       });
 
