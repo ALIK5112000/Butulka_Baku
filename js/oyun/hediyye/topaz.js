@@ -5,7 +5,8 @@
 
 const SEKIL_QOVLUQ = 'images/hediyyeler/';
 const SES_QOVLUQ = 'sesler/';
-const SES_FAYL = 'topaz.mp3'; // <- sesler papkasındakı faylın adını bura yaz
+const SES_UCUS = 'topaz.mp3';        // atılanda
+const SES_DUSME = 'topaz_dusme.mp3'; // şəklin üstünə düşəndə
 
 const FORMALAR = ['dair', 'romb', 'urek'];
 const RENGLER = ['benovse', 'firuze', 'mavi', 'pembe', 'qirmizi', 'yasil'];
@@ -33,9 +34,9 @@ function tesadufiTopaz() {
   return SEKIL_QOVLUQ + ad;
 }
 
-function sesCal() {
+function sesCal(fayl) {
   try {
-    const a = new Audio(SES_QOVLUQ + SES_FAYL);
+    const a = new Audio(SES_QOVLUQ + fayl);
     a.volume = 1;
     a.play().catch(() => {});
   } catch (e) {}
@@ -93,7 +94,7 @@ export function topazAt(alanFoto, atanFoto, key, opts = {}) {
 
   const rec = { el, timers: [], raf: 0 };
   _movcud.set(key, rec);
-  if (opts.ses !== false) sesCal();
+  if (opts.ses !== false) sesCal(SES_UCUS);
 
   const bosluq = -window.innerHeight * QOS_YUKSEKLIK;
   const donus = (Math.random() < 0.5 ? -1 : 1) * (180 + Math.random() * 180);
@@ -108,7 +109,8 @@ export function topazAt(alanFoto, atanFoto, key, opts = {}) {
     el.style.transform =
       `translate(${x - boyut / 2}px, ${y - boyut / 2}px) rotate(${donus * e}deg) scale(${sc})`;
     if (t < 1) { rec.raf = requestAnimationFrame(addim); return; }
-    // yerə düşdü: bir az qalır, sonra solur
+    // yerə düşdü: səs çalır, bir az qalır, sonra solur
+    if (opts.ses !== false) sesCal(SES_DUSME);
     rec.timers.push(setTimeout(() => {
       el.style.transition = `opacity ${SOLMA_MS}ms linear`;
       el.style.opacity = '0';
