@@ -32,7 +32,9 @@
         "./opus.js",
         "./klip.js",
         "./mahni.js",
-        "./tac.js"
+        "./tac.js",
+        "./topaz.js"
+        
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
         import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
