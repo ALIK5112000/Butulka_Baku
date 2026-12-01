@@ -1,50 +1,38 @@
 /* =====================================================================
-   opus.js — "Öpüş" hədiyyəsi (sıfırdan, tam versiya)
-
-   Nə edir:
-   1. pencere.js siyahısında "Öpüş" kartı (1 ürək)
-   2. Kliklənəndə göndərəndən 1 ürək çıxır (Firestore users/{docId}.hearts)
-   3. Öpüş masadakı BÜTÜN oyunçularda uçub alanın şəklinə düşür (Firebase)
-   4. Uçuş/düşmə səsi, ölçü, sürət, fırlanma, solma — videodan
-   5. Şəklin küncündə qırmızı sayğac (neçə öpüş alıb)
-   6. Oyunçu yerini dəyişəndə / çıxanda masa.js `yigim/{uid}`-i silir → öpüş də silinir
-
-   Firebase yolu:  masalar/{masa}/yigim/{alanUid} = {tip:'opus', id, from, x, y, t, say}
+   opus.js — "Öpüş" hədiyyəsi (tam versiya — +1 dəqiq sayğac)
    ===================================================================== */
 import { rtdb, fsdb } from "../../core/firebase.js";
 import { MASA_NOMRESI } from "../../core/config.js";
 import { cariOyuncu, toast } from "../yardimci.js";
-import { ref, set, remove, onChildAdded, onChildChanged, onChildRemoved, onValue,
+import { ref, onChildAdded, onChildChanged, onChildRemoved, onValue,
          runTransaction as rtTransaction, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import { doc, runTransaction as fsTransaction, updateDoc, increment }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const CFG = {
-  // fayl yolları (oyun.html-ə görə)
   img:      "images/hediyye/opus.png",
   sesUcus:  "sesler/opus_ucus.mp3",
   sesDusme: "sesler/opus_dusme.mp3",
   sesSeviyye: 1,
 
   ad: "Öpüş",
-  qiymet: 1,                // ürək
-  sira: 10,                 // siyahıdakı yeri
+  qiymet: 1,
+  sira: 10,
 
-  // ---- videodan ----
-  UCUS_MS: 4870,            // uçuş müddəti
+  UCUS_MS: 4870,
   SES_UCUS_GECIKME: 480,
   SES_DUSME_GECIKME: 300,
   GIRIS_MS: 450,
   GIRIS_OPASITE: 0.4,
   GIRIS_OLCU: 0.85,
-  OLCU_UCUS: 0.42,          // uçarkən ölçü (şəkil enliyinə görə)
-  OLCU_QONMUS: 0.307,       // qonandan sonra
+  OLCU_UCUS: 0.42,
+  OLCU_QONMUS: 0.307,
   OLCU_KICILME_BAS: 0.67,
   OLCU_KICILME_SON: 0.96,
   ROT_BAS: 7,
   ROT_SON: 89,
-  SOLMA_GECIKME: 7900,      // yenisi qonandan sonra köhnələr bu qədər sonra solmağa başlayır
+  SOLMA_GECIKME: 7900,
   SOLMA_MS: 2000,
   QONMA_KENAR: 0.15,
   Z: 99999
@@ -52,6 +40,7 @@ const CFG = {
 
 const EN_HUNDUR = 613 / 802;
 const yigimYol = `masalar/${MASA_NOMRESI}/yigim`;
+const opusYol = `masalar/${MASA_NOMRESI}/opus`;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -86,7 +75,7 @@ try {
   [CFG.sesUcus, CFG.sesDusme].forEach((u) => { const a = new Audio(u); a.preload = "auto"; sesKes[u] = a; });
 } catch (e) {}
 
-// ---------- şəkil üzərində qat (stikerlər + sayğac) ----------
+// ---------- şəkil üzərində qat (stikerlər) ----------
 function qat(to, uid) {
   const par = to.parentElement || document.body;
   if (getComputedStyle(par).position === "static") par.style.position = "relative";
@@ -101,7 +90,7 @@ function qat(to, uid) {
     L.style.cssText = "position:absolute;pointer-events:none;overflow:visible;z-index:50;";
     par.appendChild(L);
   }
-  if (uid != null && L.dataset.uid !== String(uid)) {   // oturacaq başqa oyunçuya keçib: köhnəni təmizlə
+  if (uid != null && L.dataset.uid !== String(uid)) {
     L.innerHTML = "";
     L.dataset.uid = String(uid);
   }
@@ -122,7 +111,7 @@ function solsun(s) {
 
 function qon(to, uid, pos) {
   const L = qat(to, uid);
-  L.querySelectorAll(".hed-stk").forEach(solsun);       // köhnələr solsun, sonuncu qalsın
+  L.querySelectorAll(".hed-stk").forEach(solsun);
   const s = document.createElement("img");
   s.src = CFG.img;
   s.draggable = false;
@@ -136,17 +125,12 @@ function qon(to, uid, pos) {
   L.appendChild(s);
 }
 
-// ---------- sayğac ----------
-// Oyunda artıq öpüş sayğacı var (masalar/{masa}/opus/{uid}, şəkildəki dodaq nişanı).
-// Hədiyyə öpüşü də ORA yazılır, öz sayğacımız yoxdur.
-const data = {};      // uid -> yigim qeydi
-const pending = {};   // uid -> uçmaqda olan öpüş sayı
-const opusYol = `masalar/${MASA_NOMRESI}/opus`;
+const data = {};
+const pending = {};
 function badgeYenile() {
-  document.querySelectorAll(".opus-badge").forEach((b) => b.remove());   // köhnə öz sayğacımızın qalıqları
+  document.querySelectorAll(".opus-badge").forEach((b) => b.remove());
 }
 
-// oturacaq başqa oyunçuya keçibsə / boşalıbsa qatı sil
 function sapla() {
   document.querySelectorAll(".opus-qat-layer").forEach((L) => {
     const yer = L.parentElement;
@@ -211,7 +195,7 @@ function at(o) {
     const tr = to.getBoundingClientRect();
     const ex = tr.left + pos.x * tr.width, ey = tr.top + pos.y * tr.height;
 
-    const p = 1 - (1 - u) * (1 - u);                       // ease-out
+    const p = 1 - (1 - u) * (1 - u);
     const x = lerp(sx, ex, p), y = lerp(sy, ey, p);
 
     const k = u <= CFG.OLCU_KICILME_BAS ? CFG.OLCU_UCUS
@@ -236,12 +220,12 @@ function at(o) {
 }
 
 // ---------- Firebase: hamıya göstər ----------
-const seen = {};   // uid -> son gördüyümüz öpüşün id-si
+const seen = {};
 
 function yerGozle(uid, cb, n) {
   const to = sekilTap(yerTap(uid));
   if (to) return cb(to);
-  if ((n || 0) < 20) setTimeout(() => yerGozle(uid, cb, (n || 0) + 1), 300);   // masa hələ çəkilməyib
+  if ((n || 0) < 20) setTimeout(() => yerGozle(uid, cb, (n || 0) + 1), 300);
 }
 
 function yigimIsle(snap) {
@@ -249,7 +233,7 @@ function yigimIsle(snap) {
   if (!v || v.tip !== "opus") { delete data[uid]; badgeYenile(); return; }
   data[uid] = v;
   badgeYenile();
-  if (seen[uid] === v.id) return;                          // yalnız sayğac dəyişib
+  if (seen[uid] === v.id) return;
   seen[uid] = v.id;
 
   const age = Math.max(0, Date.now() + offset - (Number(v.t) || Date.now()));
@@ -261,28 +245,31 @@ function yigimIsle(snap) {
       const from = sekilTap(yerTap(v.from)) || to;
       at({ from, to, uid, x: pos.x, y: pos.y, gec: age });
     } else {
-      qon(to, uid, pos);                                   // sonradan girən: artıq qonmuş öpüşü göstər
+      qon(to, uid, pos);
       badgeYenile();
     }
   });
 }
 
-const yigimRef = ref(rtdb, yigimYol);
-onChildAdded(yigimRef, yigimIsle);
-onChildChanged(yigimRef, yigimIsle);
-onValue(yigimRef, (snap) => {                       // sayğac üçün tam siyahı (sığorta)
-  const hamisi = snap.val() || {};
-  Object.keys(data).forEach((k) => { if (!hamisi[k]) delete data[k]; });
-  Object.keys(hamisi).forEach((k) => { if (hamisi[k] && hamisi[k].tip === "opus") data[k] = hamisi[k]; });
-  badgeYenile();
-});
-onChildRemoved(yigimRef, (snap) => {
-  const uid = snap.key;
-  delete data[uid];
-  delete seen[uid];
-  temizleUid(uid);
-  badgeYenile();
-});
+if (!window.__opusYigimDinleyici) {
+  window.__opusYigimDinleyici = true;
+  const yigimRef = ref(rtdb, yigimYol);
+  onChildAdded(yigimRef, yigimIsle);
+  onChildChanged(yigimRef, yigimIsle);
+  onValue(yigimRef, (snap) => {
+    const hamisi = snap.val() || {};
+    Object.keys(data).forEach((k) => { if (!hamisi[k]) delete data[k]; });
+    Object.keys(hamisi).forEach((k) => { if (hamisi[k] && hamisi[k].tip === "opus") data[k] = hamisi[k]; });
+    badgeYenile();
+  });
+  onChildRemoved(yigimRef, (snap) => {
+    const uid = snap.key;
+    delete data[uid];
+    delete seen[uid];
+    temizleUid(uid);
+    badgeYenile();
+  });
+}
 
 // ---------- ürək çıxma ----------
 async function urekCix(docId, miqdar) {
@@ -298,15 +285,15 @@ async function urekQaytar(docId, miqdar) {
   try { await updateDoc(doc(fsdb, "users", String(docId)), { hearts: increment(miqdar) }); } catch (e) {}
 }
 
-// ---------- göndər (pencere.js kartı bunu çağırır) ----------
+// ---------- göndər ----------
 let songonder = 0;
 async function gonder(oyuncu) {
   const me = cariOyuncu();
   if (!me || !me.docId || !oyuncu || !oyuncu.uid) return;
-  if (String(oyuncu.uid) === String(me.docId)) return;                // özünə yox
-  if (!sekilTap(yerTap(oyuncu.uid))) return;                          // oyunçu masada deyil
+  if (String(oyuncu.uid) === String(me.docId)) return;
+  if (!sekilTap(yerTap(oyuncu.uid))) return;
   const indi = Date.now();
-  if (indi - songonder < 500) return;                                 // iki dəfə toxunma
+  if (indi - songonder < 500) return;
   songonder = indi;
 
   try {
@@ -324,11 +311,12 @@ async function gonder(oyuncu) {
       tip: "opus", id, from: String(me.docId), x: pos.x, y: pos.y,
       t: serverTimestamp(),
       say: (cur && cur.tip === "opus" ? Number(cur.say) || 0 : 0) + 1
-    }));
-    // öpüş şəklə qonanda oyunun öz sayğacı +1 olur (qonma vaxtı = uçuş müddəti)
+    }), { applyLocally: false });
+
+    // Öpüş şəklə qonanda oyunun sayğacını YALNIZ +1 artır (applyLocally:false ilə təkrarlanmasın)
     setTimeout(() => {
-      if (!yerTap(oyuncu.uid)) return;                                 // oyunçu bu arada çıxıbsa
-      rtTransaction(ref(rtdb, opusYol + "/" + oyuncu.uid), (v) => (Number(v) || 0) + 1).catch(() => {});
+      if (!yerTap(oyuncu.uid)) return;
+      rtTransaction(ref(rtdb, opusYol + "/" + oyuncu.uid), (v) => (Number(v) || 0) + 1, { applyLocally: false }).catch(() => {});
     }, CFG.UCUS_MS);
   } catch (e) {
     await urekQaytar(me.docId, CFG.qiymet);
@@ -336,7 +324,6 @@ async function gonder(oyuncu) {
   }
 }
 
-// oyunçu yerini dəyişəndə / çıxanda (masa.js yigim-i silir, bu da əlavə sığorta)
 window.addEventListener("oyuncuYerDeyisdi", (e) => { if (e.detail && e.detail.uid) temizleUid(e.detail.uid); });
 
 function temizle(to) {
@@ -347,6 +334,5 @@ function temizle(to) {
 
 window.HediyyeOpus = { at, gonder, temizle, rastgele, CFG };
 
-// ---------- hədiyyə pəncərəsinə qeydiyyat ----------
 const kart = { id: "opus", ad: CFG.ad, sekil: CFG.img, qiymet: CFG.qiymet, sira: CFG.sira, gonder };
 if (typeof window.HediyyeElaveEt === "function") window.HediyyeElaveEt(kart);
