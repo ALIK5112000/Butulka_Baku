@@ -380,10 +380,12 @@
             const toxunulanUid = yerEl.dataset.uid;
             if (!toxunulanUid) return;
 
+            // Bir toxunuş = bir əməliyyat: hadisələrin hamısı bloklanır, amma yalnız pointerdown işləyir
             hadiseniBlokla(e);
+            if (e.type !== 'pointerdown') return;
 
             const indi = Date.now();
-            if (indi - sonToxunusVaxti < 300) return;
+            if (indi - sonToxunusVaxti < 150) return;
             sonToxunusVaxti = indi;
 
             const menimUid = menimUidTap();
@@ -411,12 +413,14 @@
                 window.SmaylPanel.bagla();
             }
 
+            // 2-ci toxunuş (hədiyyə pəncərəsi həmin oyunçu üçün açıqdır) -> profil kartı
             if (pencereAciqdir && window.SecilmisHediyyeOyuncu && String(window.SecilmisHediyyeOyuncu.uid) === String(toxunulanUid)) {
                 window.HediyyePenceresiBagla();
                 profilKartiniAc(toxunulanUid);
                 return;
             }
 
+            // 1-ci toxunuş -> hədiyyə pəncərəsi
             const oyuncuMelumat = yerEl._oyuncu || {
                 uid: toxunulanUid,
                 ad: yerEl.querySelector('.ad')?.textContent || 'Oyunçu'
@@ -427,7 +431,11 @@
 
         // 3. MASADA BOŞ YERƏ TOXUNDUQDA:
         if (pencereAciqdir) {
-            const icinde = e.target.closest('#hediyye-alt-pencere') || e.target.closest('#hediyye-ust-bar');
+            // Fırlanan şüşənin ortasındakı iki oyunçunun şəkli (.orta) də "içəri" sayılır:
+            // onu profil faylı idarə edir (1-ci toxunuş hədiyyə, 2-ci profil)
+            const icinde = e.target.closest('#hediyye-alt-pencere') ||
+                           e.target.closest('#hediyye-ust-bar') ||
+                           e.target.closest('#masa .orta');
             if (!icinde) {
                 window.HediyyePenceresiBagla();
             }
