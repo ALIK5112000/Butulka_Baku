@@ -50,10 +50,12 @@ let ayrilma = {};           // uid -> bağlantının kəsildiyi server vaxtı
 let offset = 0;
 let oturmusam = false;      // bu səhifədə bir dəfə oturmuşam (yer itərsə dərhal bərpa edək)
 let berpaTimer = null;
+
 // Oyundan çıxış edibsə (currentUser silinibsə) yer bərpa olunmasın
 const girisVar = () => {
   try { const c = JSON.parse(localStorage.getItem("currentUser")); return !!(c && c.docId); } catch (e) { return false; }
 };
+
 // Mənim uid-im (aktivOyuncu hələ hazır deyilsə, yaddaşdan)
 const menimUid = () => {
   if (aktivOyuncu && aktivOyuncu.uid) return aktivOyuncu.uid;
@@ -123,7 +125,7 @@ async function tazele() {
 }
 onValue(ref(rtdb, ".info/connected"), (s) => { if (s.val()) tazele().catch(() => {}); });
 
-// Uzun müddət qayıtmayanların yerini, öpüş sayğacını və şəklindəki hədiyyələri sil (hər kəs işlədə bilər, tranzaksiya təhlükəsizdir)
+// Uzun müddət qayıtmayanların yerini, öpüş sayğacını və şəklindəki hədiyyələri sil
 function temizle() {
   const indi = Date.now() + offset;
   for (const k in xamData) {
@@ -155,7 +157,7 @@ function qarish(a) {
   return a;
 }
 
-// Bloklanmış oyunçunun şəkli "ignore" şəkli ilə əvəz olunur (profil-kart.js window.blokluMu və window.IGNORE_IMG verir)
+// Bloklanmış oyunçunun şəkli "ignore" şəkli ilə əvəz olunur
 const gorunenSekil = (o) => (o && window.blokluMu && window.blokluMu(o.uid) && window.IGNORE_IMG) ? window.IGNORE_IMG : (o && o.sekil) || "";
 
 function cizdir(data) {
@@ -175,7 +177,6 @@ function cizdir(data) {
     if (d._sig === sig) return;      // dəyişməyən yer yenidən çəkilmir
     d._sig = sig;
     d.classList.toggle("dolu", !!o);
-    // təpik nişanı üçün: kartın sahibinin uid-i
     if (o) d.dataset.uid = o.uid; else delete d.dataset.uid;
     if (o) {
       d.querySelector(".ad").textContent = o.ad;
@@ -207,7 +208,6 @@ function gosterData(data) {
       const i = sonYerOxu();
       if (i !== null && !data[i]) return { ...data, [i]: aktivOyuncu };
     } else {
-      // Yer dəyişəndə bir an iki yerdə yazılı olur: yalnız yeni (son) yerdə göstər, titrəməsin
       const oz = Object.keys(data).filter((k) => data[k] && data[k].uid === aktivOyuncu.uid);
       const ev = String(sonYerOxu());
       if (oz.length > 1 && oz.includes(ev)) {
@@ -245,7 +245,7 @@ async function dublikatlariSil(uid, saxlaIndeks = null) {
   }
 }
 
-// Artıq oturduğum yeri saxla (lazım olmasa bazaya yenidən yazma)
+// Artıq oturduğum yeri saxla (ortadan yerinə qayıdanda burası işləyir - hədiyyələr QALIR)
 async function saxla(oyuncu, k, movcud) {
   const r = ref(rtdb, `${yol}/${k}`);
   oturmusam = true;
@@ -254,6 +254,7 @@ async function saxla(oyuncu, k, movcud) {
   const eyni = movcud && ["uid", "ad", "sekil", "vip", "cins"].every((f) => (movcud[f] || "") === (oyuncu[f] || ""));
   if (!eyni) await set(r, oyuncu);
   presenceKur(oyuncu.uid);
+  window.dispatchEvent(new CustomEvent("oyuncuYerDeyisdi", { detail: { uid: oyuncu.uid, yeni: Number(k), qorundu: true } }));
 }
 
 // Təsadüfi boş yer tapıb oturur. istisna = bu yerə oturma (yer dəyişəndə köhnə yer)
@@ -271,12 +272,11 @@ async function yerTutIc(oyuncu, istisna) {
 
   const bos = [];
   for (let i = 0; i < OTURACAQ_SAYI; i++) {
-    // ayrılmış (göstərilməyən) oyunçunun yeri də boş sayılır, ora otura bilərik
     const dolu = hamisi[i] && !ayrilmisMi(hamisi[i]);
     if (!dolu && String(i) !== String(istisna)) bos.push(i);
   }
   qarish(bos);
-  if (istisna === null) {                       // geri qayıdanda əvvəlki yerim boşdursa ora otur
+  if (istisna === null) {
     const ev = sonYerOxu();
     const p = bos.indexOf(ev);
     if (p > 0) { bos.splice(p, 1); bos.unshift(ev); }
@@ -284,8 +284,6 @@ async function yerTutIc(oyuncu, istisna) {
 
   for (const i of bos) {
     const r = ref(rtdb, `${yol}/${i}`);
-    // applyLocally:false -> server təsdiq etməmiş oyunçu yerli göstərilmir (hoppanma olmasın)
-    // Ayrılmış oyunçunun yeri üzərinə yazıla bilər
     const netice = await runTransaction(r, (cur) => {
       if (!cur) return oyuncu;
       if (cur.uid === oyuncu.uid) return oyuncu;
@@ -296,18 +294,19 @@ async function yerTutIc(oyuncu, istisna) {
     if (netice.committed) {
       oturmusam = true;
       sonYerYaz(i);
-      yerliGoster(i, oyuncu);                    // dərhal görünsün
+      yerliGoster(i, oyuncu);
       presenceKur(oyuncu.uid);
       if (istisna !== null) {
-        // Yer dəyişmə: köhnə yeri dərhal boşalt (başqasının yerini silməsin deyə yalnız öz yazımı)
+        // 1. MASADA YER DƏYİŞƏNDƏ: köhnə yeri boşalt, öpüşü və hədiyyələri SİL
         const eski = ref(rtdb, `${yol}/${istisna}`);
         runTransaction(eski, (cur) => (cur && cur.uid === oyuncu.uid ? null : undefined)).catch(() => {});
-        // Yer dəyişəndə öpüş sayğacı və şəkildəki hədiyyələr silinir
         remove(ref(rtdb, `${opusYol}/${oyuncu.uid}`)).catch(() => {});
         hediyyeTemizle(oyuncu.uid);
         window.dispatchEvent(new CustomEvent("oyuncuYerDeyisdi", { detail: { uid: oyuncu.uid, kohne: Number(istisna), yeni: i } }));
+      } else {
+        window.dispatchEvent(new CustomEvent("oyuncuYerDeyisdi", { detail: { uid: oyuncu.uid, yeni: i } }));
       }
-      await dublikatlariSil(oyuncu.uid, i);      // köhnə yer varsa sil
+      await dublikatlariSil(oyuncu.uid, i);
       return true;
     }
   }
@@ -316,7 +315,6 @@ async function yerTutIc(oyuncu, istisna) {
 const yerTut = (oyuncu) => yerTutIc(oyuncu, null);
 
 async function oturacaqTap(oyuncu) {
-  // Təpik qadağası: bu masada oturmaq olmaz, qadağa pəncərəsi göstərilir
   if (window.TepikVur && window.TepikVur.qadagaVarmi(MASA_NOMRESI)) return;
 
   const hamisi = (await get(ref(rtdb, yol))).val() || {};
@@ -351,7 +349,6 @@ async function aktivOyuncuHazirla() {
   }
 }
 
-// Yerim itibsə bərpa et (növbə ilə, başqa əməliyyatla toqquşmasın)
 function berpa() {
   return ardicil(async () => {
     if (window.__masaCixir || !girisVar()) return;
@@ -359,21 +356,18 @@ function berpa() {
       await aktivOyuncuHazirla();
       if (!aktivOyuncu) return;
       await oturacaqTap(aktivOyuncu);
-    } catch (e) {
-      // qısamüddətli şəbəkə kəsintisində səssiz keç
-    }
+    } catch (e) {}
   });
 }
 
-// Masada yerimi dəyiş: təsadüfi başqa boş yerə keç (dostun masasındayamsa)
+// Masada yerimi dəyiş
 export function yerDeyis() {
   return ardicil(async () => {
     try {
       await aktivOyuncuHazirla();
       if (!aktivOyuncu) return false;
-      // Təpik qadağası varsa yer dəyişmək olmaz
       if (window.TepikVur && window.TepikVur.qadagaVarmi(MASA_NOMRESI)) return false;
-      window.__masaCixir = false;   // təpikdən sonra qadağa bitibsə, yenidən oturmağa icazə
+      window.__masaCixir = false;
       const hamisi = (await get(ref(rtdb, yol))).val() || {};
       const oz = Object.keys(hamisi).filter((k) => hamisi[k] && hamisi[k].uid === aktivOyuncu.uid);
       if (!oz.length) return await yerTutIc(aktivOyuncu, null);
@@ -385,7 +379,7 @@ export function yerDeyis() {
 }
 window.yerDeyis = yerDeyis;
 
-// Oyundan tam çıxış: yeri, prezansı, şəkildəki hədiyyələri sil və bir daha bərpa etmə
+// 2. MASADAN TAM ÇIXIŞ: yeri, prezansı, şəkildəki hədiyyələri SİL
 export async function masadanCix() {
   window.__masaCixir = true;
   clearTimeout(berpaTimer);
@@ -407,7 +401,6 @@ export async function masadanCix() {
 }
 window.masadanCix = masadanCix;
 
-// Çıxış düyməsi (#cixisBtn): yeri dərhal sil, bərpa etmə. Səhifədən getməsə (ləğv edilsə) 4 san sonra yenidən otur
 document.addEventListener("click", (e) => {
   if (!(e.target.closest && e.target.closest("#cixisBtn"))) return;
   masadanCix();
@@ -434,8 +427,7 @@ window.addEventListener("pageshow", (e) => {
 });
 window.addEventListener("focus", geriQayidandaYoxla);
 
-// Oyuna təzə girəndə: yerim yoxdursa və ya uzun müddət (GRACE-dən çox) ayrılmış olubsa, köhnə hədiyyələrim silinir.
-// Qısa çıxış-giriş (səhifə keçidi, yenilənmə) hədiyyələrə toxunmur.
+// 3. MASADAN ÇIXIB YENİDƏN O MASAYA GİRƏNDƏ: yerin yoxdursa (və ya çıxmısan) köhnə hədiyyələr SİLİNSİN
 async function kohneHediyyeleriTemizle(uid) {
   try {
     const hamisi = (await get(ref(rtdb, yol))).val() || {};
@@ -478,19 +470,17 @@ async function katil(cari, profilP) {
   }
 }
 
-// Oyuna təzə girəndə (linkdə ?masa= yoxdur) kilidsiz və dolu olmayan təsadüfi masa seç
 async function tesadufiMasaSec() {
   for (let k = 0; k < 15; k++) {
     const n = String(1 + Math.floor(Math.random() * 40));
     if (n === MASA_NOMRESI) continue;
-    // təpik qadağası olan masanı seçmə
     if (window.TepikVur && window.TepikVur.qadagaVarmi(n, true)) continue;
     try {
       const m = await getDoc(doc(fsdb, "masalar", n));
       const md = m.exists() ? m.data() : null;
-      if (md && md.bitis > Date.now() && md.parolHash) continue;          // kilidli masa
+      if (md && md.bitis > Date.now() && md.parolHash) continue;
       const dolu = Object.values((await get(ref(rtdb, `masalar/${n}/oturacaqlar`))).val() || {}).filter(Boolean).length;
-      if (dolu >= OTURACAQ_SAYI) continue;                                // dolu masa
+      if (dolu >= OTURACAQ_SAYI) continue;
       return n;
     } catch (e) {}
   }
@@ -502,14 +492,13 @@ export async function masaniBasla() {
   try { cari = JSON.parse(localStorage.getItem("currentUser")); } catch (e) {}
   if (!cari || !cari.docId) { location.href = "index.html"; return; }
 
-  // Hamı 511-ə düşməsin: linkdə masa nömrəsi yoxdursa təsadüfi masaya yönləndir
   if (!new URLSearchParams(location.search).has("masa")) {
     const n = await tesadufiMasaSec();
     if (n) { location.replace("oyun.html?masa=" + n); return; }
   }
 
   try {
-    const profilP = getDoc(doc(fsdb, "users", cari.docId));   // profil paralel yüklənir
+    const profilP = getDoc(doc(fsdb, "users", cari.docId));
     profilP.catch(() => {});
 
     if (!(await girisIcazesi(MASA_NOMRESI))) {
@@ -527,7 +516,7 @@ export async function masaniBasla() {
       temizle();
       res();
     }));
-    katil(cari, profilP);      // masa məlumatını gözləmədən oturmağa başla
+    katil(cari, profilP);
     await ilk;
   } catch (e) {
     alert("Masa xətası: " + e.message);
