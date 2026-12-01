@@ -1,5 +1,5 @@
 /* =====================================================================
-   hediyye-gul.js  —  "Gül" (qırmızı qızılgül) hədiyyəsi
+   gul.js  —  "Gül" (qırmızı qızılgül) hədiyyəsi
    Rəqib oyunun videosundan ölçülüb (1080x2340 ekran, avatar ≈ 180px):
 
    • Uçuş      : göndərənin şəklinin MƏRKƏZİNDƏN başlayır, alanın şəklinə
