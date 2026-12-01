@@ -2,6 +2,7 @@
    • Masadakı bütün oyunçulara Firebase ilə canlı görünür
    • Oyunçu ortaya (.orta) çıxanda da, yerinə qayıdanda da gül onun fotosunu izləyir
    • Oyunçu yer dəyişəndə və ya masadan çıxanda hamıda silinir
+   • Çoxlu atılanda hamısı qalır, ən əvvəl atılandan başlayaraq tədricən solur
    • Opus və ya pomidor atılanda gül tədricən solur */
 (function () {
   'use strict';
@@ -30,7 +31,9 @@
     yerMinX: 0.18, yerMaxX: 0.82,
     yerMinY: 0.18, yerMaxY: 0.82,
 
-    kohneSolmaSaniye: 1.2,
+    maksQalan: 5,           // şəkildə eyni anda qalan maksimum gül sayı (6-cı gələndə ən köhnə 1-ci solur)
+    kohneSolmaSaniye: 1.8,  // ən köhnə gülün tədricən solma müddəti
+    omurSaniye: 22,         // heç nə atılmasa belə hər gül öz növbəsi ilə tədricən solur
     digerSolmaSaniye: 3.5,
     solduranlar: ['opus', 'pomidor']
   };
@@ -38,9 +41,10 @@
   var songul = -1;
   var db = null;
   var serverOfset = 0;
-  var goruldu = {};       // alanUid -> vaxt
+  var goruldu = {};       // açar -> true (artıq oynadılmış güllər)
   var qonmuslar = [];     // ekranda qonmuş gülləri canlı izləmək üçün siyahı
   var izleRaf = 0;
+  var gozleyenYazilar = [];
 
   function serverVaxt() { return Date.now() + serverOfset; }
   function easeOutQuad(t) { return 1 - (1 - t) * (1 - t); }
@@ -112,14 +116,12 @@
     if (!uid) return null;
     var s = String(uid).replace(/"/g, '');
 
-    // 1) Ortada data-uid ilə olan oyunçu
     var ortaList = document.querySelectorAll('.orta[data-uid="' + s + '"]');
     for (var i = ortaList.length - 1; i >= 0; i--) {
       var ofoto = fotoOf(ortaList[i]);
       if (gorunur(ofoto)) return ofoto;
     }
 
-    // 2) Ortada data-uid yoxdursa, şəklinə görə .orta içindən tap
     var yerEl = document.querySelector('.yer.dolu[data-uid="' + s + '"]');
     if (yerEl) {
       var yerSekil = sekilUrl(fotoOf(yerEl));
@@ -132,7 +134,6 @@
       }
     }
 
-    // 3) Öz oturduğu yerin .foto elementi
     var yerList = document.querySelectorAll('.yer[data-uid="' + s + '"]');
     for (var k = yerList.length - 1; k >= 0; k--) {
       var yf = fotoOf(yerList[k]);
@@ -180,20 +181,49 @@
     if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
   }
 
+  // Tək bir gül elementini yavaşca soldurub silir
+  function tekGuluSoldur(el, saniye) {
+    if (!el || el.__solur) return;
+    el.__solur = true;
+    saniye = saniye || GUL.kohneSolmaSaniye;
+    el.style.transition = 'opacity ' + saniye + 's linear';
+    el.style.opacity = '0';
+    setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, saniye * 1000 + 60);
+  }
+
+  // Bütün gülləri ən əvvəl atılandan başlayaraq ardıcıl (pilləli) soldurur
   function gulSolsun(uid, saniye) {
     if (!uid) return;
     var s = String(uid);
     var list = document.querySelectorAll('.hediyye-gul-qonmus[data-gul-uid="' + s + '"]');
+    var novbe = 0;
     for (var i = 0; i < list.length; i++) {
-      (function (el) {
-        if (el.__solur) return;
-        el.__solur = true;
-        el.style.transition = 'opacity ' + saniye + 's linear';
-        el.style.opacity = '0';
+      var el = list[i];
+      if (el.__solur) continue;
+      (function (target, gecikme) {
         setTimeout(function () {
-          if (el.parentNode) el.parentNode.removeChild(el);
-        }, saniye * 1000 + 60);
-      })(list[i]);
+          tekGuluSoldur(target, saniye || GUL.kohneSolmaSaniye);
+        }, gecikme);
+      })(el, novbe * 350); // hər sonrakı gül 0.35s ara ilə solmağa başlayır
+      novbe++;
+    }
+  }
+
+  // Yalnız limit (maksQalan) aşanda ən əvvəl atılan gülü tədricən soldurur
+  function enKohneGuluSoldur(uid) {
+    if (!uid) return;
+    var s = String(uid);
+    var aktivler = [];
+    var list = document.querySelectorAll('.hediyye-gul-qonmus[data-gul-uid="' + s + '"]');
+    for (var i = 0; i < list.length; i++) {
+      if (!list[i].__solur) aktivler.push(list[i]);
+    }
+    // DOM sırasına görə ilk element ən əvvəl atılandır
+    while (aktivler.length > GUL.maksQalan) {
+      var enKohne = aktivler.shift();
+      tekGuluSoldur(enKohne, GUL.kohneSolmaSaniye);
     }
   }
 
@@ -241,12 +271,14 @@
 
       function qon(sessiz) {
         var h = hedef();
-        if (alanUid) gulSolsun(alanUid, GUL.kohneSolmaSaniye);
 
         var son = (h.a.w || 80) * GUL.olcu * GUL.sonOlcuCarpani;
         var yer = document.createElement('img');
         yer.className = 'hediyye-gul-qonmus';
-        if (alanUid) yer.setAttribute('data-gul-uid', alanUid);
+        if (alanUid) {
+          yer.setAttribute('data-gul-uid', alanUid);
+          yer.setAttribute('data-yapisan-uid', alanUid);
+        }
         yer.src = sekil;
         yer.alt = '';
         yer.draggable = false;
@@ -254,15 +286,24 @@
           'position:fixed;pointer-events:none;z-index:45;object-fit:contain;' +
           'width:' + son + 'px;height:' + son + 'px;' +
           'left:' + h.x + 'px;top:' + h.y + 'px;' +
-          'transform:translate(-50%,-50%);';
+          'transform:translate(-50%,-50%);opacity:1;';
         document.body.appendChild(yer);
 
-        if (alanUid) izlemeyeElaveEt(yer, alanUid, rx, ry);
+        if (alanUid) {
+          izlemeyeElaveEt(yer, alanUid, rx, ry);
+          // Köhnələri birdən silmirik — hamısı qalır, yalnız limit dolanda ən köhnə 1-ci solur
+          enKohneGuluSoldur(alanUid);
+        }
+
+        // Hər gül öz növbəsi ilə ömrü bitəndə tədricən solsun
+        setTimeout(function () {
+          tekGuluSoldur(yer, GUL.kohneSolmaSaniye);
+        }, GUL.omurSaniye * 1000);
+
         if (!sessiz) sesCal(GUL.sesDus);
         resolve();
       }
 
-      // Köhnə güldürsə (otağa təzə girəndə) uçuşsuz birbaşa yerləşdir
       if (opts.oturmus) {
         qon(true);
         return;
@@ -314,27 +355,44 @@
   }
 
   // ---------------- Firebase: masadakı hamıya göstər ----------------
-  function yaz(alanUid, gonderenUid, p, vaxt) {
-    goruldu[String(alanUid)] = vaxt;
-    if (!db) return;
-    db.set(db.ref(db.rtdb, db.yol + '/' + alanUid + '/gul'), {
-      kimden: gonderenUid || '',
+  function yaz(alanUid, gonderenUid, p, paketId) {
+    var uidStr = String(alanUid);
+    var acar = uidStr + '_' + paketId;
+    goruldu[acar] = true;
+
+    if (!db) {
+      gozleyenYazilar.push({ alanUid: uidStr, gonderenUid: gonderenUid, p: p, paketId: paketId });
+      return;
+    }
+
+    var itemRef = db.ref(db.rtdb, db.yol + '/' + uidStr + '/gul/' + paketId);
+    db.set(itemRef, {
+      id: paketId,
+      kimden: gonderenUid ? String(gonderenUid) : '',
       sekil: p.sekil,
       rx: p.rx,
       ry: p.ry,
-      vaxt: vaxt
+      vaxt: db.serverTimestamp()
     }).catch(function (e) { console.warn('Gül: bazaya yazılmadı', e); });
+
+    // Ömrü bitəndə bazadan da təmizlənsin
+    setTimeout(function () {
+      if (db) db.remove(itemRef).catch(function () {});
+    }, (GUL.omurSaniye + GUL.kohneSolmaSaniye + 2) * 1000);
   }
 
-  function bazadanGoster(uid, g, deneme) {
+  function bazadanGoster(uid, paketId, g, deneme) {
     deneme = deneme || 0;
-    var kime = avatarTap(uid);
+    var uidStr = String(uid);
+    var kime = avatarTap(uidStr);
     if (!kime) {
-      if (deneme < 25) setTimeout(function () { bazadanGoster(uid, g, deneme + 1); }, 300);
+      if (deneme < 25) setTimeout(function () { bazadanGoster(uidStr, paketId, g, deneme + 1); }, 300);
       return;
     }
-    if (goruldu[String(uid)] !== g.vaxt) return;
-    var yas = Math.max(0, (serverVaxt() - g.vaxt) / 1000);
+
+    var yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
+    if (yas >= GUL.omurSaniye) return;
+
     var opt = {
       sekil: g.sekil,
       rx: g.rx,
@@ -343,24 +401,47 @@
     if (yas >= GUL.uçuşSaniye + 0.5) opt.oturmus = true;
     else opt.baslangic = yas;
 
-    gulGonder(g.kimden || uid, uid, opt);
+    gulGonder(g.kimden || uidStr, uidStr, opt);
   }
 
   function dinle() {
     db.onValue(db.ref(db.rtdb, '.info/serverTimeOffset'), function (s) { serverOfset = s.val() || 0; });
     db.onValue(db.ref(db.rtdb, db.yol), function (snap) {
       var data = snap.val() || {};
+      var aktivUidler = {};
+
       Object.keys(data).forEach(function (uid) {
-        var g = data[uid] && data[uid].gul;
-        if (!g || !g.vaxt) return;
-        if (goruldu[uid] === g.vaxt) return;
-        goruldu[uid] = g.vaxt;
-        bazadanGoster(uid, g, 0);
+        var gulNode = data[uid] && data[uid].gul;
+        if (!gulNode) return;
+        aktivUidler[uid] = true;
+
+        // Köhnə tək-obyekt formatı ilə də uyğunluq (g.vaxt birbaşa varsa)
+        if (gulNode.vaxt) {
+          var tekAcar = uid + '_' + (gulNode.id || gulNode.vaxt);
+          if (!goruldu[tekAcar]) {
+            goruldu[tekAcar] = true;
+            bazadanGoster(uid, gulNode.id || gulNode.vaxt, gulNode, 0);
+          }
+          return;
+        }
+
+        // Çoxlu gül siyahısı (xronoloji ardıcıllıqla)
+        var paketler = Object.keys(gulNode).sort();
+        paketler.forEach(function (paketId) {
+          var g = gulNode[paketId];
+          if (!g || !g.vaxt) return;
+          var acar = uid + '_' + paketId;
+          if (goruldu[acar]) return;
+          goruldu[acar] = true;
+          bazadanGoster(uid, paketId, g, 0);
+        });
       });
+
       // Oyunçu yer dəyişəndə və ya masadan çıxanda bazadan silinir -> hamıda silinsin
-      Object.keys(goruldu).forEach(function (uid) {
-        if (!(data[uid] && data[uid].gul)) {
-          delete goruldu[uid];
+      Object.keys(goruldu).forEach(function (acar) {
+        var uid = acar.split('_')[0];
+        if (!aktivUidler[uid]) {
+          delete goruldu[acar];
           gulSilDerhal(uid);
         }
       });
@@ -378,9 +459,15 @@
       set: m[2].set,
       remove: m[2].remove,
       onValue: m[2].onValue,
+      serverTimestamp: m[2].serverTimestamp,
       yol: 'masalar/' + m[1].MASA_NOMRESI + '/hediyyeYapisan'
     };
     dinle();
+
+    while (gozleyenYazilar.length > 0) {
+      var item = gozleyenYazilar.shift();
+      yaz(item.alanUid, item.gonderenUid, item.p, item.paketId);
+    }
   }).catch(function (e) {
     console.warn('Gül: Firebase sinxronu qoşulmadı', e);
   });
@@ -399,8 +486,8 @@
             rx: rnd(GUL.yerMinX, GUL.yerMaxX),
             ry: rnd(GUL.yerMinY, GUL.yerMaxY)
           };
-          var vaxt = serverVaxt();
-          if (!(opts && opts.yalnizLokal)) yaz(uid, gonderenUid, p, vaxt);
+          var paketId = Date.now() + '_' + n + '_' + Math.random().toString(36).slice(2, 6);
+          if (!(opts && opts.yalnizLokal)) yaz(uid, gonderenUid, p, paketId);
           gulGonder(gonderenUid || uid, uid, p);
         }, n * 400);
       })(i);
@@ -424,7 +511,7 @@
         if (db) {
           setTimeout(function () {
             db.remove(db.ref(db.rtdb, db.yol + '/' + u + '/gul')).catch(function () {});
-          }, GUL.digerSolmaSaniye * 1000);
+          }, (GUL.digerSolmaSaniye + 1) * 1000);
         }
       }
       return orig.apply(this, arguments);
