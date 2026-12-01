@@ -313,7 +313,11 @@ window.Xallar = {
   donmaYoxla: donmaVaxtiYoxla
 };
 
-if (MEN) {
+/* DÜZƏLİŞ: öz öpüş sayğacım artanda reytinq xalı (kisses) YALNIZ BİR DƏFƏ artır.
+   Fayl səhifədə iki dəfə yüklənərsə (məs. ?v= fərqi ilə) ikinci nüsxə izləyici qurmur,
+   əks halda hər öpüş iki dəfə yazılırdı. */
+if (MEN && !window.__opusXalDinleyici) {
+  window.__opusXalDinleyici = true;
   let evvel = null;
   onValue(ref(rtdb, "masalar/" + MASA_NOMRESI + "/opus/" + MEN), s => {
     const v = num(s.val());
