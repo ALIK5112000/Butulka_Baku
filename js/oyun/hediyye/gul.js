@@ -1,45 +1,52 @@
-/* =====================================================================
-   gul.js  —  "Gül" (qırmızı qızılgül) hədiyyəsi
-   Rəqib oyunun videosundan ölçülüb (1080x2340 ekran, avatar ≈ 180px):
-
-   • Uçuş      : göndərənin şəklinin MƏRKƏZİNDƏN başlayır, alanın şəklinə
-                 çox yavaş uçur (~4.9 saniyə), sürət əvvəldə çox, sonda 0
-                 (easeOutQuad) — sabit sürətlə yox, yavaşlaya-yavaşlaya
-   • Ölçü      : avatarın ~0.345-i (62px/180px); uçuşun sonuna yaxın
-                 (3.2s → 4.5s) 0.90-a qədər kiçilir
-   • Düşmə yeri: alanın şəklinin sağ-yuxarı küncü (x≈0.935, y≈0.27)
-   • Səslər    : atanda sesler/gul.mp3, qonanda sesler/gul_dusme.mp3
-   • Qiymət    : 1 ürək
-   • Şəkil     : images/hediyye/gul.png
-   ===================================================================== */
+/* gul.js — "Gül" hədiyyəsi (təsadüfi gül şəkli + təsadüfi düşmə yeri) */
 (function () {
   'use strict';
 
   var GUL = {
     id: 'gul',
     ad: 'Gül',
-    baha: 1,                              // ürək
-    sekil: 'images/hediyye/gul.png',
+    baha: 1,
+    qiymet: 1,                             // pəncərə bunu oxuyur
+    sira: 5,                               // siyahıda yeri
+    sekil: 'images/hediyye/gul.png',      // hədiyyələr pəncərəsində göstərilən şəkil
+    sekiller: [                            // hər basanda bunlardan biri çıxır
+      'images/hediyye/gul.png',
+      'images/hediyye/gul_qirmizi.png',
+      'images/hediyye/gul_romashka.png'
+    ],
     sesAt: 'sesler/gul.mp3',
     sesDus: 'sesler/gul_dusme.mp3',
 
-    uçuşSaniye: 4.9,                      // videoda 12.3s → 17.2s
-    olcu: 0.345,                          // uçuş ölçüsü (avatar eninə nisbət)
-    sonOlcuCarpani: 0.90,                 // qonanda 0.345 * 0.90 ≈ 0.31
-    kicilmeBaslama: 3.2,                  // saniyə (uçuşun başından)
+    uçuşSaniye: 4.9,
+    olcu: 0.345,
+    sonOlcuCarpani: 0.90,
+    kicilmeBaslama: 3.2,
     kicilmeBitme: 4.5,
 
-    // düşmə yeri: avatarın sol-yuxarı küncündən nisbət (0..1)
-    yerX: 0.935,
-    yerY: 0.27,
-    yerSapma: 0.05,                       // ±5% təsadüfi sapma (0 yaz = hər dəfə eyni yer)
+    // düşmə yeri: avatarın daxilində təsadüfi (0..1 nisbət)
+    yerMinX: 0.15, yerMaxX: 0.85,
+    yerMinY: 0.15, yerMaxY: 0.85,
 
-    // əvvəlki gül (eyni alan üzərində) yeni gül düşəndə yavaş-yavaş itsin
     kohneSolmaSaniye: 1.2
   };
 
+  var songul = -1;
+
   function easeOutQuad(t) { return 1 - (1 - t) * (1 - t); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+
+  // əvvəlki ilə eyni olmayan təsadüfi gül seç
+  function tesaduficiSekil() {
+    var n = GUL.sekiller.length, i;
+    if (n === 1) return GUL.sekiller[0];
+    do { i = Math.floor(Math.random() * n); } while (i === songul);
+    songul = i;
+    return GUL.sekiller[i];
+  }
+
+  // şəkilləri əvvəlcədən yüklə
+  GUL.sekiller.forEach(function (s) { var im = new Image(); im.src = s; });
 
   function sesCal(src) {
     try {
@@ -55,27 +62,20 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, r: r };
   }
 
-  /**
-   * gulGonder(gonderenSekilEl, alanSekilEl)
-   *   gonderenSekilEl : göndərən oyunçunun avatar elementi
-   *   alanSekilEl     : alan oyunçunun avatar elementi (gül onun üstündə qalacaq)
-   * Qaytarır: Promise (gül qonanda resolve olur)
-   */
   function gulGonder(gonderenEl, alanEl) {
     return new Promise(function (resolve) {
       if (!gonderenEl || !alanEl) return resolve();
 
       var g = merkez(gonderenEl);
       var a = merkez(alanEl);
+      var sekil = tesaduficiSekil();
 
-      var boyuk = a.w * GUL.olcu;                    // uçuş ölçüsü (px)
-      var sapX = (Math.random() * 2 - 1) * GUL.yerSapma;
-      var sapY = (Math.random() * 2 - 1) * GUL.yerSapma;
-      var hedefX = a.r.left + a.w * clamp(GUL.yerX + sapX, 0.05, 1.0);
-      var hedefY = a.r.top + a.h * clamp(GUL.yerY + sapY, 0.0, 0.95);
+      var boyuk = a.w * GUL.olcu;
+      var hedefX = a.r.left + a.w * rnd(GUL.yerMinX, GUL.yerMaxX);
+      var hedefY = a.r.top + a.h * rnd(GUL.yerMinY, GUL.yerMaxY);
 
       var img = document.createElement('img');
-      img.src = GUL.sekil;
+      img.src = sekil;
       img.alt = '';
       img.draggable = false;
       img.style.cssText =
@@ -98,7 +98,6 @@
         var cx = g.x + (hedefX - g.x) * e;
         var cy = g.y + (hedefY - g.y) * e;
 
-        // kiçilmə: 3.2s → 4.5s arasında 1 → 0.90
         var s = ms / 1000;
         var k = clamp((s - GUL.kicilmeBaslama) / (GUL.kicilmeBitme - GUL.kicilmeBaslama), 0, 1);
         var scale = 1 - (1 - GUL.sonOlcuCarpani) * k;
@@ -106,21 +105,16 @@
         img.style.transform =
           'translate(' + (cx - boyuk / 2) + 'px,' + (cy - boyuk / 2) + 'px) scale(' + scale + ')';
 
-        if (p < 1) {
-          requestAnimationFrame(kadr);
-        } else {
-          qon();
-        }
+        if (p < 1) requestAnimationFrame(kadr);
+        else qon();
       }
 
       function qon() {
-        // uçan şəkli sil, alanın şəklinin içinə daimi gül qoy
         if (img.parentNode) img.parentNode.removeChild(img);
 
         var cs = window.getComputedStyle(alanEl);
         if (cs.position === 'static') alanEl.style.position = 'relative';
 
-        // eyni alandakı köhnə güllər yavaş-yavaş itsin
         var kohne = alanEl.querySelectorAll('.hediyye-gul-qonmus');
         for (var i = 0; i < kohne.length; i++) {
           (function (el) {
@@ -134,7 +128,7 @@
         var son = a.w * GUL.olcu * GUL.sonOlcuCarpani;
         var yer = document.createElement('img');
         yer.className = 'hediyye-gul-qonmus';
-        yer.src = GUL.sekil;
+        yer.src = sekil;
         yer.alt = '';
         yer.draggable = false;
         yer.style.cssText =
@@ -152,6 +146,25 @@
     });
   }
 
-  window.GUL_HEDIYYE = GUL;          // qiymət/şəkil/səs kataloqa bağlamaq üçün
+
+  // ---- hədiyyələr pəncərəsinə qeydiyyat ----
+  function yerTap(uid) {
+    return document.querySelector('.yer.dolu[data-uid="' + String(uid) + '"]');
+  }
+  function menimUid() {
+    try { var c = JSON.parse(localStorage.getItem('currentUser')); return c && c.docId ? String(c.docId) : null; }
+    catch (e) { return null; }
+  }
+
+  GUL.gonder = function (hedefOyuncu, secim) {
+    var alan = yerTap(hedefOyuncu && hedefOyuncu.uid);
+    var gonderen = yerTap(menimUid()) || alan;
+    if (!alan) return Promise.resolve();
+    return gulGonder(gonderen, alan);
+  };
+
+  if (typeof window.HediyyeElaveEt === 'function') window.HediyyeElaveEt(GUL);
+
+  window.GUL_HEDIYYE = GUL;
   window.gulGonder = gulGonder;
 })();
