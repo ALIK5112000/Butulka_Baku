@@ -2,7 +2,7 @@
    • Masadakı bütün oyunçulara Firebase ilə canlı görünür
    • Oyunçu ortaya (.orta) çıxanda da, yerinə qayıdanda da gül onun fotosunu izləyir
    • Oyunçu yer dəyişəndə və ya masadan çıxanda hamıda silinir
-   • Çoxlu atılanda hamısı qalır, ən əvvəl atılandan başlayaraq tədricən solur
+   • Çoxlu atılanda hamısı qalır, sonra tək-tək solur; SONUNCU atılan isə başqa hədiyyə atılana qədər qalır
    • Opus və ya pomidor atılanda gül tədricən solur */
 (function () {
   'use strict';
@@ -31,18 +31,22 @@
     yerMinX: 0.18, yerMaxX: 0.82,
     yerMinY: 0.18, yerMaxY: 0.82,
 
-    maksQalan: 5,           // şəkildə eyni anda qalan maksimum gül sayı (6-cı gələndə ən köhnə 1-ci solur)
-    kohneSolmaSaniye: 1.8,  // ən köhnə gülün tədricən solma müddəti
-    omurSaniye: 22,         // heç nə atılmasa belə hər gül öz növbəsi ilə tədricən solur
+    // Limit YOXDUR: çoxlu atılanda hamısı qalır.
+    // Sonuncu gül qonandan kalmaSaniye sonra əvvəlkilər ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
+    // Ən son atılan solmur — yeni hədiyyə atılana qədər qalır.
+    kalmaSaniye: 12,
+    kohneSolmaSaniye: 1.8,   // hər birinin solma müddəti
+    solmaUmumiMs: 4000,      // bütün yığının tam solması təxminən bu qədər çəkir
+    omurSaniye: 30,          // bazada qeydin saxlanma müddəti (kalma + solma-dan uzun olmalıdır)
     digerSolmaSaniye: 3.5,
     solduranlar: ['opus', 'pomidor']
   };
 
-  var songul = -1;
+  var sonSekil = -1;
   var db = null;
   var serverOfset = 0;
-  var goruldu = {};       // açar -> true (artıq oynadılmış güllər)
-  var qonmuslar = [];     // ekranda qonmuş gülləri canlı izləmək üçün siyahı
+  var goruldu = {};
+  var qonmuslar = [];
   var izleRaf = 0;
   var gozleyenYazilar = [];
 
@@ -54,8 +58,8 @@
   function tesaduficiIndex() {
     var n = GUL.sekiller.length, i;
     if (n === 1) return 0;
-    do { i = Math.floor(Math.random() * n); } while (i === songul);
-    songul = i;
+    do { i = Math.floor(Math.random() * n); } while (i === sonSekil);
+    sonSekil = i;
     return i;
   }
   GUL.sekiller.forEach(function (s) { var im = new Image(); im.src = s; });
@@ -111,7 +115,6 @@
     return a.slice(-b.length) === b || b.slice(-a.length) === a;
   }
 
-  // Oyunçunun İNDİKİ görünən fotosu: ortaya (.orta) çıxıbsa ortadakı foto, yoxsa öz yerindəki .foto
   function avatarTap(uid) {
     if (!uid) return null;
     var s = String(uid).replace(/"/g, '');
@@ -148,7 +151,6 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, r: r };
   }
 
-  // Qonmuş gülləri oyunçu ortaya çıxanda / yerinə qayıdanda canlı izlət
   function izleDongu() {
     for (var i = qonmuslar.length - 1; i >= 0; i--) {
       var item = qonmuslar[i];
@@ -181,8 +183,7 @@
     if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
   }
 
-  // Tək bir gül elementini yavaşca soldurub silir
-  function tekGuluSoldur(el, saniye) {
+  function tekSoldur(el, saniye) {
     if (!el || el.__solur) return;
     el.__solur = true;
     saniye = saniye || GUL.kohneSolmaSaniye;
@@ -193,43 +194,41 @@
     }, saniye * 1000 + 60);
   }
 
-  // Bütün gülləri ən əvvəl atılandan başlayaraq ardıcıl (pilləli) soldurur
-  function gulSolsun(uid, saniye) {
+  function gulSolsun(uid, saniye, sonuSaxla) {
     if (!uid) return;
     var s = String(uid);
+    if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
     var list = document.querySelectorAll('.hediyye-gul-qonmus[data-gul-uid="' + s + '"]');
-    var novbe = 0;
+    var aktiv = [];
     for (var i = 0; i < list.length; i++) {
-      var el = list[i];
-      if (el.__solur) continue;
-      (function (target, gecikme) {
-        setTimeout(function () {
-          tekGuluSoldur(target, saniye || GUL.kohneSolmaSaniye);
-        }, gecikme);
-      })(el, novbe * 350); // hər sonrakı gül 0.35s ara ilə solmağa başlayır
-      novbe++;
+      if (!list[i].__solur) aktiv.push(list[i]);
     }
+    if (sonuSaxla && aktiv.length) aktiv.pop(); // ən son atılan qalır
+    // ən əvvəl atılan birinci solur (DOM ardıcıllığı = atılma ardıcıllığı)
+    var addim = clamp(GUL.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
+    aktiv.forEach(function (el, novbe) {
+      setTimeout(function () {
+        tekSoldur(el, saniye || GUL.kohneSolmaSaniye);
+      }, novbe * addim);
+    });
   }
 
-  // Yalnız limit (maksQalan) aşanda ən əvvəl atılan gülü tədricən soldurur
-  function enKohneGuluSoldur(uid) {
+  // Hər yeni hədiyyə qonanda sayğac sıfırlanır; sonuncudan kalmaSaniye sonra hamısı tək-tək solur
+  var solmaPlanlari = {};
+  function solmaPlanla(uid) {
     if (!uid) return;
     var s = String(uid);
-    var aktivler = [];
-    var list = document.querySelectorAll('.hediyye-gul-qonmus[data-gul-uid="' + s + '"]');
-    for (var i = 0; i < list.length; i++) {
-      if (!list[i].__solur) aktivler.push(list[i]);
-    }
-    // DOM sırasına görə ilk element ən əvvəl atılandır
-    while (aktivler.length > GUL.maksQalan) {
-      var enKohne = aktivler.shift();
-      tekGuluSoldur(enKohne, GUL.kohneSolmaSaniye);
-    }
+    if (solmaPlanlari[s]) clearTimeout(solmaPlanlari[s]);
+    solmaPlanlari[s] = setTimeout(function () {
+      delete solmaPlanlari[s];
+      gulSolsun(s, GUL.kohneSolmaSaniye, true);
+    }, GUL.kalmaSaniye * 1000);
   }
 
   function gulSilDerhal(uid) {
     if (!uid) return;
     var s = String(uid);
+    if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
     var list = document.querySelectorAll('.hediyye-gul-qonmus[data-gul-uid="' + s + '"]');
     for (var i = 0; i < list.length; i++) {
       if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
@@ -291,14 +290,8 @@
 
         if (alanUid) {
           izlemeyeElaveEt(yer, alanUid, rx, ry);
-          // Köhnələri birdən silmirik — hamısı qalır, yalnız limit dolanda ən köhnə 1-ci solur
-          enKohneGuluSoldur(alanUid);
+          solmaPlanla(alanUid);
         }
-
-        // Hər gül öz növbəsi ilə ömrü bitəndə tədricən solsun
-        setTimeout(function () {
-          tekGuluSoldur(yer, GUL.kohneSolmaSaniye);
-        }, GUL.omurSaniye * 1000);
 
         if (!sessiz) sesCal(GUL.sesDus);
         resolve();
@@ -374,31 +367,23 @@
       ry: p.ry,
       vaxt: db.serverTimestamp()
     }).catch(function (e) { console.warn('Gül: bazaya yazılmadı', e); });
-
-    // Ömrü bitəndə bazadan da təmizlənsin
-    setTimeout(function () {
-      if (db) db.remove(itemRef).catch(function () {});
-    }, (GUL.omurSaniye + GUL.kohneSolmaSaniye + 2) * 1000);
   }
 
-  function bazadanGoster(uid, paketId, g, deneme) {
+  function bazadanGoster(uid, paketId, g, deneme, son) {
     deneme = deneme || 0;
     var uidStr = String(uid);
     var kime = avatarTap(uidStr);
     if (!kime) {
-      if (deneme < 25) setTimeout(function () { bazadanGoster(uidStr, paketId, g, deneme + 1); }, 300);
+      if (deneme < 25) setTimeout(function () { bazadanGoster(uidStr, paketId, g, deneme + 1, son); }, 300);
       return;
     }
 
     var yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
-    if (yas >= GUL.omurSaniye) return;
+    if (yas >= GUL.omurSaniye && !son) return; // ən son atılan həmişə göstərilir
 
-    var opt = {
-      sekil: g.sekil,
-      rx: g.rx,
-      ry: g.ry
-    };
-    if (yas >= GUL.uçuşSaniye + 0.5) opt.oturmus = true;
+    var opt = { sekil: g.sekil, rx: g.rx, ry: g.ry };
+    if (son && yas >= GUL.omurSaniye) opt.oturmus = true;
+    else if (yas >= GUL.uçuşSaniye + 0.5) opt.oturmus = true;
     else opt.baslangic = yas;
 
     gulGonder(g.kimden || uidStr, uidStr, opt);
@@ -411,33 +396,39 @@
       var aktivUidler = {};
 
       Object.keys(data).forEach(function (uid) {
-        var gulNode = data[uid] && data[uid].gul;
-        if (!gulNode) return;
+        var node = data[uid] && data[uid].gul;
+        if (!node) return;
         aktivUidler[uid] = true;
 
-        // Köhnə tək-obyekt formatı ilə də uyğunluq (g.vaxt birbaşa varsa)
-        if (gulNode.vaxt) {
-          var tekAcar = uid + '_' + (gulNode.id || gulNode.vaxt);
+        if (node.vaxt) {
+          var tekAcar = uid + '_' + (node.id || node.vaxt);
           if (!goruldu[tekAcar]) {
             goruldu[tekAcar] = true;
-            bazadanGoster(uid, gulNode.id || gulNode.vaxt, gulNode, 0);
+            bazadanGoster(uid, node.id || node.vaxt, node, 0);
           }
           return;
         }
 
-        // Çoxlu gül siyahısı (xronoloji ardıcıllıqla)
-        var paketler = Object.keys(gulNode).sort();
-        paketler.forEach(function (paketId) {
-          var g = gulNode[paketId];
+        var paketIdler = Object.keys(node).sort();
+        var sonId = paketIdler[paketIdler.length - 1];
+        paketIdler.forEach(function (paketId) {
+          var g = node[paketId];
           if (!g || !g.vaxt) return;
           var acar = uid + '_' + paketId;
+
+          // köhnəlmiş (və artıq ən son olmayan) qeydləri bazadan təmizlə
+          if (paketId !== sonId && typeof g.vaxt === 'number' &&
+              (serverVaxt() - g.vaxt) / 1000 > GUL.omurSaniye) {
+            db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/gul/' + paketId)).catch(function () {});
+            return;
+          }
+
           if (goruldu[acar]) return;
           goruldu[acar] = true;
-          bazadanGoster(uid, paketId, g, 0);
+          bazadanGoster(uid, paketId, g, 0, paketId === sonId);
         });
       });
 
-      // Oyunçu yer dəyişəndə və ya masadan çıxanda bazadan silinir -> hamıda silinsin
       Object.keys(goruldu).forEach(function (acar) {
         var uid = acar.split('_')[0];
         if (!aktivUidler[uid]) {
@@ -500,6 +491,7 @@
     return gulGonder(d.gonderen || d.alan, d.alan, { sekil: d.sekil, rx: d.rx, ry: d.ry });
   };
 
+  // Opus / pomidor atılanda gül solsun
   function digeriniSar(h) {
     if (!h || h.id === 'gul' || h.__gulSarilmis || typeof h.gonder !== 'function') return h;
     if (GUL.solduranlar.indexOf(h.id) < 0 && h.sekilUstu !== true) return h;
