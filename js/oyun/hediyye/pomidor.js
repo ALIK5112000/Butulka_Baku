@@ -2,7 +2,8 @@
    • Hədiyyə pəncərəsində görünür (HediyyeElaveEt ilə qeydiyyat), 1 ürək
    • Masadakı hamıya Firebase ilə canlı görünür (hediyyeYapisan/{uid}/pomidor)
    • Göndərənin şəklindən çıxır, yavaş fırlana-fırlana alanın şəklinin təsadüfi yerinə uçur
-   • Düşəndə əzilir (pomidor_ezik.png); çoxlu atılanda hamısı qalır, ən əvvəl atılandan başlayaraq tədricən solur
+   • Düşəndə əzilir (pomidor_ezik.png); çoxlu atılanda hamısı qalır, sonra tək-tək solur
+   • SONUNCU atılan pomidor başqa hədiyyə atılana qədər qalır
    • Oyunçu ortaya çıxanda / yerinə qayıdanda əzik pomidor fotonu izləyir */
 (function () {
   'use strict';
@@ -28,9 +29,13 @@
     yerMinX: 0.18, yerMaxX: 0.82,
     yerMinY: 0.18, yerMaxY: 0.82,
 
-    maksQalan: 5,           // şəkildə eyni anda qalan maksimum əzik pomidor sayı (6-cı gələndə ən köhnə 1-ci solur)
-    kohneSolmaSaniye: 1.8,  // ən köhnə pomidorun tədricən solma müddəti
-    omurSaniye: 20,         // heç nə atılmasa belə hər pomidor öz növbəsi ilə tədricən solur
+    // Limit YOXDUR: çoxlu atılanda hamısı qalır.
+    // Sonuncu pomidor qonandan kalmaSaniye sonra əvvəlkilər ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
+    // Ən son atılan solmur — yeni hədiyyə atılana qədər qalır.
+    kalmaSaniye: 12,
+    kohneSolmaSaniye: 1.8,   // hər birinin solma müddəti
+    solmaUmumiMs: 4000,      // bütün yığının tam solması təxminən bu qədər çəkir
+    omurSaniye: 30,          // bazada qeydin saxlanma müddəti (kalma + solma-dan uzun olmalıdır)
     digerSolmaSaniye: 3.5,
     solduranlar: ['opus', 'gul', 'topaz']
   };
@@ -41,6 +46,7 @@
   var qonmuslar = [];
   var izleRaf = 0;
   var gozleyenYazilar = []; // Firebase qoşulana qədər gözləyən sorğular
+  var solmaPlanlari = {};
 
   function serverVaxt() { return Date.now() + serverOfset; }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -171,42 +177,42 @@
     }, saniye * 1000 + 60);
   }
 
-  // Bütün pomidorları ən əvvəl atılandan başlayaraq ardıcıl (pilləli) soldurur
-  function pomidorSolsun(uid, saniye) {
+  // Pomidorları ən əvvəl atılandan başlayaraq tək-tək soldurur.
+  // sonuSaxla = true olarsa ən son atılan qalır.
+  function pomidorSolsun(uid, saniye, sonuSaxla) {
     if (!uid) return;
     var s = String(uid);
+    if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
     var list = document.querySelectorAll('.hediyye-pomidor-qonmus[data-pom-uid="' + s + '"]');
-    var novbe = 0;
+    var aktiv = [];
     for (var i = 0; i < list.length; i++) {
-      var el = list[i];
-      if (el.__solur) continue;
-      (function (target, gecikme) {
-        setTimeout(function () {
-          tekPomidoruSoldur(target, saniye || POM.kohneSolmaSaniye);
-        }, gecikme);
-      })(el, novbe * 350);
-      novbe++;
+      if (!list[i].__solur) aktiv.push(list[i]);
     }
+    if (sonuSaxla && aktiv.length) aktiv.pop(); // ən son atılan qalır
+    var addim = clamp(POM.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
+    aktiv.forEach(function (el, novbe) {
+      setTimeout(function () {
+        tekPomidoruSoldur(el, saniye || POM.kohneSolmaSaniye);
+      }, novbe * addim);
+    });
   }
 
-  // Yalnız limit (maksQalan) aşanda ən əvvəl atılan pomidoru tədricən soldurur
-  function enKohnePomidoruSoldur(uid) {
+  // Hər yeni pomidor qonanda sayğac sıfırlanır; sonuncudan kalmaSaniye sonra əvvəlkilər tək-tək solur
+  function solmaPlanla(uid) {
     if (!uid) return;
     var s = String(uid);
-    var aktivler = [];
-    var list = document.querySelectorAll('.hediyye-pomidor-qonmus[data-pom-uid="' + s + '"]');
-    for (var i = 0; i < list.length; i++) {
-      if (!list[i].__solur) aktivler.push(list[i]);
-    }
-    while (aktivler.length > POM.maksQalan) {
-      var enKohne = aktivler.shift();
-      tekPomidoruSoldur(enKohne, POM.kohneSolmaSaniye);
-    }
+    if (solmaPlanlari[s]) clearTimeout(solmaPlanlari[s]);
+    solmaPlanlari[s] = setTimeout(function () {
+      delete solmaPlanlari[s];
+      pomidorSolsun(s, POM.kohneSolmaSaniye, true);
+    }, POM.kalmaSaniye * 1000);
   }
 
   function pomidorSilDerhal(uid) {
     if (!uid) return;
-    var list = document.querySelectorAll('.hediyye-pomidor-qonmus[data-pom-uid="' + String(uid) + '"]');
+    var s = String(uid);
+    if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
+    var list = document.querySelectorAll('.hediyye-pomidor-qonmus[data-pom-uid="' + s + '"]');
     for (var i = 0; i < list.length; i++) {
       if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
     }
@@ -271,7 +277,7 @@
 
         if (alanUid) {
           izlemeyeElaveEt(yer, alanUid, rx, ry);
-          enKohnePomidoruSoldur(alanUid);
+          solmaPlanla(alanUid);
           // Şəkildəki başqa növ hədiyyələri (öpüş, gül, topaz və s.) tədricən soldur
           if (window.SekilHediyyeSolsun) {
             document.querySelectorAll('[data-yapisan-uid="' + String(alanUid) + '"]:not(.hediyye-pomidor-qonmus)').forEach(function (el, idx) {
@@ -286,11 +292,6 @@
           }
         }
         if (!sessiz) sesCal(POM.sesDus);
-
-        // Hər pomidor öz növbəsi ilə ömrü bitəndə tədricən solsun
-        setTimeout(function () {
-          tekPomidoruSoldur(yer, POM.kohneSolmaSaniye);
-        }, POM.omurSaniye * 1000);
         resolve();
       }
 
@@ -371,26 +372,24 @@
       rot1: p.rot1,
       vaxt: db.serverTimestamp()
     }).catch(function (e) { console.warn('Pomidor: bazaya yazılmadı', e); });
-
-    setTimeout(function () {
-      if (db) db.remove(itemRef).catch(function () {});
-    }, (POM.omurSaniye + POM.kohneSolmaSaniye + 2) * 1000);
+    // Köhnə qeydlər yeni atılanda dinle() içində təmizlənir; ən son qeyd bazada qalır
   }
 
-  function bazadanGoster(uid, paketId, g, deneme) {
+  function bazadanGoster(uid, paketId, g, deneme, son) {
     deneme = deneme || 0;
     var uidStr = String(uid);
     var kime = avatarTap(uidStr);
     if (!kime) {
-      if (deneme < 30) setTimeout(function () { bazadanGoster(uidStr, paketId, g, deneme + 1); }, 300);
+      if (deneme < 30) setTimeout(function () { bazadanGoster(uidStr, paketId, g, deneme + 1, son); }, 300);
       return;
     }
 
     var yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
-    if (yas >= POM.omurSaniye) return;
+    if (yas >= POM.omurSaniye && !son) return; // ən son atılan həmişə göstərilir
 
     var opt = { rx: g.rx, ry: g.ry, rot0: g.rot0, rot1: g.rot1 };
-    if (yas >= POM.popSaniye + POM.ucusSaniye + 0.3) opt.oturmus = true;
+    if (son && yas >= POM.omurSaniye) opt.oturmus = true;
+    else if (yas >= POM.popSaniye + POM.ucusSaniye + 0.3) opt.oturmus = true;
     else opt.baslangic = yas;
 
     pomidorGonder(g.kimden || uidStr, uidStr, opt);
@@ -415,20 +414,29 @@
           var tekAcar = uid + '_' + (pomNode.id || pomNode.vaxt);
           if (!goruldu[tekAcar]) {
             goruldu[tekAcar] = true;
-            bazadanGoster(uid, pomNode.id || pomNode.vaxt, pomNode, 0);
+            bazadanGoster(uid, pomNode.id || pomNode.vaxt, pomNode, 0, true);
           }
           return;
         }
 
         // Çoxlu pomidor siyahısı (xronoloji ardıcıllıqla)
-        var paketler = Object.keys(pomNode).sort();
-        paketler.forEach(function (paketId) {
+        var paketIdler = Object.keys(pomNode).sort();
+        var sonId = paketIdler[paketIdler.length - 1];
+        paketIdler.forEach(function (paketId) {
           var g = pomNode[paketId];
           if (!g || !g.vaxt) return;
           var acar = uid + '_' + paketId;
+
+          // köhnəlmiş (və artıq ən son olmayan) qeydləri bazadan təmizlə
+          if (paketId !== sonId && typeof g.vaxt === 'number' &&
+              (serverVaxt() - g.vaxt) / 1000 > POM.omurSaniye) {
+            db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/pomidor/' + paketId)).catch(function () {});
+            return;
+          }
+
           if (goruldu[acar]) return;
           goruldu[acar] = true;
-          bazadanGoster(uid, paketId, g, 0);
+          bazadanGoster(uid, paketId, g, 0, paketId === sonId);
         });
       });
 
@@ -497,7 +505,7 @@
     return pomidorGonder(d.gonderen || d.alan, d.alan, { rx: d.rx, ry: d.ry });
   };
 
-  // Opus / gül / topaz atılanda pomidor solsun
+  // Opus / gül / topaz atılanda pomidor solsun (hamısı, sonuncu da daxil)
   function digeriniSar(h) {
     if (!h || h.id === 'pomidor' || h.__pomSarilmis || typeof h.gonder !== 'function') return h;
     if (POM.solduranlar.indexOf(h.id) < 0 && h.sekilUstu !== true) return h;
