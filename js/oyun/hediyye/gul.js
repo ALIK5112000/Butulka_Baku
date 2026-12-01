@@ -1,4 +1,8 @@
-/* gul.js — "Gül" hədiyyəsi (təsadüfi gül şəkli + təsadüfi düşmə yeri) */
+/* gul.js — "Gül" hədiyyəsi
+   • Gül oyunçu HARADADIRSA ora düşür (oturduğu yerdə və ya masanın ortasında)
+   • Uçuş zamanı oyunçu yerini dəyişsə, gül onu izləyir
+   • Hər basanda təsadüfi gül şəkli, şəklin içində təsadüfi yer
+   • Həmin oyunçuya Opus atılanda gül tədricən solur */
 (function () {
   'use strict';
 
@@ -6,10 +10,10 @@
     id: 'gul',
     ad: 'Gül',
     baha: 1,
-    qiymet: 1,                             // pəncərə bunu oxuyur
-    sira: 5,                               // siyahıda yeri
-    sekil: 'images/hediyye/gul.png',      // hədiyyələr pəncərəsində göstərilən şəkil
-    sekiller: [                            // hər basanda bunlardan biri çıxır
+    qiymet: 1,
+    sira: 5,
+    sekil: 'images/hediyye/gul.png',
+    sekiller: [
       'images/hediyye/gul.png',
       'images/hediyye/gul_qirmizi.png',
       'images/hediyye/gul_romashka.png'
@@ -23,11 +27,11 @@
     kicilmeBaslama: 3.2,
     kicilmeBitme: 4.5,
 
-    // düşmə yeri: avatarın daxilində təsadüfi (0..1 nisbət)
     yerMinX: 0.15, yerMaxX: 0.85,
     yerMinY: 0.15, yerMaxY: 0.85,
 
-    kohneSolmaSaniye: 1.2
+    kohneSolmaSaniye: 1.2,   // yeni gül düşəndə köhnə gül solması
+    opusSolmaSaniye: 3.5     // Opus atılanda gül solması
   };
 
   var songul = -1;
@@ -36,7 +40,6 @@
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function rnd(a, b) { return a + Math.random() * (b - a); }
 
-  // əvvəlki ilə eyni olmayan təsadüfi gül seç
   function tesaduficiSekil() {
     var n = GUL.sekiller.length, i;
     if (n === 1) return GUL.sekiller[0];
@@ -44,8 +47,6 @@
     songul = i;
     return GUL.sekiller[i];
   }
-
-  // şəkilləri əvvəlcədən yüklə
   GUL.sekiller.forEach(function (s) { var im = new Image(); im.src = s; });
 
   function sesCal(src) {
@@ -62,17 +63,78 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, r: r };
   }
 
-  function gulGonder(gonderenEl, alanEl) {
+  function menimUid() {
+    try {
+      var c = JSON.parse(localStorage.getItem('currentUser'));
+      return c && c.docId ? String(c.docId) : null;
+    } catch (e) { return null; }
+  }
+
+  // Oyunçunun İNDİKİ yeri: əvvəl masanın ortasına (.orta) baxır, yoxsa oturduğu yerə
+  function avatarTap(uid) {
+    if (!uid) return null;
+    var list = document.querySelectorAll('[data-uid="' + String(uid) + '"]');
+    var best = null;
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      var r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (el.closest && el.closest('.orta')) return el;
+      if (!best) best = el;
+    }
+    return best;
+  }
+
+  function kapTap(el) {
+    return (el.tagName === 'IMG' && el.parentElement) ? el.parentElement : el;
+  }
+
+  // oyunçunun bütün güllərini yavaş-yavaş sil
+  function gulSolsun(uid, saniye) {
+    if (!uid) return;
+    var list = document.querySelectorAll('.hediyye-gul-qonmus[data-gul-uid="' + String(uid) + '"]');
+    for (var i = 0; i < list.length; i++) {
+      (function (el) {
+        if (el.__solur) return;
+        el.__solur = true;
+        el.style.transition = 'opacity ' + saniye + 's linear';
+        el.style.opacity = '0';
+        setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, saniye * 1000 + 50);
+      })(list[i]);
+    }
+  }
+
+  /**
+   * gulGonder(gonderen, alan)
+   *   gonderen : element və ya uid
+   *   alan     : element və ya uid (uid verilsə yeri hər kadrda yenidən tapılır)
+   */
+  function gulGonder(gonderen, alan) {
     return new Promise(function (resolve) {
-      if (!gonderenEl || !alanEl) return resolve();
+      var gonderenEl = (typeof gonderen === 'string') ? avatarTap(gonderen) : gonderen;
+      var alanUid = (typeof alan === 'string') ? alan : null;
+      var alanSon = (typeof alan === 'string') ? avatarTap(alan) : alan;
+      if (!gonderenEl || !alanSon) return resolve();
+
+      function alanHazirki() {
+        if (alanUid) {
+          var t = avatarTap(alanUid);
+          if (t) alanSon = t;
+        }
+        return alanSon;
+      }
 
       var g = merkez(gonderenEl);
-      var a = merkez(alanEl);
+      var a0 = merkez(alanSon);
       var sekil = tesaduficiSekil();
+      var boyuk = a0.w * GUL.olcu;
+      var rx = rnd(GUL.yerMinX, GUL.yerMaxX);
+      var ry = rnd(GUL.yerMinY, GUL.yerMaxY);
 
-      var boyuk = a.w * GUL.olcu;
-      var hedefX = a.r.left + a.w * rnd(GUL.yerMinX, GUL.yerMaxX);
-      var hedefY = a.r.top + a.h * rnd(GUL.yerMinY, GUL.yerMaxY);
+      function hedef() {
+        var a = merkez(alanHazirki());
+        return { x: a.r.left + a.w * rx, y: a.r.top + a.h * ry, a: a };
+      }
 
       var img = document.createElement('img');
       img.src = sekil;
@@ -94,9 +156,10 @@
         var ms = ts - t0;
         var p = clamp(ms / dur, 0, 1);
         var e = easeOutQuad(p);
+        var h = hedef();
 
-        var cx = g.x + (hedefX - g.x) * e;
-        var cy = g.y + (hedefY - g.y) * e;
+        var cx = g.x + (h.x - g.x) * e;
+        var cy = g.y + (h.y - g.y) * e;
 
         var s = ms / 1000;
         var k = clamp((s - GUL.kicilmeBaslama) / (GUL.kicilmeBitme - GUL.kicilmeBaslama), 0, 1);
@@ -112,31 +175,30 @@
       function qon() {
         if (img.parentNode) img.parentNode.removeChild(img);
 
-        var cs = window.getComputedStyle(alanEl);
-        if (cs.position === 'static') alanEl.style.position = 'relative';
+        var h = hedef();
+        var el = alanHazirki();
+        var kap = kapTap(el);
+        var kr = kap.getBoundingClientRect();
 
-        var kohne = alanEl.querySelectorAll('.hediyye-gul-qonmus');
-        for (var i = 0; i < kohne.length; i++) {
-          (function (el) {
-            el.style.transition = 'opacity ' + GUL.kohneSolmaSaniye + 's linear';
-            el.style.opacity = '0';
-            setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); },
-              GUL.kohneSolmaSaniye * 1000 + 50);
-          })(kohne[i]);
-        }
+        var cs = window.getComputedStyle(kap);
+        if (cs.position === 'static') kap.style.position = 'relative';
 
-        var son = a.w * GUL.olcu * GUL.sonOlcuCarpani;
+        // bu oyunçunun köhnə gülləri yavaş-yavaş itsin
+        if (alanUid) gulSolsun(alanUid, GUL.kohneSolmaSaniye);
+
+        var son = h.a.w * GUL.olcu * GUL.sonOlcuCarpani;
         var yer = document.createElement('img');
         yer.className = 'hediyye-gul-qonmus';
+        if (alanUid) yer.setAttribute('data-gul-uid', alanUid);
         yer.src = sekil;
         yer.alt = '';
         yer.draggable = false;
         yer.style.cssText =
           'position:absolute;pointer-events:none;z-index:30;object-fit:contain;' +
           'width:' + son + 'px;height:' + son + 'px;' +
-          'left:' + (hedefX - a.r.left) + 'px;top:' + (hedefY - a.r.top) + 'px;' +
+          'left:' + (h.x - kr.left) + 'px;top:' + (h.y - kr.top) + 'px;' +
           'transform:translate(-50%,-50%);';
-        alanEl.appendChild(yer);
+        kap.appendChild(yer);
 
         sesCal(GUL.sesDus);
         resolve();
@@ -146,25 +208,40 @@
     });
   }
 
-
-  // ---- hədiyyələr pəncərəsinə qeydiyyat ----
-  function yerTap(uid) {
-    return document.querySelector('.yer.dolu[data-uid="' + String(uid) + '"]');
-  }
-  function menimUid() {
-    try { var c = JSON.parse(localStorage.getItem('currentUser')); return c && c.docId ? String(c.docId) : null; }
-    catch (e) { return null; }
-  }
-
-  GUL.gonder = function (hedefOyuncu, secim) {
-    var alan = yerTap(hedefOyuncu && hedefOyuncu.uid);
-    var gonderen = yerTap(menimUid()) || alan;
-    if (!alan) return Promise.resolve();
-    return gulGonder(gonderen, alan);
+  GUL.gonder = function (hedefOyuncu) {
+    var uid = hedefOyuncu && hedefOyuncu.uid ? String(hedefOyuncu.uid) : null;
+    if (!uid) return Promise.resolve();
+    return gulGonder(menimUid() || uid, uid);
   };
+
+  // ---- Opus atılanda həmin oyunçunun gülü tədricən solsun ----
+  function opusuSar(h) {
+    if (!h || h.id !== 'opus' || h.__gulSarilmis || typeof h.gonder !== 'function') return h;
+    var orig = h.gonder;
+    h.gonder = function (hedefOyuncu) {
+      if (hedefOyuncu && hedefOyuncu.uid) gulSolsun(String(hedefOyuncu.uid), GUL.opusSolmaSaniye);
+      return orig.apply(this, arguments);
+    };
+    h.__gulSarilmis = true;
+    return h;
+  }
+
+  // artıq qeydiyyatda olan Opus
+  (window.HediyyelerBaza || []).forEach(opusuSar);
+
+  // sonradan qeydiyyatdan keçəcək Opus
+  var origElave = window.HediyyeElaveEt;
+  if (typeof origElave === 'function' && !origElave.__gulSarilmis) {
+    window.HediyyeElaveEt = function (h) {
+      opusuSar(h);
+      return origElave.apply(this, arguments);
+    };
+    window.HediyyeElaveEt.__gulSarilmis = true;
+  }
 
   if (typeof window.HediyyeElaveEt === 'function') window.HediyyeElaveEt(GUL);
 
   window.GUL_HEDIYYE = GUL;
   window.gulGonder = gulGonder;
+  window.gulSolsun = gulSolsun;
 })();
