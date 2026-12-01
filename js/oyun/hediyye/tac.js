@@ -22,8 +22,7 @@
  *   Tac.uidGonder(gonderenUid, alanUid);
  *
  * Tac oyunçunun üstündə SABİT durur (yırğalanmır). Butulka fırlananda oyunçu
- * ortaya çıxsa, tac onun avatarını izləyib onunla gedir (eyni şəkli göstərən
- * görünən elementi tapır; lazım olsa CONFIG.ortaSecici ilə dəqiq selektor verilir).
+ * ortaya çıxsa, tac onun ortadakı fotosunu (.orta[data-uid] .foto) izləyib onunla gedir.
  * Tacın yeri və ölçüsü avatarın ENİNƏ görə hesablanır (3-cü skrinşot referansı).
  */
 (function (global) {
@@ -63,13 +62,15 @@
     yelleme: 0, yellemePeriod: 2.4,              // yuxarı-aşağı yırğalanma (px, san). 0 = sabit durur
 
     // --- oyunçunu izləmə (yer dəyişəndə / butulka fırlananda ortaya çıxanda) ---
-    izle: { sicrayis: 28, suret: 16 },           // sıçrayış həddi (px) və yumşaq keçid sürəti
+    // Foto hərəkət edəndə (ortaya uçub qayıdanda) tac onu tam izləyir. Foto bir kadrda avatar eninin
+    // bir kadrda eninə bərabər yerini ani dəyişəndə (məs. başqa yerə keçəndə) tac `muddet` san yumşaq keçir.
+    izle: { sicrayis: 1.0, suret: 16, muddet: 0.3 },
     yokGecikme: 1,                               // oyunçunun yeri tamam yoxdursa, tac bu qədər san sonra silinir
 
-    // Ortaya çıxan oyunçunun avatarı ayrı elementdirsə, onun CSS selektorunu bura yaz.
-    // {uid} oyunçunun id-si ilə əvəz olunur. Məs.: ['.orta-oyuncu[data-uid="{uid}"]']
-    // Boş qalsa, .yer[data-uid] elementləri arasından gözə görünən (sonuncu) götürülür.
-    ortaSecici: [],
+    // Butulka fırlananda oyunçu ortaya çıxır: ortadakı foto ayrı elementdir (.orta .foto).
+    // Butulka faylındakı gotur() ona data-uid yazır, tac də ortada həmin oyunçunun üstündə gedir.
+    // {uid} oyunçunun id-si ilə əvəz olunur. Ortada görünmürsə, öz yerindəki (.yer) foto götürülür.
+    ortaSecici: ['.orta[data-uid="{uid}"] .foto'],
 
     // --- ulduz izi ---
     iz: { saniyede: 30, omur: 1.2, min: 14, max: 34 },
@@ -197,8 +198,7 @@
       ey: b.top + CONFIG.bitisOfset[1] * aw,
       hedef: opt.kime, uid: opt.kimeUid, yok: 0, t: 0, ulduzlar: [], emitAcc: 0, burstAcc: 0,
       s1: false, s2: false, fadeBaslat: null, olu: false, resolve: null,
-      av: aw, px: null, py: null,                 // izləmə: avatar eni, hazırkı mövqe
-      src: srcOf(opt.kime), orta: null, araT: 0   // ortaya çıxanda eyni şəkli göstərən elementi tapmaq üçün
+      av: aw, px: null, py: null                  // izləmə: avatar eni, hazırkı mövqe
     };
     // eyni oyunçuda köhnə tac varsa - yeni uçuşdan 0.5 san sonra solmağa başlasın
     aktiv.forEach(function (o) {
@@ -231,14 +231,7 @@
 
     // alan oyunçunun avatarını hər kadrda izlə
     // (yer dəyişsə və ya butulka fırlananda ortaya çıxsa, tac da onunla gedir)
-    var kimeEl = null;
-    if (h.uid != null) {
-      kimeEl = avatarGorunen(h.uid);              // öz yerində (və ya data-uid ilə ortada) görünür
-      if (kimeEl) { var sr = srcOf(kimeEl); if (sr) h.src = sr; }
-      else kimeEl = ortaTap(h);                   // yerindən yoxa çıxıb: ortada eyni şəkli göstərən elementi tap
-    } else {
-      kimeEl = h.hedef;
-    }
+    var kimeEl = h.uid != null ? avatarGorunen(h.uid) : h.hedef;   // ortadadırsa ortadakı, yoxsa öz yerindəki
     if (kimeEl && kimeEl.isConnected !== false) {
       var br = rect(kimeEl);
       if (br.width > 0 || h.uid == null) {
@@ -272,12 +265,14 @@
       var q = t - T;
       var tx = h.ex, ty = h.ey + Math.sin(q * 6.2832 / C.yellemePeriod) * C.yelleme * k;
 
-      // mövqe: avatar yerində hərəkət edirsə tam izləyir; ortaya "tullananda" yumşaq keçir
-      if (h.px == null) { h.px = tx; h.py = ty; }
-      var ddx = tx - h.px, ddy = ty - h.py;
-      if (Math.sqrt(ddx * ddx + ddy * ddy) > C.izle.sicrayis * k) {
+      // mövqe: foto hərəkət edirsə tam izləyir (geri qalmır); hədəf ani sıçrayanda yumşaq keçir
+      if (h.px == null) { h.px = tx; h.py = ty; h.tx = tx; h.ty = ty; h.gl = 0; }
+      if (Math.sqrt((tx - h.tx) * (tx - h.tx) + (ty - h.ty) * (ty - h.ty)) > C.izle.sicrayis * h.av) h.gl = C.izle.muddet;
+      h.tx = tx; h.ty = ty;
+      if (h.gl > 0) {
+        h.gl -= dt;
         var f = 1 - Math.exp(-dt * C.izle.suret);
-        h.px += ddx * f; h.py += ddy * f;
+        h.px += (tx - h.px) * f; h.py += (ty - h.py) * f;
       } else {
         h.px = tx; h.py = ty;
       }
@@ -371,7 +366,8 @@
     if (uid == null) return null;
     return document.querySelector('.yer.dolu[data-uid="' + String(uid).replace(/"/g, '') + '"]');
   }
-  function avatarOf(el) { return el ? (el.querySelector('img') || el) : null; }
+  // oyunçunun fotosu: img, yoxsa .foto, yoxsa elementin özü
+  function avatarOf(el) { return el ? (el.querySelector('img') || el.querySelector('.foto') || el) : null; }
 
   // element ekranda həqiqətən görünür? (özü və üst elementləri: display, visibility, opacity, ekran daxili)
   function gorunur(el) {
@@ -391,39 +387,6 @@
     return true;
   }
 
-  // avatar img-dirsə şəkil ünvanı
-  function srcOf(el) {
-    if (!el || el.tagName !== 'IMG') return '';
-    return el.currentSrc || el.src || '';
-  }
-  // eyni şəkil ünvanını tanımaq üçün (sorğu hissəsi/token fərqi nəzərə alınmır)
-  function srcAnahtar(s) {
-    if (!s) return '';
-    if (s.indexOf('data:') === 0) return 'd' + s.length + ':' + s.slice(-48);
-    try { var u = new global.URL(s, global.location.href); return u.origin + u.pathname; } catch (e) { return s; }
-  }
-
-  // Oyunçu öz yerindən yoxa çıxıbsa (butulka fırlananda ortaya çıxıb), ortada EYNİ ŞƏKLİ göstərən
-  // görünən elementi tapır. Ölçüsü köhnə avatara yaxın olan seçilir (çat/pəncərə şəkilləri düşmür).
-  function ortaTap(h) {
-    if (h.orta && gorunur(h.orta)) return h.orta;
-    h.orta = null;
-    var now = performance.now();
-    if (now - h.araT < 100 || !h.src) return null;       // hər kadrda yox, ~10 dəfə/san axtar
-    h.araT = now;
-    var key = srcAnahtar(h.src), best = null, bd = 1e9;
-    var list = document.querySelectorAll('img');
-    for (var i = 0; i < list.length; i++) {
-      var el = list[i];
-      if (srcAnahtar(el.currentSrc || el.src) !== key || !gorunur(el)) continue;
-      var w = el.getBoundingClientRect().width;
-      if (h.av && (w < h.av * 0.6 || w > h.av * 1.8)) continue;
-      var d = Math.abs(w - (h.av || w));
-      if (d < bd) { bd = d; best = el; }
-    }
-    h.orta = best;
-    return best;
-  }
 
   // Oyunçunun HAZIRDA GÖRÜNƏN avatarı: ortaya çıxıbsa ortadakı, yoxsa öz yerindəki.
   function avatarGorunen(uid) {
