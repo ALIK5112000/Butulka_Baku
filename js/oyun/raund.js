@@ -53,6 +53,7 @@ if (cari && cari.docId) {
   onValue(ref(rtdb, B + "/opus"), (s) => { opus = s.val() || {}; });
 
   // 30 günlük freeze_kisses yoxlanışı ilə Firestore-da kisses xalını artır
+  // (DİQQƏT: şüşə öpüşü üçün artıq çağırılmır; RTDB opus sayğacı profil faylındakı dinləyici ilə Firestore-a yazılır)
   async function firestoreOpusArtir(uid, delta = 1) {
     if (!uid || !delta || delta <= 0) return;
     const uRef = doc(fsdb, "users", uid);
@@ -290,8 +291,8 @@ if (cari && cari.docId) {
     set(ref(rtdb, B + "/raund/sec/" + cari.docId), n);
     if (raund.sec && raund.sec[o]) bitisYaz();
     if (n === "op") {
+      // yalnız RTDB sayğacı artırılır; Firestore "kisses" xalını profil faylındakı dinləyici yazır (təkrar saymasın deyə)
       runTransaction(ref(rtdb, B + "/opus/" + o), (v) => (v || 0) + 1);
-      firestoreOpusArtir(o, 1);
     }
   }
   $("btnOp").onclick = () => secimYaz("op");
