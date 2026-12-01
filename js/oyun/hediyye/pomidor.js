@@ -18,19 +18,18 @@
     sesAt: 'sesler/tomato.mp3',
     sesDus: 'sesler/tomato_dusme.mp3',
 
-    // videodan ölçülüb
-    popSaniye: 0.2,        // göndərənin şəklində kiçikdən böyüyür
-    ucusSaniye: 2.3,       // yavaş uçuş
-    olcu: 0.33,            // alanın foto eninin nisbəti
-    uchusKicilme: 0.88,    // uçuşun sonunda ölçü çarpanı
-    ezikCarpani: 1.35,     // əzik pomidor uçan pomidordan nə qədər böyükdür
-    donme: 140,            // uçuş boyu fırlanma (dərəcə)
+    popSaniye: 0.2,
+    ucusSaniye: 2.3,
+    olcu: 0.33,
+    uchusKicilme: 0.88,
+    ezikCarpani: 1.35,
+    donme: 140,
 
     yerMinX: 0.18, yerMaxX: 0.82,
     yerMinY: 0.18, yerMaxY: 0.82,
 
-    kohneSolmaSaniye: 2.5, // yeni pomidor düşəndə əvvəlkilər bu qədərdə solur
-    omurSaniye: 20         // heç kim atmasa əzik pomidor bu qədərdən sonra solur
+    kohneSolmaSaniye: 2.5,
+    omurSaniye: 20
   };
 
   var db = null;
@@ -38,6 +37,7 @@
   var goruldu = {};
   var qonmuslar = [];
   var izleRaf = 0;
+  var gozleyenYazilar = []; // Firebase qoşulana qədər gözləyən sorğular
 
   function serverVaxt() { return Date.now() + serverOfset; }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -64,7 +64,7 @@
   function fotoOf(el) {
     if (!el) return null;
     if (el.classList && el.classList.contains('foto')) return el;
-    return el.querySelector('.foto') || el;
+    return el.querySelector('.foto, img') || el;
   }
 
   function gorunur(el) {
@@ -107,11 +107,12 @@
       if (gorunur(ofoto)) return ofoto;
     }
 
-    var yerEl = document.querySelector('.yer.dolu[data-uid="' + s + '"]');
+    var yerEl = document.querySelector('.yer.dolu[data-uid="' + s + '"]') ||
+                document.querySelector('.yer[data-uid="' + s + '"]');
     if (yerEl) {
       var yerSekil = sekilUrl(fotoOf(yerEl));
       if (yerSekil) {
-        var butunOrta = document.querySelectorAll('#masa .orta');
+        var butunOrta = document.querySelectorAll('#masa .orta, .orta');
         for (var j = butunOrta.length - 1; j >= 0; j--) {
           var mf = fotoOf(butunOrta[j]);
           if (gorunur(mf) && eyniSekil(sekilUrl(mf), yerSekil)) return mf;
@@ -119,7 +120,7 @@
       }
     }
 
-    var yerList = document.querySelectorAll('.yer[data-uid="' + s + '"]');
+    var yerList = document.querySelectorAll('.yer[data-uid="' + s + '"], [data-uid="' + s + '"]');
     for (var k = yerList.length - 1; k >= 0; k--) {
       var yf = fotoOf(yerList[k]);
       if (gorunur(yf)) return yf;
@@ -235,7 +236,6 @@
         if (alanUid) izlemeyeElaveEt(yer, alanUid, rx, ry);
         if (!sessiz) sesCal(POM.sesDus);
 
-        // heç kim atmasa özü solub getsin
         setTimeout(function () {
           if (alanUid) {
             var son2 = document.querySelectorAll('.hediyye-pomidor-qonmus[data-pom-uid="' + alanUid + '"]');
@@ -280,7 +280,6 @@
         }
 
         var u = clamp((ms - pop) / dur, 0, 1);
-        // videoda sürət demək olar sabitdir
         var e = u * 0.85 + (0.5 - Math.cos(u * Math.PI) / 2) * 0.15;
         var h = hedef();
         var cx = g.x + (h.x - g.x) * e;
@@ -303,44 +302,64 @@
   }
 
   // ---------------- Firebase: masadakı hamıya göstər ----------------
-  function yaz(alanUid, gonderenUid, p, vaxt) {
-    goruldu[String(alanUid)] = vaxt;
-    if (!db) return;
-    db.set(db.ref(db.rtdb, db.yol + '/' + alanUid + '/pomidor'), {
-      kimden: gonderenUid || '',
-      rx: p.rx, ry: p.ry, rot0: p.rot0, rot1: p.rot1,
-      vaxt: vaxt
+  function yaz(alanUid, gonderenUid, p, paketId) {
+    var uidStr = String(alanUid);
+    goruldu[uidStr] = paketId;
+
+    if (!db) {
+      gozleyenYazilar.push({ alanUid: uidStr, gonderenUid: gonderenUid, p: p, paketId: paketId });
+      return;
+    }
+
+    db.set(db.ref(db.rtdb, db.yol + '/' + uidStr + '/pomidor'), {
+      id: paketId,
+      kimden: gonderenUid ? String(gonderenUid) : '',
+      rx: p.rx,
+      ry: p.ry,
+      rot0: p.rot0,
+      rot1: p.rot1,
+      vaxt: db.serverTimestamp()
     }).catch(function (e) { console.warn('Pomidor: bazaya yazılmadı', e); });
   }
 
   function bazadanGoster(uid, g, deneme) {
     deneme = deneme || 0;
-    var kime = avatarTap(uid);
+    var uidStr = String(uid);
+    var kime = avatarTap(uidStr);
     if (!kime) {
-      if (deneme < 25) setTimeout(function () { bazadanGoster(uid, g, deneme + 1); }, 300);
+      if (deneme < 30) setTimeout(function () { bazadanGoster(uidStr, g, deneme + 1); }, 300);
       return;
     }
-    if (goruldu[String(uid)] !== g.vaxt) return;
-    var yas = Math.max(0, (serverVaxt() - g.vaxt) / 1000);
-    if (yas >= POM.omurSaniye) return;               // çoxdan düşüb, göstərmə
+    var açar = g.id || g.vaxt;
+    if (goruldu[uidStr] !== açar) return;
+
+    var yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
+    if (yas >= POM.omurSaniye) return;
+
     var opt = { rx: g.rx, ry: g.ry, rot0: g.rot0, rot1: g.rot1 };
     if (yas >= POM.popSaniye + POM.ucusSaniye + 0.3) opt.oturmus = true;
     else opt.baslangic = yas;
-    pomidorGonder(g.kimden || uid, uid, opt);
+
+    pomidorGonder(g.kimden || uidStr, uidStr, opt);
   }
 
   function dinle() {
-    db.onValue(db.ref(db.rtdb, '.info/serverTimeOffset'), function (s) { serverOfset = s.val() || 0; });
+    db.onValue(db.ref(db.rtdb, '.info/serverTimeOffset'), function (s) {
+      serverOfset = s.val() || 0;
+    });
+
     db.onValue(db.ref(db.rtdb, db.yol), function (snap) {
       var data = snap.val() || {};
       Object.keys(data).forEach(function (uid) {
         var g = data[uid] && data[uid].pomidor;
-        if (!g || !g.vaxt) return;
-        if (goruldu[uid] === g.vaxt) return;
-        goruldu[uid] = g.vaxt;
+        if (!g) return;
+        var açar = g.id || g.vaxt;
+        if (!açar) return;
+        if (goruldu[uid] === açar) return;
+        goruldu[uid] = açar;
         bazadanGoster(uid, g, 0);
       });
-      // oyunçu yer dəyişəndə / çıxanda bazadan silinir -> hamıda silinsin
+
       Object.keys(goruldu).forEach(function (uid) {
         if (!(data[uid] && data[uid].pomidor)) {
           delete goruldu[uid];
@@ -361,15 +380,22 @@
       set: m[2].set,
       remove: m[2].remove,
       onValue: m[2].onValue,
+      serverTimestamp: m[2].serverTimestamp,
       yol: 'masalar/' + m[1].MASA_NOMRESI + '/hediyyeYapisan'
     };
     dinle();
+
+    // Firebase qoşulana qədər növbəyə düşən pomidorları indi bazaya göndər
+    while (gozleyenYazilar.length > 0) {
+      var item = gozleyenYazilar.shift();
+      yaz(item.alanUid, item.gonderenUid, item.p, item.paketId);
+    }
   }).catch(function (e) {
     console.warn('Pomidor: Firebase sinxronu qoşulmadı', e);
   });
 
   POM.gonder = function (hedefOyuncu, opts) {
-    var uid = hedefOyuncu && hedefOyuncu.uid ? String(hedefOyuncu.uid) : null;
+    var uid = hedefOyuncu && (hedefOyuncu.uid || hedefOyuncu.id) ? String(hedefOyuncu.uid || hedefOyuncu.id) : null;
     if (!uid) return Promise.resolve();
     var say = (opts && opts.say) || 1;
     var gonderenUid = (opts && opts.kimdenUid != null) ? opts.kimdenUid : menimUid();
@@ -384,8 +410,8 @@
             rot0: r0,
             rot1: r0 + (Math.random() < 0.5 ? -1 : 1) * rnd(POM.donme * 0.6, POM.donme)
           };
-          var vaxt = serverVaxt();
-          if (!(opts && opts.yalnizLokal)) yaz(uid, gonderenUid, p, vaxt);
+          var paketId = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+          if (!(opts && opts.yalnizLokal)) yaz(uid, gonderenUid, p, paketId);
           pomidorGonder(gonderenUid || uid, uid, p);
         }, n * 400);
       })(i);
