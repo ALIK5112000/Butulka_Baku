@@ -136,43 +136,14 @@ function qon(to, uid, pos) {
   L.appendChild(s);
 }
 
-// ---------- sayğac (qırmızı dairə, şəklin yuxarı-sağ küncü) ----------
+// ---------- sayğac ----------
+// Oyunda artıq öpüş sayğacı var (masalar/{masa}/opus/{uid}, şəkildəki dodaq nişanı).
+// Hədiyyə öpüşü də ORA yazılır, öz sayğacımız yoxdur.
 const data = {};      // uid -> yigim qeydi
 const pending = {};   // uid -> uçmaqda olan öpüş sayı
-
+const opusYol = `masalar/${MASA_NOMRESI}/opus`;
 function badgeYenile() {
-  document.querySelectorAll(".yer").forEach((yer) => {
-    const to = sekilTap(yer);
-    if (!to || to === yer) return;
-    const uid = yer.dataset.uid;
-    const v = uid ? data[uid] : null;
-    const say = v && v.tip === "opus" && !pending[uid] ? Number(v.say) || 0 : 0;
-    let L = null;
-    for (const c of yer.children) if (c.classList && c.classList.contains("opus-qat-layer") && c.__to === to) L = c;
-    if (!say) { if (L) { const b = L.querySelector(".opus-badge"); if (b) b.remove(); } return; }
-    L = qat(to, uid);
-    let b = L.querySelector(".opus-badge");
-    const W = to.offsetWidth;
-    const bw = W * 0.26, bh = bw * EN_HUNDUR;
-    if (!b) {
-      b = document.createElement("div");
-      b.className = "opus-badge";
-      b.innerHTML = '<img draggable="false" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;user-select:none;"><span style="position:absolute;left:0;top:0;width:100%;text-align:center;"></span>';
-      b.firstChild.src = CFG.img;
-      L.appendChild(b);
-    }
-    b.style.cssText =
-      "position:absolute;pointer-events:none;z-index:60;" +
-      "left:" + W * 0.975 + "px;top:" + W * 0.147 + "px;" +
-      "width:" + bw + "px;height:" + bh + "px;transform:translate(-50%,-50%);";
-    const t = b.lastChild;
-    const metn = say > 99 ? "99+" : String(say);
-    t.textContent = metn;
-    t.style.cssText =
-      "position:absolute;left:0;top:0;width:100%;text-align:center;color:#fff;" +
-      "font:800 " + (metn.length > 2 ? W * 0.085 : metn.length > 1 ? W * 0.105 : W * 0.125) + "px/" + bh + "px Roboto,Arial,sans-serif;" +
-      "text-shadow:0 0 " + W * 0.012 + "px rgba(0,0,0,.7),0 " + W * 0.006 + "px " + W * 0.012 + "px rgba(0,0,0,.6);";
-  });
+  document.querySelectorAll(".opus-badge").forEach((b) => b.remove());   // köhnə öz sayğacımızın qalıqları
 }
 
 // oturacaq başqa oyunçuya keçibsə / boşalıbsa qatı sil
@@ -354,6 +325,11 @@ async function gonder(oyuncu) {
       t: serverTimestamp(),
       say: (cur && cur.tip === "opus" ? Number(cur.say) || 0 : 0) + 1
     }));
+    // öpüş şəklə qonanda oyunun öz sayğacı +1 olur (qonma vaxtı = uçuş müddəti)
+    setTimeout(() => {
+      if (!yerTap(oyuncu.uid)) return;                                 // oyunçu bu arada çıxıbsa
+      rtTransaction(ref(rtdb, opusYol + "/" + oyuncu.uid), (v) => (Number(v) || 0) + 1).catch(() => {});
+    }, CFG.UCUS_MS);
   } catch (e) {
     await urekQaytar(me.docId, CFG.qiymet);
     toast("Göndərilmədi: " + ((e && (e.code || e.message)) || "xəta"));
