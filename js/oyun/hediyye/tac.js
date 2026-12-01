@@ -46,7 +46,7 @@
     ucusMuddeti: 4.95,                           // san  (3.75s -> 8.70s videoda)
 
     // --- oyunçuda qalma ---
-    qalmaMuddeti: 3.3,                           // düşəndən sonra tam görünür (san)
+    qalmaMuddeti: 0,                             // 0 = həmişə qalır (yeni tac gələnə / oyunçu çıxana qədər); >0 = san
     solmaMuddeti: 1.0,                           // sonra yavaş-yavaş itir (san)
     bitisOlcu: 98, bitisBucaq: -45,              // oyunçu üstündəki ölçü və əyilmə
     yelleme: 3, yellemePeriod: 2.4,              // yuxarı-aşağı yırğalanma (px, san)
@@ -116,7 +116,7 @@
   function qurCanvas() {
     if (canvas) return;
     canvas = document.createElement('canvas');
-    canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:99999';
+    canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:9990';
     document.body.appendChild(canvas);
     ctx = canvas.getContext('2d');
     olcu();
@@ -174,12 +174,12 @@
       sy: a.top + a.height / 2 + CONFIG.baslangicOfset[1] * k,
       ex: b.left + CONFIG.bitisOfset[0] * k,
       ey: b.top + CONFIG.bitisOfset[1] * k,
-      hedef: opt.kime, t: 0, ulduzlar: [], emitAcc: 0, burstAcc: 0,
+      hedef: opt.kime, uid: opt.kimeUid, yok: 0, t: 0, ulduzlar: [], emitAcc: 0, burstAcc: 0,
       s1: false, s2: false, fadeBaslat: null, olu: false, resolve: null
     };
     // eyni oyunçuda köhnə tac varsa - yeni uçuşdan 0.5 san sonra solmağa başlasın
     aktiv.forEach(function (o) {
-      if (o.hedef === h.hedef && o.t >= CONFIG.ucusMuddeti && o.fadeBaslat == null) {
+      if ((h.uid != null ? o.uid === h.uid : o.hedef === h.hedef) && o.t >= CONFIG.ucusMuddeti && o.fadeBaslat == null) {
         o.fadeBaslat = o.t + 0.5;
       }
     });
@@ -206,6 +206,18 @@
   function ciz(h, dt) {
     var C = CONFIG, k = h.k, t = h.t, T = C.ucusMuddeti;
 
+    // alan oyunçunun avatarını hər kadrda izlə (yer dəyişsə tac da onunla gedir)
+    var kimeEl = h.uid != null ? avatarOf(yerTap(h.uid)) : h.hedef;
+    if (kimeEl && kimeEl.isConnected !== false) {
+      var br = rect(kimeEl);
+      if (br.width > 0 || h.uid == null) {
+        h.ex = br.left + C.bitisOfset[0] * k; h.ey = br.top + C.bitisOfset[1] * k; h.yok = 0;
+      }
+    } else if (h.uid != null) {
+      h.yok += dt;
+      if (h.yok > 1) { h.olu = true; return; }   // oyunçu masadan çıxıb
+    }
+
     if (!h.s1 && t >= C.uctuSesGecikme) { h.s1 = true; ses('sesUcus'); }
     if (!h.s2 && t >= C.dusmeSesGecikme) { h.s2 = true; ses('sesDusme'); }
 
@@ -227,7 +239,7 @@
           h.burstAcc--; dogur(h, x, y, k, C.partlayis, C.partlayis.omur, C.reng, C.partlayis.yayilma * k);
         }
       }
-      var fb = h.fadeBaslat != null ? h.fadeBaslat : T + C.qalmaMuddeti;
+      var fb = h.fadeBaslat != null ? h.fadeBaslat : (C.qalmaMuddeti > 0 ? T + C.qalmaMuddeti : Infinity);
       if (t > fb) alpha = Math.max(0, 1 - (t - fb) / C.solmaMuddeti);
       if (alpha <= 0 && !h.ulduzlar.length) { h.olu = true; return; }
     }
@@ -313,13 +325,14 @@
   function hediyyeGonder(oyuncu, opts) {
     var say = (opts && opts.say) || 1;
     var kime = avatarOf(yerTap(oyuncu && oyuncu.uid));
+    var kimeUid = oyuncu && oyuncu.uid;
     if (!kime) { console.warn('Tac: alan oyunçunun yeri tapılmadı', oyuncu); return; }
     var kimdenEl = yerTap(menimUid());
     var kimden = avatarOf(kimdenEl) ||
       { left: innerWidth / 2, top: innerHeight * 0.6, width: 0, height: 0 };
     for (var i = 0; i < say; i++) {
       (function (n) {
-        setTimeout(function () { gonder({ kimden: kimden, kime: kime }); }, n * 600);
+        setTimeout(function () { gonder({ kimden: kimden, kime: kime, kimeUid: kimeUid }); }, n * 600);
       })(i);
     }
   }
