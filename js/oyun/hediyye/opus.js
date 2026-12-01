@@ -153,17 +153,25 @@ function badgeYenile() {
     L = qat(to, uid);
     let b = L.querySelector(".opus-badge");
     const W = to.offsetWidth;
+    const bw = W * 0.26, bh = bw * EN_HUNDUR;
     if (!b) {
       b = document.createElement("div");
       b.className = "opus-badge";
+      b.innerHTML = '<img draggable="false" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;user-select:none;"><span style="position:absolute;left:0;top:0;width:100%;text-align:center;"></span>';
+      b.firstChild.src = CFG.img;
       L.appendChild(b);
     }
     b.style.cssText =
-      "position:absolute;right:-" + W * 0.07 + "px;top:-" + W * 0.07 + "px;" +
-      "min-width:" + W * 0.2 + "px;height:" + W * 0.2 + "px;border-radius:" + W * 0.1 + "px;" +
-      "background:#d8262e;color:#fff;border:" + Math.max(1, W * 0.015) + "px solid #fff;box-sizing:border-box;" +
-      "font:700 " + W * 0.115 + "px/" + W * 0.17 + "px Roboto,Arial,sans-serif;text-align:center;padding:0 " + W * 0.04 + "px;";
-    b.textContent = say > 99 ? "99+" : String(say);
+      "position:absolute;pointer-events:none;z-index:60;" +
+      "left:" + W * 0.975 + "px;top:" + W * 0.147 + "px;" +
+      "width:" + bw + "px;height:" + bh + "px;transform:translate(-50%,-50%);";
+    const t = b.lastChild;
+    const metn = say > 99 ? "99+" : String(say);
+    t.textContent = metn;
+    t.style.cssText =
+      "position:absolute;left:0;top:0;width:100%;text-align:center;color:#fff;" +
+      "font:800 " + (metn.length > 2 ? W * 0.085 : metn.length > 1 ? W * 0.105 : W * 0.125) + "px/" + bh + "px Roboto,Arial,sans-serif;" +
+      "text-shadow:0 0 " + W * 0.012 + "px rgba(0,0,0,.7),0 " + W * 0.006 + "px " + W * 0.012 + "px rgba(0,0,0,.6);";
   });
 }
 
@@ -175,7 +183,7 @@ function sapla() {
   });
   badgeYenile();
 }
-setInterval(sapla, 1000);
+setInterval(sapla, 500);
 
 function temizleUid(uid) {
   document.querySelectorAll('.opus-qat-layer[data-uid="' + String(uid) + '"]').forEach((L) => {
@@ -205,6 +213,7 @@ function at(o) {
   document.body.appendChild(fly);
 
   pending[uid] = (pending[uid] || 0) + 1;
+  badgeYenile();
 
   const t1 = gec <= CFG.SES_UCUS_GECIKME + 300 ? sesCal(CFG.sesUcus, CFG.SES_UCUS_GECIKME - gec) : 0;
   const t2 = gec <= CFG.UCUS_MS + CFG.SES_DUSME_GECIKME + 300
@@ -290,6 +299,12 @@ function yigimIsle(snap) {
 const yigimRef = ref(rtdb, yigimYol);
 onChildAdded(yigimRef, yigimIsle);
 onChildChanged(yigimRef, yigimIsle);
+onValue(yigimRef, (snap) => {                       // sayğac üçün tam siyahı (sığorta)
+  const hamisi = snap.val() || {};
+  Object.keys(data).forEach((k) => { if (!hamisi[k]) delete data[k]; });
+  Object.keys(hamisi).forEach((k) => { if (hamisi[k] && hamisi[k].tip === "opus") data[k] = hamisi[k]; });
+  badgeYenile();
+});
 onChildRemoved(yigimRef, (snap) => {
   const uid = snap.key;
   delete data[uid];
