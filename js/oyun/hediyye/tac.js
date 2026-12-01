@@ -296,5 +296,43 @@
   global.Tac = Tac;
   global.HEDIYYELER = global.HEDIYYELER || {};
   global.HEDIYYELER[CONFIG.id] = Tac;
-  if (typeof module !== 'undefined' && module.exports) module.exports = Tac;
+
+  // ---- pencere.js ilə inteqrasiya ----
+  function menimUid() {
+    try {
+      var c = JSON.parse(localStorage.getItem('currentUser'));
+      return c && c.docId ? String(c.docId) : null;
+    } catch (e) { return null; }
+  }
+  function yerTap(uid) {
+    if (uid == null) return null;
+    return document.querySelector('.yer.dolu[data-uid="' + String(uid).replace(/"/g, '') + '"]');
+  }
+  function avatarOf(el) { return el ? (el.querySelector('img') || el) : null; }
+
+  function hediyyeGonder(oyuncu, opts) {
+    var say = (opts && opts.say) || 1;
+    var kime = avatarOf(yerTap(oyuncu && oyuncu.uid));
+    if (!kime) { console.warn('Tac: alan oyunçunun yeri tapılmadı', oyuncu); return; }
+    var kimdenEl = yerTap(menimUid());
+    var kimden = avatarOf(kimdenEl) ||
+      { left: innerWidth / 2, top: innerHeight * 0.6, width: 0, height: 0 };
+    for (var i = 0; i < say; i++) {
+      (function (n) {
+        setTimeout(function () { gonder({ kimden: kimden, kime: kime }); }, n * 600);
+      })(i);
+    }
+  }
+
+  var qeyd = {
+    id: CONFIG.id,
+    ad: CONFIG.ad,
+    sira: 6,                       // pəncərədə sıra (kiçik = əvvəl)
+    sekil: CONFIG.sekil,
+    qiymet: CONFIG.qiymet,
+    gonder: hediyyeGonder
+  };
+  yukle();
+  if (typeof global.HediyyeElaveEt === 'function') global.HediyyeElaveEt(qeyd);
+  else (global.HediyyelerBaza = global.HediyyelerBaza || []).push(qeyd);
 })(typeof window !== 'undefined' ? window : this);
