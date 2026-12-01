@@ -6,6 +6,7 @@
    2) Ürək çıxılması alınmasa (məs. Firestore kvota xətası) yayım geri alınır,
       ürək çıxılmayıbsa "geri qaytarma" da edilmir.
    3) Oyunçunun şəkli üzərinə başqa hədiyyə düşəndə öpüşlər tədricən solur.
+   4) Çoxlu öpüş atılanda hamısı qalır, ən əvvəl atılandan başlayaraq solur.
    ===================================================================== */
 import { rtdb, fsdb } from "../../core/firebase.js";
 import { MASA_NOMRESI } from "../../core/config.js";
@@ -38,10 +39,9 @@ const CFG = {
   OLCU_KICILME_SON: 0.96,
   ROT_BAS: 7,
   ROT_SON: 89,
-  SOLMA_GECIKME: 7900,
+  MAKS_QALAN: 5,
+  SOLMA_GECIKME: 14000,
   SOLMA_MS: 2000,
-  // Başqa hədiyyə (pomidor, tac və s.) atılandan neçə ms sonra öpüşlər solmağa başlasın
-  // (başqa hədiyyənin uçuş müddətinə yaxın qoy ki, düşəndə solsun)
   DIGER_QONMA_MS: 4870,
   QONMA_KENAR: 0.16,
   Z: 99999
@@ -187,40 +187,60 @@ function izlemeyeElaveEt(el, uid, to, pos) {
   if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
 }
 
-// köhnə öpüşlər: bir neçə saniyə sonra tədricən solur
+// tək bir öpüşü ömrü bitəndə tədricən soldur
 function solsun(s) {
   if (s.__solma) return;
   s.__solma = setTimeout(() => {
+    if (s.__solur) return;
+    s.__solur = true;
+    s.style.transition = "opacity " + CFG.SOLMA_MS + "ms linear";
     s.style.opacity = "0";
     setTimeout(() => { if (s.parentNode) s.parentNode.removeChild(s); }, CFG.SOLMA_MS + 60);
   }, CFG.SOLMA_GECIKME);
 }
 
-// başqa hədiyyə düşəndə: gözləmədən, tədricən solsun
+// gözləmədən, tədricən solsun
 function solsunDerhal(s) {
-  if (s.__solmaDerhal) return;
-  s.__solmaDerhal = true;
+  if (s.__solur) return;
+  s.__solur = true;
   if (s.__solma) clearTimeout(s.__solma);
-  s.__solma = 1; // solsun() yenidən planlamasın
+  s.__solma = 1;
   s.style.transition = "opacity " + CFG.SOLMA_MS + "ms linear";
   s.style.opacity = "0";
   setTimeout(() => { if (s.parentNode) s.parentNode.removeChild(s); }, CFG.SOLMA_MS + 60);
 }
 
+// limit (MAKS_QALAN) aşanda ən əvvəl atılan 1-ci öpüşdən başlayaraq tədricən soldur
+function enKohneOpusuSoldur(sUid) {
+  if (!sUid) return;
+  const list = document.querySelectorAll('.opus-stk[data-opus-uid="' + sUid + '"]');
+  const aktivler = [];
+  for (let i = 0; i < list.length; i++) {
+    if (!list[i].__solur) aktivler.push(list[i]);
+  }
+  while (aktivler.length > CFG.MAKS_QALAN) {
+    const enKohne = aktivler.shift();
+    solsunDerhal(enKohne);
+  }
+}
+
+// başqa hədiyyə düşəndə öpüşləri ən əvvəl atılandan başlayaraq pilləli soldur
 function solsunUid(uid) {
   if (uid == null) return;
   const sUid = String(uid).replace(/"/g, "");
-  document.querySelectorAll('.opus-stk[data-opus-uid="' + sUid + '"]').forEach(solsunDerhal);
+  const list = document.querySelectorAll('.opus-stk[data-opus-uid="' + sUid + '"]');
+  let novbe = 0;
+  list.forEach((s) => {
+    if (s.__solur) return;
+    setTimeout(() => solsunDerhal(s), novbe * 350);
+    novbe++;
+  });
 }
 
 function qon(to, uid, pos) {
   const sUid = uid != null ? String(uid) : "";
   const hedefEl = sUid ? (avatarTap(sUid) || fotoOf(to)) : fotoOf(to);
   if (!hedefEl) return;
-
-  if (sUid) {
-    document.querySelectorAll('.opus-stk[data-opus-uid="' + sUid + '"]').forEach(solsun);
-  }
 
   const r = hedefEl.getBoundingClientRect();
   const w = (r.width || 80) * CFG.OLCU_QONMUS;
@@ -229,7 +249,10 @@ function qon(to, uid, pos) {
   s.src = CFG.img;
   s.draggable = false;
   s.className = "hed-stk opus-stk";
-  if (sUid) s.dataset.opusUid = sUid;
+  if (sUid) {
+    s.dataset.opusUid = sUid;
+    s.setAttribute("data-yapisan-uid", sUid);
+  }
   s.style.cssText =
     "position:fixed;pointer-events:none;user-select:none;-webkit-user-drag:none;z-index:55;" +
     "left:" + (r.left + r.width * pos.x) + "px;top:" + (r.top + r.height * pos.y) + "px;" +
@@ -239,6 +262,24 @@ function qon(to, uid, pos) {
   document.body.appendChild(s);
 
   izlemeyeElaveEt(s, sUid || null, hedefEl, pos);
+
+  // Hər öpüş öz ömrü bitəndə tədricən solsun, çoxlu atılanda ən əvvəlki 1-ci solsun
+  solsun(s);
+  if (sUid) {
+    enKohneOpusuSoldur(sUid);
+    // Şəkildəki başqa növ hədiyyələri (pomidor, gül və s.) tədricən soldur
+    if (window.SekilHediyyeSolsun) {
+      document.querySelectorAll('[data-yapisan-uid="' + sUid + '"]:not(.opus-stk)').forEach((el, idx) => {
+        if (el.__solur) return;
+        el.__solur = true;
+        setTimeout(() => {
+          el.style.transition = "opacity 2.5s linear";
+          el.style.opacity = "0";
+          setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2560);
+        }, idx * 350);
+      });
+    }
+  }
 }
 
 function temizleUid(uid) {
@@ -376,8 +417,7 @@ if (!window.__opusYigimDinleyici) {
   });
 }
 
-// Başqa hədiyyə faylları istəsə, düşəndə bu event-i göndərə bilər:
-// window.dispatchEvent(new CustomEvent("hediyyeQondu", { detail: { uid } }))
+// Başqa hədiyyə faylları düşəndə bu event-i və ya SekilHediyyeQondu-nu çağıra bilər
 window.addEventListener("hediyyeQondu", (e) => {
   if (e.detail && e.detail.uid != null) solsunUid(e.detail.uid);
 });
@@ -443,10 +483,9 @@ function gonder(oyuncu, opts) {
       });
 
       Promise.allSettled([urek, yayin]).then(([u, y]) => {
-        if (u.status !== "fulfilled") return; // yuxarıda işlənib
+        if (u.status !== "fulfilled") return;
 
         if (y.status === "rejected") {
-          // ürək çıxılıb amma yayım alınmayıb → qaytar
           urekQaytar(gonderenUid, CFG.qiymet);
           if (ucus) ucus.dayandir();
           const e = y.reason;
