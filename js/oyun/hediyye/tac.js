@@ -22,12 +22,15 @@
  *   Tac.uidGonder(gonderenUid, alanUid);
  *
  * Tac oyunçunun üstündə SABİT durur (yırğalanmır). Butulka fırlananda oyunçu
- * ortaya çıxsa, tac onun avatarını izləyib onunla gedir.
+ * ortaya çıxsa, tac onun avatarını izləyib onunla gedir (eyni şəkli göstərən
+ * görünən elementi tapır; lazım olsa CONFIG.ortaSecici ilə dəqiq selektor verilir).
+ * Tacın yeri və ölçüsü avatarın ENİNƏ görə hesablanır (3-cü skrinşot referansı).
  */
 (function (global) {
   'use strict';
 
   var REF_W = 1080; // videonun en ölçüsü - bütün px dəyərləri buna görədir
+  var AV_REF = 180; // avatarın 1080 en referansında eni (avatarın eni ölçülə bilməyəndə ehtiyat)
 
   var CONFIG = {
     id: 'tac',
@@ -47,7 +50,7 @@
 
     // --- uçuş ---
     baslangicOfset: [-15, -14],                  // göndərənin avatar mərkəzindən
-    bitisOfset: [5, 5],                          // alanın avatarının SOL-ÜST küncündən
+    bitisOfset: [0.075, -0.010],                 // tacın MƏRKƏZİ alanın avatarının SOL-ÜST küncündən (avatar ENİNƏ nisbətdə)
     uctuSesGecikme: 0.20,                        // uçuş səsi başlama (san)
     dusmeSesGecikme: 5.10,                       // düşmə səsi (san)
     ucusMuddeti: 4.95,                           // san  (3.75s -> 8.70s videoda)
@@ -55,7 +58,8 @@
     // --- oyunçuda qalma ---
     qalmaMuddeti: 0,                             // 0 = həmişə qalır (yeni tac gələnə / oyunçu çıxana qədər); >0 = san
     solmaMuddeti: 1.0,                           // sonra yavaş-yavaş itir (san)
-    bitisOlcu: 98, bitisBucaq: -45,              // oyunçu üstündəki ölçü və əyilmə
+    // 3-cü skrinşotdan ölçülüb: tac eni = avatar eni x 0.469, əyilmə -45° (referansla eyni çıxdı)
+    bitisOlcu: 0.469, bitisBucaq: -45,           // oyunçu üstündəki ölçü (avatar ENİNƏ nisbətdə) və əyilmə
     yelleme: 0, yellemePeriod: 2.4,              // yuxarı-aşağı yırğalanma (px, san). 0 = sabit durur
 
     // --- oyunçunu izləmə (yer dəyişəndə / butulka fırlananda ortaya çıxanda) ---
@@ -184,15 +188,17 @@
     yukle(); qurCanvas();
     var k = innerWidth / REF_W;
     var a = rect(opt.kimden), b = rect(opt.kime);
+    var aw = b.width > 0 ? b.width : AV_REF * k;   // alan avatarın eni
     var h = {
       k: k,
       sx: a.left + a.width / 2 + CONFIG.baslangicOfset[0] * k,
       sy: a.top + a.height / 2 + CONFIG.baslangicOfset[1] * k,
-      ex: b.left + CONFIG.bitisOfset[0] * k,
-      ey: b.top + CONFIG.bitisOfset[1] * k,
+      ex: b.left + CONFIG.bitisOfset[0] * aw,
+      ey: b.top + CONFIG.bitisOfset[1] * aw,
       hedef: opt.kime, uid: opt.kimeUid, yok: 0, t: 0, ulduzlar: [], emitAcc: 0, burstAcc: 0,
       s1: false, s2: false, fadeBaslat: null, olu: false, resolve: null,
-      refW: 0, sc: 1, px: null, py: null          // izləmə: avatar eni (istinad), miqyas, hazırkı mövqe
+      av: aw, px: null, py: null,                 // izləmə: avatar eni, hazırkı mövqe
+      src: srcOf(opt.kime), orta: null, araT: 0   // ortaya çıxanda eyni şəkli göstərən elementi tapmaq üçün
     };
     // eyni oyunçuda köhnə tac varsa - yeni uçuşdan 0.5 san sonra solmağa başlasın
     aktiv.forEach(function (o) {
@@ -225,14 +231,20 @@
 
     // alan oyunçunun avatarını hər kadrda izlə
     // (yer dəyişsə və ya butulka fırlananda ortaya çıxsa, tac da onunla gedir)
-    var kimeEl = h.uid != null ? avatarGorunen(h.uid) : h.hedef;
+    var kimeEl = null;
+    if (h.uid != null) {
+      kimeEl = avatarGorunen(h.uid);              // öz yerində (və ya data-uid ilə ortada) görünür
+      if (kimeEl) { var sr = srcOf(kimeEl); if (sr) h.src = sr; }
+      else kimeEl = ortaTap(h);                   // yerindən yoxa çıxıb: ortada eyni şəkli göstərən elementi tap
+    } else {
+      kimeEl = h.hedef;
+    }
     if (kimeEl && kimeEl.isConnected !== false) {
       var br = rect(kimeEl);
       if (br.width > 0 || h.uid == null) {
-        if (!h.refW && br.width > 0) h.refW = br.width;
-        h.sc = (h.refW && br.width > 0) ? Math.max(0.5, Math.min(3, br.width / h.refW)) : 1;
-        h.ex = br.left + C.bitisOfset[0] * k * h.sc;
-        h.ey = br.top + C.bitisOfset[1] * k * h.sc;
+        h.av = br.width > 0 ? br.width : AV_REF * k;
+        h.ex = br.left + C.bitisOfset[0] * h.av;
+        h.ey = br.top + C.bitisOfset[1] * h.av;
         h.yok = 0;
       }
     } else if (h.uid != null) {
@@ -252,7 +264,8 @@
 
     if (qeyd) {                               // uçuş
       x = lerp(h.sx, h.ex, qeyd[1]); y = lerp(h.sy, h.ey, qeyd[1]);
-      w = qeyd[2] * k * h.sc; rot = qeyd[3];
+      // uçuşun sonunda ölçü yavaş-yavaş oyunçu üstündəki ölçüyə keçir (tullanma olmasın)
+      w = qeyd[2] * k * lerp(1, (C.bitisOlcu * h.av) / (KF[KF.length - 1][2] * k), qeyd[1]); rot = qeyd[3];
       h.emitAcc += dt * C.iz.saniyede;
       while (h.emitAcc >= 1) { h.emitAcc--; dogur(h, x, y, k, C.iz, C.iz.omur, C.reng, 2 * k); }
     } else {                                  // oyunçu üstündə
@@ -270,7 +283,7 @@
       }
       x = h.px; y = h.py;
 
-      w = C.bitisOlcu * k * h.sc; rot = C.bitisBucaq;
+      w = C.bitisOlcu * h.av; rot = C.bitisBucaq;
       if (q < C.partlayis.muddet) {           // düşmə partlayışı
         h.burstAcc += dt * C.partlayis.saniyede;
         while (h.burstAcc >= 1) {
@@ -360,13 +373,56 @@
   }
   function avatarOf(el) { return el ? (el.querySelector('img') || el) : null; }
 
-  // element ekranda həqiqətən görünür?
+  // element ekranda həqiqətən görünür? (özü və üst elementləri: display, visibility, opacity, ekran daxili)
   function gorunur(el) {
     if (!el || el.isConnected === false) return false;
     var r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return false;
-    var cs = global.getComputedStyle(el);
-    return cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) > 0.05;
+    if (r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return false;
+    var op = 1, p = el, n = 0;
+    while (p && n++ < 8) {
+      var cs = global.getComputedStyle(p);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+      var o = parseFloat(cs.opacity);
+      if (!isNaN(o)) op *= o;
+      if (op < 0.05) return false;
+      p = p.parentElement;
+    }
+    return true;
+  }
+
+  // avatar img-dirsə şəkil ünvanı
+  function srcOf(el) {
+    if (!el || el.tagName !== 'IMG') return '';
+    return el.currentSrc || el.src || '';
+  }
+  // eyni şəkil ünvanını tanımaq üçün (sorğu hissəsi/token fərqi nəzərə alınmır)
+  function srcAnahtar(s) {
+    if (!s) return '';
+    if (s.indexOf('data:') === 0) return 'd' + s.length + ':' + s.slice(-48);
+    try { var u = new global.URL(s, global.location.href); return u.origin + u.pathname; } catch (e) { return s; }
+  }
+
+  // Oyunçu öz yerindən yoxa çıxıbsa (butulka fırlananda ortaya çıxıb), ortada EYNİ ŞƏKLİ göstərən
+  // görünən elementi tapır. Ölçüsü köhnə avatara yaxın olan seçilir (çat/pəncərə şəkilləri düşmür).
+  function ortaTap(h) {
+    if (h.orta && gorunur(h.orta)) return h.orta;
+    h.orta = null;
+    var now = performance.now();
+    if (now - h.araT < 100 || !h.src) return null;       // hər kadrda yox, ~10 dəfə/san axtar
+    h.araT = now;
+    var key = srcAnahtar(h.src), best = null, bd = 1e9;
+    var list = document.querySelectorAll('img');
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      if (srcAnahtar(el.currentSrc || el.src) !== key || !gorunur(el)) continue;
+      var w = el.getBoundingClientRect().width;
+      if (h.av && (w < h.av * 0.6 || w > h.av * 1.8)) continue;
+      var d = Math.abs(w - (h.av || w));
+      if (d < bd) { bd = d; best = el; }
+    }
+    h.orta = best;
+    return best;
   }
 
   // Oyunçunun HAZIRDA GÖRÜNƏN avatarı: ortaya çıxıbsa ortadakı, yoxsa öz yerindəki.
