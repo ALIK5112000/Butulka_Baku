@@ -50,8 +50,9 @@
     // --- uçuş ---
     baslangicOfset: [-15, -14],                  // göndərənin avatar mərkəzindən
     // Tacın MƏRKƏZİ alanın fotosunun SOL-ÜST küncündən (foto ENİNƏ nisbətdə).
-    // Referans skrinşotdan ölçülüb: tac fotonun sol-üst küncündədir, yarısı fotonun üstünə çıxır.
-    bitisOfset: [0.024, 0.028],
+    // Referans skrinşotla bizim oyunun skrinşotu üç nöqtə ilə (göy daş, sol və sağ firuzə daşlar) tutuşdurulub:
+    // tacın mərkəzi fotonun sol-üst küncündən bir az xaricdədir (mənfi = fotonun kənarından çölə).
+    bitisOfset: [-0.021, -0.018],
     uctuSesGecikme: 0.20,                        // uçuş səsi başlama (san)
     dusmeSesGecikme: 5.10,                       // düşmə səsi (san)
     ucusMuddeti: 4.95,                           // san  (3.75s -> 8.70s videoda)
@@ -61,7 +62,7 @@
     solmaMuddeti: 1.0,                           // sonra yavaş-yavaş itir (san)
     // oyunçu üstündəki ölçü (foto ENİNƏ nisbətdə) və əyilmə.
     // Əyilməni dəyişmək istəsən YALNIZ bitisBucaq-ı dəyiş (mənfi = sola əyilir).
-    bitisOlcu: 0.469, bitisBucaq: -30,
+    bitisOlcu: 0.469, bitisBucaq: -45,
     yelleme: 0, yellemePeriod: 2.4,              // yuxarı-aşağı yırğalanma (px, san). 0 = sabit durur
 
     // --- oyunçunu izləmə ---
