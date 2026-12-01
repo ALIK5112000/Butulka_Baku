@@ -16,6 +16,13 @@
  *
  *   // 3) Oyunçudakı tacı götürmək (məs. oyunçu çıxanda)
  *   Tac.temizle(alanAvatarEl);
+ *
+ *   // 4) Başqa oyunçunun göndərdiyi tacı bu ekranda da göstərmək (hamıya görünsün)
+ *   //    Firebase-dən "tac göndərildi" hadisəsi gələndə çağırılır:
+ *   Tac.uidGonder(gonderenUid, alanUid);
+ *
+ * Tac oyunçunun üstündə SABİT durur (yırğalanmır). Butulka fırlananda oyunçu
+ * ortaya çıxsa, tac onun avatarını izləyib onunla gedir.
  */
 (function (global) {
   'use strict';
@@ -49,7 +56,16 @@
     qalmaMuddeti: 0,                             // 0 = həmişə qalır (yeni tac gələnə / oyunçu çıxana qədər); >0 = san
     solmaMuddeti: 1.0,                           // sonra yavaş-yavaş itir (san)
     bitisOlcu: 98, bitisBucaq: -45,              // oyunçu üstündəki ölçü və əyilmə
-    yelleme: 3, yellemePeriod: 2.4,              // yuxarı-aşağı yırğalanma (px, san)
+    yelleme: 0, yellemePeriod: 2.4,              // yuxarı-aşağı yırğalanma (px, san). 0 = sabit durur
+
+    // --- oyunçunu izləmə (yer dəyişəndə / butulka fırlananda ortaya çıxanda) ---
+    izle: { sicrayis: 28, suret: 16 },           // sıçrayış həddi (px) və yumşaq keçid sürəti
+    yokGecikme: 1,                               // oyunçunun yeri tamam yoxdursa, tac bu qədər san sonra silinir
+
+    // Ortaya çıxan oyunçunun avatarı ayrı elementdirsə, onun CSS selektorunu bura yaz.
+    // {uid} oyunçunun id-si ilə əvəz olunur. Məs.: ['.orta-oyuncu[data-uid="{uid}"]']
+    // Boş qalsa, .yer[data-uid] elementləri arasından gözə görünən (sonuncu) götürülür.
+    ortaSecici: [],
 
     // --- ulduz izi ---
     iz: { saniyede: 30, omur: 1.2, min: 14, max: 34 },
@@ -175,7 +191,8 @@
       ex: b.left + CONFIG.bitisOfset[0] * k,
       ey: b.top + CONFIG.bitisOfset[1] * k,
       hedef: opt.kime, uid: opt.kimeUid, yok: 0, t: 0, ulduzlar: [], emitAcc: 0, burstAcc: 0,
-      s1: false, s2: false, fadeBaslat: null, olu: false, resolve: null
+      s1: false, s2: false, fadeBaslat: null, olu: false, resolve: null,
+      refW: 0, sc: 1, px: null, py: null          // izləmə: avatar eni (istinad), miqyas, hazırkı mövqe
     };
     // eyni oyunçuda köhnə tac varsa - yeni uçuşdan 0.5 san sonra solmağa başlasın
     aktiv.forEach(function (o) {
@@ -206,16 +223,25 @@
   function ciz(h, dt) {
     var C = CONFIG, k = h.k, t = h.t, T = C.ucusMuddeti;
 
-    // alan oyunçunun avatarını hər kadrda izlə (yer dəyişsə tac da onunla gedir)
-    var kimeEl = h.uid != null ? avatarOf(yerTap(h.uid)) : h.hedef;
+    // alan oyunçunun avatarını hər kadrda izlə
+    // (yer dəyişsə və ya butulka fırlananda ortaya çıxsa, tac da onunla gedir)
+    var kimeEl = h.uid != null ? avatarGorunen(h.uid) : h.hedef;
     if (kimeEl && kimeEl.isConnected !== false) {
       var br = rect(kimeEl);
       if (br.width > 0 || h.uid == null) {
-        h.ex = br.left + C.bitisOfset[0] * k; h.ey = br.top + C.bitisOfset[1] * k; h.yok = 0;
+        if (!h.refW && br.width > 0) h.refW = br.width;
+        h.sc = (h.refW && br.width > 0) ? Math.max(0.5, Math.min(3, br.width / h.refW)) : 1;
+        h.ex = br.left + C.bitisOfset[0] * k * h.sc;
+        h.ey = br.top + C.bitisOfset[1] * k * h.sc;
+        h.yok = 0;
       }
     } else if (h.uid != null) {
-      h.yok += dt;
-      if (h.yok > 1) { h.olu = true; return; }   // oyunçu masadan çıxıb
+      if (yerTap(h.uid)) {
+        h.yok = 0;                                // yer var, sadəcə hazırda gizlidir - son mövqedə qalır
+      } else {
+        h.yok += dt;
+        if (h.yok > C.yokGecikme) { h.olu = true; return; }   // oyunçu masadan çıxıb
+      }
     }
 
     if (!h.s1 && t >= C.uctuSesGecikme) { h.s1 = true; ses('sesUcus'); }
@@ -226,13 +252,25 @@
 
     if (qeyd) {                               // uçuş
       x = lerp(h.sx, h.ex, qeyd[1]); y = lerp(h.sy, h.ey, qeyd[1]);
-      w = qeyd[2] * k; rot = qeyd[3];
+      w = qeyd[2] * k * h.sc; rot = qeyd[3];
       h.emitAcc += dt * C.iz.saniyede;
       while (h.emitAcc >= 1) { h.emitAcc--; dogur(h, x, y, k, C.iz, C.iz.omur, C.reng, 2 * k); }
     } else {                                  // oyunçu üstündə
       var q = t - T;
-      x = h.ex; y = h.ey + Math.sin(q * 6.2832 / C.yellemePeriod) * C.yelleme * k;
-      w = C.bitisOlcu * k; rot = C.bitisBucaq;
+      var tx = h.ex, ty = h.ey + Math.sin(q * 6.2832 / C.yellemePeriod) * C.yelleme * k;
+
+      // mövqe: avatar yerində hərəkət edirsə tam izləyir; ortaya "tullananda" yumşaq keçir
+      if (h.px == null) { h.px = tx; h.py = ty; }
+      var ddx = tx - h.px, ddy = ty - h.py;
+      if (Math.sqrt(ddx * ddx + ddy * ddy) > C.izle.sicrayis * k) {
+        var f = 1 - Math.exp(-dt * C.izle.suret);
+        h.px += ddx * f; h.py += ddy * f;
+      } else {
+        h.px = tx; h.py = ty;
+      }
+      x = h.px; y = h.py;
+
+      w = C.bitisOlcu * k * h.sc; rot = C.bitisBucaq;
       if (q < C.partlayis.muddet) {           // düşmə partlayışı
         h.burstAcc += dt * C.partlayis.saniyede;
         while (h.burstAcc >= 1) {
@@ -248,8 +286,8 @@
     for (var i = h.ulduzlar.length - 1; i >= 0; i--) {
       var s = h.ulduzlar[i]; s.t += dt;
       if (s.t >= s.omur) { h.ulduzlar.splice(i, 1); continue; }
-      var f = 1 - s.t / s.omur;
-      ulduz(s.x, s.y, s.r * Math.pow(f, 0.8), s.rot + s.t * s.sp, s.c, Math.min(1, f * 1.6));
+      var fs = 1 - s.t / s.omur;
+      ulduz(s.x, s.y, s.r * Math.pow(fs, 0.8), s.rot + s.t * s.sp, s.c, Math.min(1, fs * 1.6));
     }
 
     // tac
@@ -322,13 +360,52 @@
   }
   function avatarOf(el) { return el ? (el.querySelector('img') || el) : null; }
 
+  // element ekranda həqiqətən görünür?
+  function gorunur(el) {
+    if (!el || el.isConnected === false) return false;
+    var r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return false;
+    var cs = global.getComputedStyle(el);
+    return cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) > 0.05;
+  }
+
+  // Oyunçunun HAZIRDA GÖRÜNƏN avatarı: ortaya çıxıbsa ortadakı, yoxsa öz yerindəki.
+  function avatarGorunen(uid) {
+    if (uid == null) return null;
+    var s = String(uid).replace(/"/g, '');
+    var i, av, list;
+
+    // 1) ortaya çıxan oyunçunun ayrıca elementi (CONFIG.ortaSecici ilə göstərilib)
+    for (i = 0; i < CONFIG.ortaSecici.length; i++) {
+      list = document.querySelectorAll(CONFIG.ortaSecici[i].replace(/\{uid\}/g, s));
+      for (var j = list.length - 1; j >= 0; j--) {
+        av = avatarOf(list[j]);
+        if (gorunur(av)) return av;
+      }
+    }
+
+    // 2) yer elementləri: eyni oyunçudan bir neçəsi görünürsə (ortadakı kopya), sonuncu götürülür
+    var secilen = null;
+    list = document.querySelectorAll('.yer[data-uid="' + s + '"]');
+    for (i = 0; i < list.length; i++) {
+      av = avatarOf(list[i]);
+      if (gorunur(av)) secilen = av;
+    }
+    return secilen;
+  }
+
+  // gizli olsa belə yerini tapmağa çalışır (göndərmə anında)
+  function avatarUid(uid) {
+    return avatarGorunen(uid) || avatarOf(yerTap(uid));
+  }
+
   function hediyyeGonder(oyuncu, opts) {
     var say = (opts && opts.say) || 1;
-    var kime = avatarOf(yerTap(oyuncu && oyuncu.uid));
+    var kime = avatarUid(oyuncu && oyuncu.uid);
     var kimeUid = oyuncu && oyuncu.uid;
     if (!kime) { console.warn('Tac: alan oyunçunun yeri tapılmadı', oyuncu); return; }
-    var kimdenEl = yerTap(menimUid());
-    var kimden = avatarOf(kimdenEl) ||
+    var gonderenUid = (opts && opts.kimdenUid != null) ? opts.kimdenUid : menimUid();
+    var kimden = avatarUid(gonderenUid) ||
       { left: innerWidth / 2, top: innerHeight * 0.6, width: 0, height: 0 };
     for (var i = 0; i < say; i++) {
       (function (n) {
@@ -336,6 +413,11 @@
       })(i);
     }
   }
+
+  // Başqa oyunçunun göndərdiyi tacı bu ekranda göstərmək üçün (Firebase hadisəsi gələndə)
+  Tac.uidGonder = function (kimdenUid, kimeUid, say) {
+    hediyyeGonder({ uid: kimeUid }, { kimdenUid: kimdenUid, say: say || 1 });
+  };
 
   var qeyd = {
     id: CONFIG.id,
