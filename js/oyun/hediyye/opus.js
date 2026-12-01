@@ -1,5 +1,5 @@
 /* =====================================================================
-   opus.js — "Öpüş" hədiyyəsi (tam versiya — +1 dəqiq sayğac)
+   opus.js — "Öpüş" hədiyyəsi (tam versiya — hamıda canlı + gül kimi sürətli)
    ===================================================================== */
 import { rtdb, fsdb } from "../../core/firebase.js";
 import { MASA_NOMRESI } from "../../core/config.js";
@@ -34,7 +34,7 @@ const CFG = {
   ROT_SON: 89,
   SOLMA_GECIKME: 7900,
   SOLMA_MS: 2000,
-  QONMA_KENAR: 0.15,
+  QONMA_KENAR: 0.16,
   Z: 99999
 };
 
@@ -53,9 +53,77 @@ const rastgele = () => {
 let offset = 0;
 onValue(ref(rtdb, ".info/serverTimeOffset"), (s) => { offset = Number(s.val()) || 0; });
 
-// ---------- oyunçu şəkli (.yer > .foto) ----------
-const yerTap = (uid) => (uid == null ? null : document.querySelector('.yer.dolu[data-uid="' + String(uid) + '"]'));
-const sekilTap = (yer) => (yer ? yer.querySelector(".foto") || yer : null);
+// ---------- oyunçu fotosunu tap (.orta və ya .yer > .foto) ----------
+function fotoOf(el) {
+  if (!el) return null;
+  if (el.classList && el.classList.contains("foto")) return el;
+  return el.querySelector(".foto") || el;
+}
+
+function gorunur(el) {
+  if (!el || el.isConnected === false) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width < 4 || r.height < 4) return false;
+  if (r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return false;
+  let p = el, n = 0;
+  while (p && n++ < 8) {
+    const cs = getComputedStyle(p);
+    if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) return false;
+    p = p.parentElement;
+  }
+  return true;
+}
+
+function sekilUrl(el) {
+  if (!el) return "";
+  if (el.tagName === "IMG") return el.currentSrc || el.src || "";
+  const b = (el.style && el.style.backgroundImage) || getComputedStyle(el).backgroundImage || "";
+  const m = /url\((['"]?)(.*?)\1\)/.exec(b);
+  return m ? m[2] : "";
+}
+
+function eyniSekil(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length < 8 || b.length < 8) return false;
+  return a.slice(-b.length) === b || b.slice(-a.length) === a;
+}
+
+const yerTap = (uid) => (uid == null ? null : document.querySelector('.yer.dolu[data-uid="' + String(uid).replace(/"/g, "") + '"]'));
+
+function avatarTap(uid) {
+  if (uid == null) return null;
+  const s = String(uid).replace(/"/g, "");
+
+  // 1) Ortada data-uid ilə olan oyunçu
+  const ortaList = document.querySelectorAll('.orta[data-uid="' + s + '"]');
+  for (let i = ortaList.length - 1; i >= 0; i--) {
+    const ofoto = fotoOf(ortaList[i]);
+    if (gorunur(ofoto)) return ofoto;
+  }
+
+  // 2) Ortada data-uid yoxdursa, şəklinə görə .orta içindən tap
+  const yerEl = yerTap(s);
+  if (yerEl) {
+    const yerSekil = sekilUrl(fotoOf(yerEl));
+    if (yerSekil) {
+      const butunOrta = document.querySelectorAll("#masa .orta");
+      for (let j = butunOrta.length - 1; j >= 0; j--) {
+        const mf = fotoOf(butunOrta[j]);
+        if (gorunur(mf) && eyniSekil(sekilUrl(mf), yerSekil)) return mf;
+      }
+    }
+  }
+
+  // 3) Öz oturduğu yerin .foto elementi
+  const yerList = document.querySelectorAll('.yer[data-uid="' + s + '"]');
+  for (let k = yerList.length - 1; k >= 0; k--) {
+    const yf = fotoOf(yerList[k]);
+    if (gorunur(yf)) return yf;
+  }
+
+  return yerEl ? fotoOf(yerEl) : null;
+}
 
 // ---------- səs ----------
 const sesKes = {};
@@ -75,30 +143,39 @@ try {
   [CFG.sesUcus, CFG.sesDusme].forEach((u) => { const a = new Audio(u); a.preload = "auto"; sesKes[u] = a; });
 } catch (e) {}
 
-// ---------- şəkil üzərində qat (stikerlər) ----------
-function qat(to, uid) {
-  const par = to.parentElement || document.body;
-  if (getComputedStyle(par).position === "static") par.style.position = "relative";
-  let L = null;
-  for (const c of par.children) {
-    if (c.classList && c.classList.contains("opus-qat-layer") && c.__to === to) { L = c; break; }
+// ---------- qonmuş öpüşləri canlı izləmə (ortaya çıxanda / oturanda) ----------
+const qonmuslar = [];
+let izleRaf = 0;
+
+function izleDongu() {
+  for (let i = qonmuslar.length - 1; i >= 0; i--) {
+    const item = qonmuslar[i];
+    if (!item.el || !item.el.isConnected) {
+      qonmuslar.splice(i, 1);
+      continue;
+    }
+    const hedefEl = item.uid ? avatarTap(item.uid) : item.to;
+    if (!hedefEl || !gorunur(hedefEl)) {
+      item.el.style.visibility = "hidden";
+      continue;
+    }
+    const r = hedefEl.getBoundingClientRect();
+    const w = r.width * CFG.OLCU_QONMUS;
+    item.el.style.visibility = "visible";
+    item.el.style.width = w + "px";
+    item.el.style.left = (r.left + r.width * item.pos.x) + "px";
+    item.el.style.top = (r.top + r.height * item.pos.y) + "px";
   }
-  if (!L) {
-    L = document.createElement("div");
-    L.className = "opus-qat-layer";
-    L.__to = to;
-    L.style.cssText = "position:absolute;pointer-events:none;overflow:visible;z-index:50;";
-    par.appendChild(L);
+  if (qonmuslar.length > 0) {
+    izleRaf = requestAnimationFrame(izleDongu);
+  } else {
+    izleRaf = 0;
   }
-  if (uid != null && L.dataset.uid !== String(uid)) {
-    L.innerHTML = "";
-    L.dataset.uid = String(uid);
-  }
-  L.style.left = to.offsetLeft + "px";
-  L.style.top = to.offsetTop + "px";
-  L.style.width = to.offsetWidth + "px";
-  L.style.height = to.offsetHeight + "px";
-  return L;
+}
+
+function izlemeyeElaveEt(el, uid, to, pos) {
+  qonmuslar.push({ el, uid: uid ? String(uid) : null, to, pos });
+  if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
 }
 
 function solsun(s) {
@@ -110,54 +187,57 @@ function solsun(s) {
 }
 
 function qon(to, uid, pos) {
-  const L = qat(to, uid);
-  L.querySelectorAll(".hed-stk").forEach(solsun);
+  const sUid = uid != null ? String(uid) : "";
+  const hedefEl = sUid ? (avatarTap(sUid) || fotoOf(to)) : fotoOf(to);
+  if (!hedefEl) return;
+
+  if (sUid) {
+    document.querySelectorAll('.opus-stk[data-opus-uid="' + sUid + '"]').forEach(solsun);
+  }
+
+  const r = hedefEl.getBoundingClientRect();
+  const w = (r.width || 80) * CFG.OLCU_QONMUS;
+
   const s = document.createElement("img");
   s.src = CFG.img;
   s.draggable = false;
   s.className = "hed-stk opus-stk";
+  if (sUid) s.dataset.opusUid = sUid;
   s.style.cssText =
-    "position:absolute;pointer-events:none;user-select:none;-webkit-user-drag:none;" +
-    "left:" + pos.x * 100 + "%;top:" + pos.y * 100 + "%;" +
-    "width:" + CFG.OLCU_QONMUS * 100 + "%;height:auto;opacity:1;" +
+    "position:fixed;pointer-events:none;user-select:none;-webkit-user-drag:none;z-index:55;" +
+    "left:" + (r.left + r.width * pos.x) + "px;top:" + (r.top + r.height * pos.y) + "px;" +
+    "width:" + w + "px;height:auto;opacity:1;" +
     "transform:translate(-50%,-50%) rotate(" + CFG.ROT_SON + "deg);" +
     "transition:opacity " + CFG.SOLMA_MS + "ms linear;";
-  L.appendChild(s);
-}
+  document.body.appendChild(s);
 
-const data = {};
-const pending = {};
-function badgeYenile() {
-  document.querySelectorAll(".opus-badge").forEach((b) => b.remove());
+  izlemeyeElaveEt(s, sUid || null, hedefEl, pos);
 }
-
-function sapla() {
-  document.querySelectorAll(".opus-qat-layer").forEach((L) => {
-    const yer = L.parentElement;
-    if (!yer || !yer.dataset.uid || yer.dataset.uid !== L.dataset.uid) L.remove();
-  });
-  badgeYenile();
-}
-setInterval(sapla, 500);
 
 function temizleUid(uid) {
-  document.querySelectorAll('.opus-qat-layer[data-uid="' + String(uid) + '"]').forEach((L) => {
-    L.querySelectorAll(".hed-stk").forEach((s) => { if (s.__solma) clearTimeout(s.__solma); });
-    L.remove();
+  if (uid == null) return;
+  const sUid = String(uid);
+  document.querySelectorAll('.opus-stk[data-opus-uid="' + sUid + '"]').forEach((s) => {
+    if (s.__solma) clearTimeout(s.__solma);
+    if (s.parentNode) s.parentNode.removeChild(s);
   });
 }
 
 // ---------- uçuş ----------
 function at(o) {
   o = o || {};
-  const to = typeof o.to === "string" ? document.querySelector(o.to) : o.to;
-  const from = typeof o.from === "string" ? document.querySelector(o.from) : o.from;
-  if (!to) return null;
-  const uid = o.uid != null ? o.uid : (to.parentElement && to.parentElement.dataset.uid);
+  const uid = o.uid != null ? String(o.uid) : null;
+  const toEl = typeof o.to === "string" ? document.querySelector(o.to) : o.to;
+  const fromEl = typeof o.from === "string" ? document.querySelector(o.from) : o.from;
+
+  const getHedefEl = () => (uid ? (avatarTap(uid) || fotoOf(toEl)) : fotoOf(toEl));
+  const ilkHedef = getHedefEl();
+  if (!ilkHedef) return null;
+
   const pos = o.x != null && o.y != null ? { x: o.x, y: o.y } : rastgele();
   const gec = Math.max(0, o.gec || 0);
 
-  const fr = (from || to).getBoundingClientRect();
+  const fr = (fromEl || ilkHedef).getBoundingClientRect();
   const sx = fr.left + fr.width / 2, sy = fr.top + fr.height / 2;
 
   const fly = document.createElement("img");
@@ -166,9 +246,6 @@ function at(o) {
   fly.style.cssText =
     "position:fixed;left:0;top:0;pointer-events:none;user-select:none;will-change:transform,opacity;z-index:" + CFG.Z + ";";
   document.body.appendChild(fly);
-
-  pending[uid] = (pending[uid] || 0) + 1;
-  badgeYenile();
 
   const t1 = gec <= CFG.SES_UCUS_GECIKME + 300 ? sesCal(CFG.sesUcus, CFG.SES_UCUS_GECIKME - gec) : 0;
   const t2 = gec <= CFG.UCUS_MS + CFG.SES_DUSME_GECIKME + 300
@@ -182,17 +259,18 @@ function at(o) {
     dayandi = true;
     cancelAnimationFrame(raf);
     if (fly.parentNode) fly.parentNode.removeChild(fly);
-    pending[uid] = Math.max(0, (pending[uid] || 1) - 1);
-    if (qonsun) qon(to, uid, pos);
-    badgeYenile();
+    const sonEl = getHedefEl();
+    if (qonsun && sonEl) qon(sonEl, uid, pos);
   }
 
   function kadr(now) {
     if (dayandi) return;
-    if (!to.isConnected) { clearTimeout(t1); clearTimeout(t2); bitir(false); return; }
+    const curTo = getHedefEl();
+    if (!curTo || !curTo.isConnected) { clearTimeout(t1); clearTimeout(t2); bitir(false); return; }
+
     const age = now - t0;
     const u = clamp(age / CFG.UCUS_MS, 0, 1);
-    const tr = to.getBoundingClientRect();
+    const tr = curTo.getBoundingClientRect();
     const ex = tr.left + pos.x * tr.width, ey = tr.top + pos.y * tr.height;
 
     const p = 1 - (1 - u) * (1 - u);
@@ -201,7 +279,7 @@ function at(o) {
     const k = u <= CFG.OLCU_KICILME_BAS ? CFG.OLCU_UCUS
       : lerp(CFG.OLCU_UCUS, CFG.OLCU_QONMUS,
           clamp((u - CFG.OLCU_KICILME_BAS) / (CFG.OLCU_KICILME_SON - CFG.OLCU_KICILME_BAS), 0, 1));
-    const w = tr.width * k, h = w * EN_HUNDUR;
+    const w = (tr.width || 80) * k, h = w * EN_HUNDUR;
     const g = clamp(age / CFG.GIRIS_MS, 0, 1);
 
     fly.style.width = w + "px";
@@ -220,21 +298,19 @@ function at(o) {
 }
 
 // ---------- Firebase: hamıya göstər ----------
-const seen = {};
+const seenIds = new Set();
 
 function yerGozle(uid, cb, n) {
-  const to = sekilTap(yerTap(uid));
+  const to = avatarTap(uid);
   if (to) return cb(to);
-  if ((n || 0) < 20) setTimeout(() => yerGozle(uid, cb, (n || 0) + 1), 300);
+  if ((n || 0) < 25) setTimeout(() => yerGozle(uid, cb, (n || 0) + 1), 250);
 }
 
 function yigimIsle(snap) {
   const uid = snap.key, v = snap.val();
-  if (!v || v.tip !== "opus") { delete data[uid]; badgeYenile(); return; }
-  data[uid] = v;
-  badgeYenile();
-  if (seen[uid] === v.id) return;
-  seen[uid] = v.id;
+  if (!v || v.tip !== "opus" || !v.id) return;
+  if (seenIds.has(v.id)) return;
+  seenIds.add(v.id);
 
   const age = Math.max(0, Date.now() + offset - (Number(v.t) || Date.now()));
   const pos = { x: Number(v.x), y: Number(v.y) };
@@ -242,11 +318,10 @@ function yigimIsle(snap) {
 
   yerGozle(uid, (to) => {
     if (age < CFG.UCUS_MS + 1000) {
-      const from = sekilTap(yerTap(v.from)) || to;
+      const from = avatarTap(v.from) || to;
       at({ from, to, uid, x: pos.x, y: pos.y, gec: age });
     } else {
       qon(to, uid, pos);
-      badgeYenile();
     }
   });
 }
@@ -256,18 +331,8 @@ if (!window.__opusYigimDinleyici) {
   const yigimRef = ref(rtdb, yigimYol);
   onChildAdded(yigimRef, yigimIsle);
   onChildChanged(yigimRef, yigimIsle);
-  onValue(yigimRef, (snap) => {
-    const hamisi = snap.val() || {};
-    Object.keys(data).forEach((k) => { if (!hamisi[k]) delete data[k]; });
-    Object.keys(hamisi).forEach((k) => { if (hamisi[k] && hamisi[k].tip === "opus") data[k] = hamisi[k]; });
-    badgeYenile();
-  });
   onChildRemoved(yigimRef, (snap) => {
-    const uid = snap.key;
-    delete data[uid];
-    delete seen[uid];
-    temizleUid(uid);
-    badgeYenile();
+    temizleUid(snap.key);
   });
 }
 
@@ -285,46 +350,67 @@ async function urekQaytar(docId, miqdar) {
   try { await updateDoc(doc(fsdb, "users", String(docId)), { hearts: increment(miqdar) }); } catch (e) {}
 }
 
-// ---------- göndər ----------
-let songonder = 0;
-async function gonder(oyuncu) {
+// ---------- göndər (gül kimi dərhal uçur, gözləmə yoxdur) ----------
+function gonder(oyuncu, opts) {
   const me = cariOyuncu();
-  if (!me || !me.docId || !oyuncu || !oyuncu.uid) return;
-  if (String(oyuncu.uid) === String(me.docId)) return;
-  if (!sekilTap(yerTap(oyuncu.uid))) return;
-  const indi = Date.now();
-  if (indi - songonder < 500) return;
-  songonder = indi;
+  if (!me || !me.docId || !oyuncu || !oyuncu.uid) return Promise.resolve();
+  const alanUid = String(oyuncu.uid);
+  const gonderenUid = String(me.docId);
+  if (alanUid === gonderenUid) return Promise.resolve();
 
-  try {
-    await urekCix(me.docId, CFG.qiymet);
-  } catch (e) {
-    toast(e && e.message === "YETERSIZ" ? "Kifayət qədər ürəyiniz yoxdur"
-      : "Ürək çıxılmadı: " + ((e && (e.code || e.message)) || "xəta"));
-    return;
-  }
+  const say = (opts && opts.say) || 1;
 
-  const pos = rastgele();
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  try {
-    await rtTransaction(ref(rtdb, yigimYol + "/" + oyuncu.uid), (cur) => ({
-      tip: "opus", id, from: String(me.docId), x: pos.x, y: pos.y,
-      t: serverTimestamp(),
-      say: (cur && cur.tip === "opus" ? Number(cur.say) || 0 : 0) + 1
-    }), { applyLocally: false });
-
-    // Öpüş şəklə qonanda oyunun sayğacını YALNIZ +1 artır (applyLocally:false ilə təkrarlanmasın)
+  for (let i = 0; i < say; i++) {
     setTimeout(() => {
-      if (!yerTap(oyuncu.uid)) return;
-      rtTransaction(ref(rtdb, opusYol + "/" + oyuncu.uid), (v) => (Number(v) || 0) + 1, { applyLocally: false }).catch(() => {});
-    }, CFG.UCUS_MS);
-  } catch (e) {
-    await urekQaytar(me.docId, CFG.qiymet);
-    toast("Göndərilmədi: " + ((e && (e.code || e.message)) || "xəta"));
+      const to = avatarTap(alanUid);
+      if (!to) return;
+      const from = avatarTap(gonderenUid) || to;
+      const pos = rastgele();
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+      // Öz ekranımızda dərhal uçuşu başlat (gül kimi gecikməsiz)
+      seenIds.add(id);
+      at({ from, to, uid: alanUid, x: pos.x, y: pos.y, gec: 0 });
+
+      // Paralel olaraq ürək çıx və hamıya yay
+      urekCix(gonderenUid, CFG.qiymet)
+        .then(() => {
+          return rtTransaction(ref(rtdb, yigimYol + "/" + alanUid), (cur) => ({
+            tip: "opus",
+            id,
+            from: gonderenUid,
+            x: pos.x,
+            y: pos.y,
+            t: serverTimestamp(),
+            say: (cur && cur.tip === "opus" ? Number(cur.say) || 0 : 0) + 1
+          }), { applyLocally: false });
+        })
+        .then(() => {
+          setTimeout(() => {
+            if (!yerTap(alanUid)) return;
+            rtTransaction(ref(rtdb, opusYol + "/" + alanUid), (v) => (Number(v) || 0) + 1, { applyLocally: false }).catch(() => {});
+          }, CFG.UCUS_MS);
+        })
+        .catch((e) => {
+          if (e && e.message === "YETERSIZ") {
+            toast("Kifayət qədər ürəyiniz yoxdur");
+          } else {
+            urekQaytar(gonderenUid, CFG.qiymet);
+            toast("Göndərilmədi: " + ((e && (e.code || e.message)) || "xəta"));
+          }
+        });
+    }, i * 350);
   }
+
+  return Promise.resolve();
 }
 
-window.addEventListener("oyuncuYerDeyisdi", (e) => { if (e.detail && e.detail.uid) temizleUid(e.detail.uid); });
+// Yalnız həqiqətən yer dəyişəndə sil (ortaya çıxıb yerinə qayıdanda qorundu: true gəlir, silinmir)
+window.addEventListener("oyuncuYerDeyisdi", (e) => {
+  if (e.detail && e.detail.uid && !e.detail.qorundu) {
+    temizleUid(e.detail.uid);
+  }
+});
 
 function temizle(to) {
   to = typeof to === "string" ? document.querySelector(to) : to;
@@ -336,3 +422,4 @@ window.HediyyeOpus = { at, gonder, temizle, rastgele, CFG };
 
 const kart = { id: "opus", ad: CFG.ad, sekil: CFG.img, qiymet: CFG.qiymet, sira: CFG.sira, gonder };
 if (typeof window.HediyyeElaveEt === "function") window.HediyyeElaveEt(kart);
+else (window.HediyyelerBaza = window.HediyyelerBaza || []).push(kart);
