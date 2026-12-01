@@ -34,7 +34,8 @@
         "./opus.js",
         "./tac.js",
         "./gul.js",
-        "./topaz.js"
+        "./topaz.js",
+        "./pomidor.js"
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
         import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
