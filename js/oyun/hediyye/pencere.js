@@ -329,7 +329,8 @@
     function profilKartiniAc(uid) {
         if (!uid) return;
         if (window.ProfilKart && typeof window.ProfilKart.ac === 'function') {
-            window.ProfilKart.ac(uid);
+            window.__profilIcaze = true;
+            try { window.ProfilKart.ac(uid); } finally { window.__profilIcaze = false; }
         }
     }
 
@@ -365,6 +366,20 @@
     };
 
     let sonToxunusVaxti = 0;
+    let ilkToxunusVaxti = 0;   // hədiyyə pəncərəsini açan son (1-ci) toxunuşun vaxtı
+
+    // Profil kartını başqa kodlar da (masa.js və s.) aça bilər. Hədiyyə pəncərəsini yenicə açan 1-ci toxunuşdan
+    // sonrakı 700 ms ərzində gələn kənar "profil aç" çağırışları udulur. pencere.js-in öz çağırışı icazəlidir.
+    function profilKoruyucu() {
+        const P = window.ProfilKart;
+        if (!P || P.__korunur || typeof P.ac !== 'function') return;
+        const orig = P.ac;
+        P.ac = function () {
+            if (!window.__profilIcaze && Date.now() - ilkToxunusVaxti < 700) return;
+            return orig.apply(this, arguments);
+        };
+        P.__korunur = true;
+    }
 
     function hadiseniBlokla(e) {
         e.stopImmediatePropagation();
@@ -425,6 +440,8 @@
                 uid: toxunulanUid,
                 ad: yerEl.querySelector('.ad')?.textContent || 'Oyunçu'
             };
+            profilKoruyucu();
+            ilkToxunusVaxti = Date.now();
             window.HediyyePenceresiAc(oyuncuMelumat);
             return;
         }
