@@ -123,3 +123,41 @@ export function topazAt(alanFoto, atanFoto, key, opts = {}) {
 
 // Digər fayllardan çağırmaq üçün
 window.TopazHediyye = { topazAt, topazTemizle, hamisiniTemizle, BUTUN };
+
+// ---- Hədiyyə pəncərəsinə qeydiyyat (pencere.js -> HediyyeElaveEt) ----
+const IKON = SEKIL_QOVLUQ + 'topaz_dair_firuze.png';
+
+function yerTap(uid) {
+  if (uid == null) return null;
+  return document.querySelector(`.yer.dolu[data-uid="${String(uid).replace(/"/g, '')}"]`);
+}
+function fotoTap(yer) {
+  return yer ? (yer.querySelector('.foto') || yer) : null;
+}
+function menimUid() {
+  try {
+    const c = JSON.parse(localStorage.getItem('currentUser'));
+    return c && c.docId ? String(c.docId) : null;
+  } catch (e) { return null; }
+}
+
+export function topazGonder(oyuncu) {
+  if (!oyuncu || oyuncu.uid == null) return;
+  const alan = fotoTap(yerTap(oyuncu.uid));
+  if (!alan) return;
+  const atan = fotoTap(yerTap(menimUid()));
+  topazAt(alan, atan && atan !== alan ? atan : null, String(oyuncu.uid));
+}
+
+if (typeof window.HediyyeElaveEt === 'function') {
+  window.HediyyeElaveEt({
+    id: 'topaz',
+    ad: 'Topaz',
+    sekil: IKON,
+    qiymet: 1,
+    sira: 11,
+    gonder: (oyuncu /*, secimler */) => topazGonder(oyuncu)
+  });
+} else {
+  console.error('topaz.js: window.HediyyeElaveEt tapılmadı (pencere.js yüklənməyib?)');
+}
