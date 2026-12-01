@@ -1,10 +1,16 @@
 /* =====================================================================
    opus.js — "Öpüş" hədiyyəsi (tam versiya — hamıda canlı + gül kimi sürətli)
+   DÜZƏLİŞLƏR:
+   1) Hamıya yayım artıq ürək çıxılmasını GÖZLƏMİR (paralel gedir) və
+      transaction əvəzinə birbaşa set() ilə yazılır → hamıda görünür.
+   2) Ürək çıxılması alınmasa (məs. Firestore kvota xətası) yayım geri alınır,
+      ürək çıxılmayıbsa "geri qaytarma" da edilmir.
+   3) Oyunçunun şəkli üzərinə başqa hədiyyə düşəndə öpüşlər tədricən solur.
    ===================================================================== */
 import { rtdb, fsdb } from "../../core/firebase.js";
 import { MASA_NOMRESI } from "../../core/config.js";
 import { cariOyuncu, toast } from "../yardimci.js";
-import { ref, onChildAdded, onChildChanged, onChildRemoved, onValue,
+import { ref, set, onChildAdded, onChildChanged, onChildRemoved, onValue,
          runTransaction as rtTransaction, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import { doc, runTransaction as fsTransaction, updateDoc, increment }
@@ -34,6 +40,9 @@ const CFG = {
   ROT_SON: 89,
   SOLMA_GECIKME: 7900,
   SOLMA_MS: 2000,
+  // Başqa hədiyyə (pomidor, tac və s.) atılandan neçə ms sonra öpüşlər solmağa başlasın
+  // (başqa hədiyyənin uçuş müddətinə yaxın qoy ki, düşəndə solsun)
+  DIGER_QONMA_MS: 4870,
   QONMA_KENAR: 0.16,
   Z: 99999
 };
@@ -178,12 +187,30 @@ function izlemeyeElaveEt(el, uid, to, pos) {
   if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
 }
 
+// köhnə öpüşlər: bir neçə saniyə sonra tədricən solur
 function solsun(s) {
   if (s.__solma) return;
   s.__solma = setTimeout(() => {
     s.style.opacity = "0";
     setTimeout(() => { if (s.parentNode) s.parentNode.removeChild(s); }, CFG.SOLMA_MS + 60);
   }, CFG.SOLMA_GECIKME);
+}
+
+// başqa hədiyyə düşəndə: gözləmədən, tədricən solsun
+function solsunDerhal(s) {
+  if (s.__solmaDerhal) return;
+  s.__solmaDerhal = true;
+  if (s.__solma) clearTimeout(s.__solma);
+  s.__solma = 1; // solsun() yenidən planlamasın
+  s.style.transition = "opacity " + CFG.SOLMA_MS + "ms linear";
+  s.style.opacity = "0";
+  setTimeout(() => { if (s.parentNode) s.parentNode.removeChild(s); }, CFG.SOLMA_MS + 60);
+}
+
+function solsunUid(uid) {
+  if (uid == null) return;
+  const sUid = String(uid).replace(/"/g, "");
+  document.querySelectorAll('.opus-stk[data-opus-uid="' + sUid + '"]').forEach(solsunDerhal);
 }
 
 function qon(to, uid, pos) {
@@ -299,6 +326,7 @@ function at(o) {
 
 // ---------- Firebase: hamıya göstər ----------
 const seenIds = new Set();
+const seenDiger = new Set();
 
 function yerGozle(uid, cb, n) {
   const to = avatarTap(uid);
@@ -308,7 +336,19 @@ function yerGozle(uid, cb, n) {
 
 function yigimIsle(snap) {
   const uid = snap.key, v = snap.val();
-  if (!v || v.tip !== "opus" || !v.id) return;
+  if (!v || !v.tip) return;
+
+  // Başqa hədiyyə (pomidor, tac və s.) atılıb → öpüşlər düşəndən sonra tədricən solsun
+  if (v.tip !== "opus") {
+    const key = uid + ":" + v.tip + ":" + (v.id || v.t || "");
+    if (seenDiger.has(key)) return;
+    seenDiger.add(key);
+    const dAge = Math.max(0, Date.now() + offset - (Number(v.t) || Date.now()));
+    setTimeout(() => solsunUid(uid), Math.max(0, CFG.DIGER_QONMA_MS - dAge));
+    return;
+  }
+
+  if (!v.id) return;
   if (seenIds.has(v.id)) return;
   seenIds.add(v.id);
 
@@ -335,6 +375,12 @@ if (!window.__opusYigimDinleyici) {
     temizleUid(snap.key);
   });
 }
+
+// Başqa hədiyyə faylları istəsə, düşəndə bu event-i göndərə bilər:
+// window.dispatchEvent(new CustomEvent("hediyyeQondu", { detail: { uid } }))
+window.addEventListener("hediyyeQondu", (e) => {
+  if (e.detail && e.detail.uid != null) solsunUid(e.detail.uid);
+});
 
 // ---------- ürək çıxma ----------
 async function urekCix(docId, miqdar) {
@@ -367,38 +413,52 @@ function gonder(oyuncu, opts) {
       const from = avatarTap(gonderenUid) || to;
       const pos = rastgele();
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const yigimRef = ref(rtdb, yigimYol + "/" + alanUid);
 
       // Öz ekranımızda dərhal uçuşu başlat (gül kimi gecikməsiz)
       seenIds.add(id);
-      at({ from, to, uid: alanUid, x: pos.x, y: pos.y, gec: 0 });
+      const ucus = at({ from, to, uid: alanUid, x: pos.x, y: pos.y, gec: 0 });
 
-      // Paralel olaraq ürək çıx və hamıya yay
-      urekCix(gonderenUid, CFG.qiymet)
-        .then(() => {
-          return rtTransaction(ref(rtdb, yigimYol + "/" + alanUid), (cur) => ({
-            tip: "opus",
-            id,
-            from: gonderenUid,
-            x: pos.x,
-            y: pos.y,
-            t: serverTimestamp(),
-            say: (cur && cur.tip === "opus" ? Number(cur.say) || 0 : 0) + 1
-          }), { applyLocally: false });
-        })
-        .then(() => {
-          setTimeout(() => {
-            if (!yerTap(alanUid)) return;
-            rtTransaction(ref(rtdb, opusYol + "/" + alanUid), (v) => (Number(v) || 0) + 1, { applyLocally: false }).catch(() => {});
-          }, CFG.UCUS_MS);
-        })
-        .catch((e) => {
-          if (e && e.message === "YETERSIZ") {
-            toast("Kifayət qədər ürəyiniz yoxdur");
-          } else {
-            urekQaytar(gonderenUid, CFG.qiymet);
-            toast("Göndərilmədi: " + ((e && (e.code || e.message)) || "xəta"));
-          }
-        });
+      // Hamıya yayım dərhal (ürək çıxılmasını GÖZLƏMDƏN) — paralel
+      const yayin = set(yigimRef, {
+        tip: "opus",
+        id,
+        from: gonderenUid,
+        x: pos.x,
+        y: pos.y,
+        t: serverTimestamp(),
+        say: 1
+      });
+      const urek = urekCix(gonderenUid, CFG.qiymet);
+
+      // Ürək çıxılmadısa: uçuşu dayandır, yayımı geri al (ürək çıxılmayıb, qaytarmağa ehtiyac yoxdur)
+      urek.catch((e) => {
+        if (ucus) ucus.dayandir();
+        rtTransaction(yigimRef, (cur) => (cur && cur.id === id ? null : undefined), { applyLocally: false }).catch(() => {});
+        if (e && e.message === "YETERSIZ") {
+          toast("Kifayət qədər ürəyiniz yoxdur");
+        } else {
+          toast("Göndərilmədi: " + ((e && (e.code || e.message)) || "xəta"));
+        }
+      });
+
+      Promise.allSettled([urek, yayin]).then(([u, y]) => {
+        if (u.status !== "fulfilled") return; // yuxarıda işlənib
+
+        if (y.status === "rejected") {
+          // ürək çıxılıb amma yayım alınmayıb → qaytar
+          urekQaytar(gonderenUid, CFG.qiymet);
+          if (ucus) ucus.dayandir();
+          const e = y.reason;
+          toast("Göndərilmədi: " + ((e && (e.code || e.message)) || "xəta"));
+          return;
+        }
+
+        setTimeout(() => {
+          if (!yerTap(alanUid)) return;
+          rtTransaction(ref(rtdb, opusYol + "/" + alanUid), (v) => (Number(v) || 0) + 1, { applyLocally: false }).catch(() => {});
+        }, CFG.UCUS_MS);
+      });
     }, i * 350);
   }
 
@@ -418,7 +478,7 @@ function temizle(to) {
   if (yer && yer.dataset.uid) temizleUid(yer.dataset.uid);
 }
 
-window.HediyyeOpus = { at, gonder, temizle, rastgele, CFG };
+window.HediyyeOpus = { at, gonder, temizle, rastgele, solsun: solsunUid, CFG };
 
 const kart = { id: "opus", ad: CFG.ad, sekil: CFG.img, qiymet: CFG.qiymet, sira: CFG.sira, gonder };
 if (typeof window.HediyyeElaveEt === "function") window.HediyyeElaveEt(kart);
