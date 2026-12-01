@@ -2,7 +2,7 @@
    • Hədiyyə pəncərəsində görünür (HediyyeElaveEt ilə qeydiyyat), 1 ürək
    • Masadakı hamıya Firebase ilə canlı görünür (hediyyeYapisan/{uid}/pomidor)
    • Göndərənin şəklindən çıxır, yavaş fırlana-fırlana alanın şəklinin təsadüfi yerinə uçur
-   • Düşəndə əzilir (pomidor_ezik.png); növbəti pomidor əvvəlkini tədricən soldurur
+   • Düşəndə əzilir (pomidor_ezik.png); çoxlu atılanda hamısı qalır, ən əvvəl atılandan başlayaraq tədricən solur
    • Oyunçu ortaya çıxanda / yerinə qayıdanda əzik pomidor fotonu izləyir */
 (function () {
   'use strict';
@@ -28,8 +28,11 @@
     yerMinX: 0.18, yerMaxX: 0.82,
     yerMinY: 0.18, yerMaxY: 0.82,
 
-    kohneSolmaSaniye: 2.5,
-    omurSaniye: 20
+    maksQalan: 5,           // şəkildə eyni anda qalan maksimum əzik pomidor sayı (6-cı gələndə ən köhnə 1-ci solur)
+    kohneSolmaSaniye: 1.8,  // ən köhnə pomidorun tədricən solma müddəti
+    omurSaniye: 20,         // heç nə atılmasa belə hər pomidor öz növbəsi ilə tədricən solur
+    digerSolmaSaniye: 3.5,
+    solduranlar: ['opus', 'gul', 'topaz']
   };
 
   var db = null;
@@ -156,17 +159,48 @@
     if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
   }
 
+  // Tək bir pomidoru yavaşca soldurub silir
+  function tekPomidoruSoldur(el, saniye) {
+    if (!el || el.__solur) return;
+    el.__solur = true;
+    saniye = saniye || POM.kohneSolmaSaniye;
+    el.style.transition = 'opacity ' + saniye + 's linear';
+    el.style.opacity = '0';
+    setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, saniye * 1000 + 60);
+  }
+
+  // Bütün pomidorları ən əvvəl atılandan başlayaraq ardıcıl (pilləli) soldurur
   function pomidorSolsun(uid, saniye) {
     if (!uid) return;
-    var list = document.querySelectorAll('.hediyye-pomidor-qonmus[data-pom-uid="' + String(uid) + '"]');
+    var s = String(uid);
+    var list = document.querySelectorAll('.hediyye-pomidor-qonmus[data-pom-uid="' + s + '"]');
+    var novbe = 0;
     for (var i = 0; i < list.length; i++) {
-      (function (el) {
-        if (el.__solur) return;
-        el.__solur = true;
-        el.style.transition = 'opacity ' + saniye + 's linear';
-        el.style.opacity = '0';
-        setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, saniye * 1000 + 60);
-      })(list[i]);
+      var el = list[i];
+      if (el.__solur) continue;
+      (function (target, gecikme) {
+        setTimeout(function () {
+          tekPomidoruSoldur(target, saniye || POM.kohneSolmaSaniye);
+        }, gecikme);
+      })(el, novbe * 350);
+      novbe++;
+    }
+  }
+
+  // Yalnız limit (maksQalan) aşanda ən əvvəl atılan pomidoru tədricən soldurur
+  function enKohnePomidoruSoldur(uid) {
+    if (!uid) return;
+    var s = String(uid);
+    var aktivler = [];
+    var list = document.querySelectorAll('.hediyye-pomidor-qonmus[data-pom-uid="' + s + '"]');
+    for (var i = 0; i < list.length; i++) {
+      if (!list[i].__solur) aktivler.push(list[i]);
+    }
+    while (aktivler.length > POM.maksQalan) {
+      var enKohne = aktivler.shift();
+      tekPomidoruSoldur(enKohne, POM.kohneSolmaSaniye);
     }
   }
 
@@ -208,12 +242,14 @@
 
       function qon(sessiz) {
         var h = hedef();
-        if (alanUid) pomidorSolsun(alanUid, POM.kohneSolmaSaniye);
 
         var son = (h.a.w || 80) * POM.olcu * POM.ezikCarpani;
         var yer = document.createElement('img');
         yer.className = 'hediyye-pomidor-qonmus';
-        if (alanUid) yer.setAttribute('data-pom-uid', alanUid);
+        if (alanUid) {
+          yer.setAttribute('data-pom-uid', alanUid);
+          yer.setAttribute('data-yapisan-uid', alanUid);
+        }
         yer.src = POM.ezikSekil;
         yer.alt = '';
         yer.draggable = false;
@@ -221,7 +257,7 @@
           'position:fixed;pointer-events:none;z-index:45;object-fit:contain;' +
           'width:' + son + 'px;height:' + son + 'px;' +
           'left:' + h.x + 'px;top:' + h.y + 'px;' +
-          'transform:translate(-50%,-50%) rotate(' + (rot1 % 360) + 'deg);';
+          'transform:translate(-50%,-50%) rotate(' + (rot1 % 360) + 'deg);opacity:1;';
         document.body.appendChild(yer);
 
         if (!sessiz && yer.animate) {
@@ -233,14 +269,27 @@
           ], { duration: 260, easing: 'ease-out' });
         }
 
-        if (alanUid) izlemeyeElaveEt(yer, alanUid, rx, ry);
+        if (alanUid) {
+          izlemeyeElaveEt(yer, alanUid, rx, ry);
+          enKohnePomidoruSoldur(alanUid);
+          // Şəkildəki başqa növ hədiyyələri (öpüş, gül, topaz və s.) tədricən soldur
+          if (window.SekilHediyyeSolsun) {
+            document.querySelectorAll('[data-yapisan-uid="' + String(alanUid) + '"]:not(.hediyye-pomidor-qonmus)').forEach(function (el, idx) {
+              if (el.__solur) return;
+              el.__solur = true;
+              setTimeout(function () {
+                el.style.transition = 'opacity 2.5s linear';
+                el.style.opacity = '0';
+                setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2560);
+              }, idx * 350);
+            });
+          }
+        }
         if (!sessiz) sesCal(POM.sesDus);
 
+        // Hər pomidor öz növbəsi ilə ömrü bitəndə tədricən solsun
         setTimeout(function () {
-          if (alanUid) {
-            var son2 = document.querySelectorAll('.hediyye-pomidor-qonmus[data-pom-uid="' + alanUid + '"]');
-            if (son2.length && son2[son2.length - 1] === yer) pomidorSolsun(alanUid, POM.kohneSolmaSaniye);
-          } else if (yer.parentNode) yer.parentNode.removeChild(yer);
+          tekPomidoruSoldur(yer, POM.kohneSolmaSaniye);
         }, POM.omurSaniye * 1000);
         resolve();
       }
@@ -304,14 +353,16 @@
   // ---------------- Firebase: masadakı hamıya göstər ----------------
   function yaz(alanUid, gonderenUid, p, paketId) {
     var uidStr = String(alanUid);
-    goruldu[uidStr] = paketId;
+    var acar = uidStr + '_' + paketId;
+    goruldu[acar] = true;
 
     if (!db) {
       gozleyenYazilar.push({ alanUid: uidStr, gonderenUid: gonderenUid, p: p, paketId: paketId });
       return;
     }
 
-    db.set(db.ref(db.rtdb, db.yol + '/' + uidStr + '/pomidor'), {
+    var itemRef = db.ref(db.rtdb, db.yol + '/' + uidStr + '/pomidor/' + paketId);
+    db.set(itemRef, {
       id: paketId,
       kimden: gonderenUid ? String(gonderenUid) : '',
       rx: p.rx,
@@ -320,18 +371,20 @@
       rot1: p.rot1,
       vaxt: db.serverTimestamp()
     }).catch(function (e) { console.warn('Pomidor: bazaya yazılmadı', e); });
+
+    setTimeout(function () {
+      if (db) db.remove(itemRef).catch(function () {});
+    }, (POM.omurSaniye + POM.kohneSolmaSaniye + 2) * 1000);
   }
 
-  function bazadanGoster(uid, g, deneme) {
+  function bazadanGoster(uid, paketId, g, deneme) {
     deneme = deneme || 0;
     var uidStr = String(uid);
     var kime = avatarTap(uidStr);
     if (!kime) {
-      if (deneme < 30) setTimeout(function () { bazadanGoster(uidStr, g, deneme + 1); }, 300);
+      if (deneme < 30) setTimeout(function () { bazadanGoster(uidStr, paketId, g, deneme + 1); }, 300);
       return;
     }
-    var açar = g.id || g.vaxt;
-    if (goruldu[uidStr] !== açar) return;
 
     var yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
     if (yas >= POM.omurSaniye) return;
@@ -350,19 +403,39 @@
 
     db.onValue(db.ref(db.rtdb, db.yol), function (snap) {
       var data = snap.val() || {};
+      var aktivUidler = {};
+
       Object.keys(data).forEach(function (uid) {
-        var g = data[uid] && data[uid].pomidor;
-        if (!g) return;
-        var açar = g.id || g.vaxt;
-        if (!açar) return;
-        if (goruldu[uid] === açar) return;
-        goruldu[uid] = açar;
-        bazadanGoster(uid, g, 0);
+        var pomNode = data[uid] && data[uid].pomidor;
+        if (!pomNode) return;
+        aktivUidler[uid] = true;
+
+        // Köhnə tək-obyekt formatı ilə uyğunluq
+        if (pomNode.vaxt) {
+          var tekAcar = uid + '_' + (pomNode.id || pomNode.vaxt);
+          if (!goruldu[tekAcar]) {
+            goruldu[tekAcar] = true;
+            bazadanGoster(uid, pomNode.id || pomNode.vaxt, pomNode, 0);
+          }
+          return;
+        }
+
+        // Çoxlu pomidor siyahısı (xronoloji ardıcıllıqla)
+        var paketler = Object.keys(pomNode).sort();
+        paketler.forEach(function (paketId) {
+          var g = pomNode[paketId];
+          if (!g || !g.vaxt) return;
+          var acar = uid + '_' + paketId;
+          if (goruldu[acar]) return;
+          goruldu[acar] = true;
+          bazadanGoster(uid, paketId, g, 0);
+        });
       });
 
-      Object.keys(goruldu).forEach(function (uid) {
-        if (!(data[uid] && data[uid].pomidor)) {
-          delete goruldu[uid];
+      Object.keys(goruldu).forEach(function (acar) {
+        var uid = acar.split('_')[0];
+        if (!aktivUidler[uid]) {
+          delete goruldu[acar];
           pomidorSilDerhal(uid);
         }
       });
@@ -410,7 +483,7 @@
             rot0: r0,
             rot1: r0 + (Math.random() < 0.5 ? -1 : 1) * rnd(POM.donme * 0.6, POM.donme)
           };
-          var paketId = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+          var paketId = Date.now() + '_' + n + '_' + Math.random().toString(36).slice(2, 7);
           if (!(opts && opts.yalnizLokal)) yaz(uid, gonderenUid, p, paketId);
           pomidorGonder(gonderenUid || uid, uid, p);
         }, n * 400);
@@ -423,6 +496,38 @@
     if (!d || !d.alan) return Promise.resolve();
     return pomidorGonder(d.gonderen || d.alan, d.alan, { rx: d.rx, ry: d.ry });
   };
+
+  // Opus / gül / topaz atılanda pomidor solsun
+  function digeriniSar(h) {
+    if (!h || h.id === 'pomidor' || h.__pomSarilmis || typeof h.gonder !== 'function') return h;
+    if (POM.solduranlar.indexOf(h.id) < 0 && h.sekilUstu !== true) return h;
+    var orig = h.gonder;
+    h.gonder = function (hedefOyuncu) {
+      if (hedefOyuncu && hedefOyuncu.uid) {
+        var u = String(hedefOyuncu.uid);
+        pomidorSolsun(u, POM.digerSolmaSaniye);
+        if (db) {
+          setTimeout(function () {
+            db.remove(db.ref(db.rtdb, db.yol + '/' + u + '/pomidor')).catch(function () {});
+          }, (POM.digerSolmaSaniye + 1) * 1000);
+        }
+      }
+      return orig.apply(this, arguments);
+    };
+    h.__pomSarilmis = true;
+    return h;
+  }
+
+  (window.HediyyelerBaza || []).forEach(digeriniSar);
+
+  var origElave = window.HediyyeElaveEt;
+  if (typeof origElave === 'function' && !origElave.__pomSarilmis) {
+    window.HediyyeElaveEt = function (h) {
+      digeriniSar(h);
+      return origElave.apply(this, arguments);
+    };
+    window.HediyyeElaveEt.__pomSarilmis = true;
+  }
 
   if (typeof window.HediyyeElaveEt === 'function') window.HediyyeElaveEt(POM);
 
