@@ -2,7 +2,7 @@
    • Masadakı bütün oyunçulara Firebase ilə canlı görünür
    • Oyunçu ortaya (.orta) çıxanda da, yerinə qayıdanda da topaz onun fotosunu izləyir
    • Oyunçu yer dəyişəndə və ya masadan çıxanda hamıda silinir
-   • Çoxlu atılanda hamısı qalır, ən əvvəl atılandan başlayaraq tədricən solur
+   • Çoxlu atılanda hamısı qalır, sonra tək-tək solur; SONUNCU atılan isə başqa hədiyyə atılana qədər qalır
    • Opus, pomidor və ya gül atılanda topaz tədricən solur */
 (function () {
   'use strict';
@@ -15,21 +15,18 @@
     sira: 6,
     sekil: 'images/hediyye/topaz_dair_firuze.png',
     sekiller: [
-      // dairə
       'images/hediyye/topaz_dair_benovse.png',
       'images/hediyye/topaz_dair_firuze.png',
       'images/hediyye/topaz_dair_mavi.png',
       'images/hediyye/topaz_dair_pembe.png',
       'images/hediyye/topaz_dair_qirmizi.png',
       'images/hediyye/topaz_dair_yasil.png',
-      // romb
       'images/hediyye/topaz_romb_benovse.png',
       'images/hediyye/topaz_romb_firuze.png',
       'images/hediyye/topaz_romb_mavi.png',
       'images/hediyye/topaz_romb_pembe.png',
       'images/hediyye/topaz_romb_qirmizi.png',
       'images/hediyye/topaz_romb_yasil.png',
-      // ürək
       'images/hediyye/topaz_urek_benovse.png',
       'images/hediyye/topaz_urek_firuze.png',
       'images/hediyye/topaz_urek_mavi.png',
@@ -49,9 +46,13 @@
     yerMinX: 0.18, yerMaxX: 0.82,
     yerMinY: 0.18, yerMaxY: 0.82,
 
-    maksQalan: 5,           // şəkildə eyni anda qalan maksimum topaz sayı (6-cı gələndə ən köhnə 1-ci solur)
-    kohneSolmaSaniye: 1.8,  // ən köhnə topazın tədricən solma müddəti
-    omurSaniye: 22,         // heç nə atılmasa belə hər topaz öz növbəsi ilə tədricən solur
+    // Limit YOXDUR: çoxlu atılanda hamısı qalır.
+    // Sonuncu gül qonandan kalmaSaniye sonra əvvəlkilər ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
+    // Ən son atılan solmur — yeni hədiyyə atılana qədər qalır.
+    kalmaSaniye: 12,
+    kohneSolmaSaniye: 1.8,   // hər birinin solma müddəti
+    solmaUmumiMs: 4000,      // bütün yığının tam solması təxminən bu qədər çəkir
+    omurSaniye: 30,          // bazada qeydin saxlanma müddəti (kalma + solma-dan uzun olmalıdır)
     digerSolmaSaniye: 3.5,
     solduranlar: ['opus', 'pomidor', 'gul']
   };
@@ -59,8 +60,8 @@
   var sonSekil = -1;
   var db = null;
   var serverOfset = 0;
-  var goruldu = {};       // açar -> true
-  var qonmuslar = [];     // ekranda qonmuş topazları canlı izləmək üçün siyahı
+  var goruldu = {};
+  var qonmuslar = [];
   var izleRaf = 0;
   var gozleyenYazilar = [];
 
@@ -129,19 +130,16 @@
     return a.slice(-b.length) === b || b.slice(-a.length) === a;
   }
 
-  // Oyunçunun İNDİKİ görünən fotosu: ortaya (.orta) çıxıbsa ortadakı foto, yoxsa öz yerindəki .foto
   function avatarTap(uid) {
     if (!uid) return null;
     var s = String(uid).replace(/"/g, '');
 
-    // 1) Ortada data-uid ilə olan oyunçu
     var ortaList = document.querySelectorAll('.orta[data-uid="' + s + '"]');
     for (var i = ortaList.length - 1; i >= 0; i--) {
       var ofoto = fotoOf(ortaList[i]);
       if (gorunur(ofoto)) return ofoto;
     }
 
-    // 2) Ortada data-uid yoxdursa, şəklinə görə .orta içindən tap
     var yerEl = document.querySelector('.yer.dolu[data-uid="' + s + '"]');
     if (yerEl) {
       var yerSekil = sekilUrl(fotoOf(yerEl));
@@ -154,7 +152,6 @@
       }
     }
 
-    // 3) Öz oturduğu yerin .foto elementi
     var yerList = document.querySelectorAll('.yer[data-uid="' + s + '"]');
     for (var k = yerList.length - 1; k >= 0; k--) {
       var yf = fotoOf(yerList[k]);
@@ -169,7 +166,6 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, r: r };
   }
 
-  // Qonmuş topazları oyunçu ortaya çıxanda / yerinə qayıdanda canlı izlət
   function izleDongu() {
     for (var i = qonmuslar.length - 1; i >= 0; i--) {
       var item = qonmuslar[i];
@@ -202,8 +198,7 @@
     if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
   }
 
-  // Tək bir topaz elementini yavaşca soldurub silir
-  function tekTopaziSoldur(el, saniye) {
+  function tekSoldur(el, saniye) {
     if (!el || el.__solur) return;
     el.__solur = true;
     saniye = saniye || TOPAZ.kohneSolmaSaniye;
@@ -214,42 +209,41 @@
     }, saniye * 1000 + 60);
   }
 
-  // Bütün topazları ən əvvəl atılandan başlayaraq ardıcıl (pilləli) soldurur
-  function topazSolsun(uid, saniye) {
+  function topazSolsun(uid, saniye, sonuSaxla) {
     if (!uid) return;
     var s = String(uid);
+    if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
     var list = document.querySelectorAll('.hediyye-topaz-qonmus[data-topaz-uid="' + s + '"]');
-    var novbe = 0;
+    var aktiv = [];
     for (var i = 0; i < list.length; i++) {
-      var el = list[i];
-      if (el.__solur) continue;
-      (function (target, gecikme) {
-        setTimeout(function () {
-          tekTopaziSoldur(target, saniye || TOPAZ.kohneSolmaSaniye);
-        }, gecikme);
-      })(el, novbe * 350);
-      novbe++;
+      if (!list[i].__solur) aktiv.push(list[i]);
     }
+    if (sonuSaxla && aktiv.length) aktiv.pop(); // ən son atılan qalır
+    // ən əvvəl atılan birinci solur (DOM ardıcıllığı = atılma ardıcıllığı)
+    var addim = clamp(TOPAZ.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
+    aktiv.forEach(function (el, novbe) {
+      setTimeout(function () {
+        tekSoldur(el, saniye || TOPAZ.kohneSolmaSaniye);
+      }, novbe * addim);
+    });
   }
 
-  // Yalnız limit (maksQalan) aşanda ən əvvəl atılan topazı tədricən soldurur
-  function enKohneTopaziSoldur(uid) {
+  // Hər yeni hədiyyə qonanda sayğac sıfırlanır; sonuncudan kalmaSaniye sonra hamısı tək-tək solur
+  var solmaPlanlari = {};
+  function solmaPlanla(uid) {
     if (!uid) return;
     var s = String(uid);
-    var aktivler = [];
-    var list = document.querySelectorAll('.hediyye-topaz-qonmus[data-topaz-uid="' + s + '"]');
-    for (var i = 0; i < list.length; i++) {
-      if (!list[i].__solur) aktivler.push(list[i]);
-    }
-    while (aktivler.length > TOPAZ.maksQalan) {
-      var enKohne = aktivler.shift();
-      tekTopaziSoldur(enKohne, TOPAZ.kohneSolmaSaniye);
-    }
+    if (solmaPlanlari[s]) clearTimeout(solmaPlanlari[s]);
+    solmaPlanlari[s] = setTimeout(function () {
+      delete solmaPlanlari[s];
+      topazSolsun(s, TOPAZ.kohneSolmaSaniye, true);
+    }, TOPAZ.kalmaSaniye * 1000);
   }
 
   function topazSilDerhal(uid) {
     if (!uid) return;
     var s = String(uid);
+    if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
     var list = document.querySelectorAll('.hediyye-topaz-qonmus[data-topaz-uid="' + s + '"]');
     for (var i = 0; i < list.length; i++) {
       if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
@@ -311,7 +305,7 @@
 
         if (alanUid) {
           izlemeyeElaveEt(yer, alanUid, rx, ry);
-          enKohneTopaziSoldur(alanUid);
+          solmaPlanla(alanUid);
           // Şəkildəki başqa növ hədiyyələri (pomidor, gül, öpüş və s.) tədricən soldur
           if (window.SekilHediyyeSolsun) {
             document.querySelectorAll('[data-yapisan-uid="' + String(alanUid) + '"]:not(.hediyye-topaz-qonmus)').forEach(function (el, idx) {
@@ -325,11 +319,6 @@
             });
           }
         }
-
-        // Hər topaz öz növbəsi ilə ömrü bitəndə tədricən solsun
-        setTimeout(function () {
-          tekTopaziSoldur(yer, TOPAZ.kohneSolmaSaniye);
-        }, TOPAZ.omurSaniye * 1000);
 
         if (!sessiz) sesCal(TOPAZ.sesDus);
         resolve();
@@ -405,30 +394,23 @@
       ry: p.ry,
       vaxt: db.serverTimestamp()
     }).catch(function (e) { console.warn('Topaz: bazaya yazılmadı', e); });
-
-    setTimeout(function () {
-      if (db) db.remove(itemRef).catch(function () {});
-    }, (TOPAZ.omurSaniye + TOPAZ.kohneSolmaSaniye + 2) * 1000);
   }
 
-  function bazadanGoster(uid, paketId, g, deneme) {
+  function bazadanGoster(uid, paketId, g, deneme, son) {
     deneme = deneme || 0;
     var uidStr = String(uid);
     var kime = avatarTap(uidStr);
     if (!kime) {
-      if (deneme < 25) setTimeout(function () { bazadanGoster(uidStr, paketId, g, deneme + 1); }, 300);
+      if (deneme < 25) setTimeout(function () { bazadanGoster(uidStr, paketId, g, deneme + 1, son); }, 300);
       return;
     }
 
     var yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
-    if (yas >= TOPAZ.omurSaniye) return;
+    if (yas >= TOPAZ.omurSaniye && !son) return; // ən son atılan həmişə göstərilir
 
-    var opt = {
-      sekil: g.sekil,
-      rx: g.rx,
-      ry: g.ry
-    };
-    if (yas >= TOPAZ.uçuşSaniye + 0.5) opt.oturmus = true;
+    var opt = { sekil: g.sekil, rx: g.rx, ry: g.ry };
+    if (son && yas >= TOPAZ.omurSaniye) opt.oturmus = true;
+    else if (yas >= TOPAZ.uçuşSaniye + 0.5) opt.oturmus = true;
     else opt.baslangic = yas;
 
     topazGonder(g.kimden || uidStr, uidStr, opt);
@@ -441,33 +423,39 @@
       var aktivUidler = {};
 
       Object.keys(data).forEach(function (uid) {
-        var topazNode = data[uid] && data[uid].topaz;
-        if (!topazNode) return;
+        var node = data[uid] && data[uid].topaz;
+        if (!node) return;
         aktivUidler[uid] = true;
 
-        // Köhnə tək-obyekt formatı ilə uyğunluq
-        if (topazNode.vaxt) {
-          var tekAcar = uid + '_' + (topazNode.id || topazNode.vaxt);
+        if (node.vaxt) {
+          var tekAcar = uid + '_' + (node.id || node.vaxt);
           if (!goruldu[tekAcar]) {
             goruldu[tekAcar] = true;
-            bazadanGoster(uid, topazNode.id || topazNode.vaxt, topazNode, 0);
+            bazadanGoster(uid, node.id || node.vaxt, node, 0);
           }
           return;
         }
 
-        // Çoxlu topaz siyahısı (xronoloji ardıcıllıqla)
-        var paketler = Object.keys(topazNode).sort();
-        paketler.forEach(function (paketId) {
-          var g = topazNode[paketId];
+        var paketIdler = Object.keys(node).sort();
+        var sonId = paketIdler[paketIdler.length - 1];
+        paketIdler.forEach(function (paketId) {
+          var g = node[paketId];
           if (!g || !g.vaxt) return;
           var acar = uid + '_' + paketId;
+
+          // köhnəlmiş (və artıq ən son olmayan) qeydləri bazadan təmizlə
+          if (paketId !== sonId && typeof g.vaxt === 'number' &&
+              (serverVaxt() - g.vaxt) / 1000 > TOPAZ.omurSaniye) {
+            db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/topaz/' + paketId)).catch(function () {});
+            return;
+          }
+
           if (goruldu[acar]) return;
           goruldu[acar] = true;
-          bazadanGoster(uid, paketId, g, 0);
+          bazadanGoster(uid, paketId, g, 0, paketId === sonId);
         });
       });
 
-      // Oyunçu yer dəyişəndə və ya masadan çıxanda bazadan silinir -> hamıda silinsin
       Object.keys(goruldu).forEach(function (acar) {
         var uid = acar.split('_')[0];
         if (!aktivUidler[uid]) {
@@ -530,7 +518,7 @@
     return topazGonder(d.gonderen || d.alan, d.alan, { sekil: d.sekil, rx: d.rx, ry: d.ry });
   };
 
-  // Opus / pomidor / gül atılanda topaz solsun
+  // Opus / pomidor atılanda gül solsun
   function digeriniSar(h) {
     if (!h || h.id === 'topaz' || h.__topazSarilmis || typeof h.gonder !== 'function') return h;
     if (TOPAZ.solduranlar.indexOf(h.id) < 0 && h.sekilUstu !== true) return h;
