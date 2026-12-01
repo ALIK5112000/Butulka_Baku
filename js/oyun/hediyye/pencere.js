@@ -33,7 +33,7 @@
         "./klip.js",
         "./mahni.js",
         "./tac.js",
-        "./topaz.js"
+        "./gul.js"
         
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
