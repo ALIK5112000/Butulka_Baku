@@ -1,211 +1,406 @@
-/* ============================================================
-   pomidor.js  —  Pomidor hədiyyəsi (hamıya görünür)
-   Videodakı kimi: göndərənin şəklindən çıxır, yavaş-yavaş fırlana-fırlana
-   alanın şəklinin təsadüfi yerinə uçur, düşəndə əzilir (pomidor_ezik.png).
-   Növbəti pomidor düşəndə əvvəlkilər tədricən solub yox olur.
-
-   Fayllar:
-     images/hediyye/pomidor.png
-     images/hediyye/pomidor_ezik.png
-     sesler/tomato.mp3          (atılanda)
-     sesler/tomato_dusme.mp3    (düşəndə)
-
-   İstifadə:
-     Pomidor.at(gonderenElement, alanElement)
-   və ya
-     window.dispatchEvent(new CustomEvent('pomidor-at', {detail:{from:el, to:el}}))
-   (el = oyunçunun şəkli olan element, və ya CSS selector)
-   ============================================================ */
+/* pomidor.js — "Pomidor" hədiyyəsi  (yer: js/oyun/hediyye/pomidor.js)
+   • Hədiyyə pəncərəsində görünür (HediyyeElaveEt ilə qeydiyyat), 1 ürək
+   • Masadakı hamıya Firebase ilə canlı görünür (hediyyeYapisan/{uid}/pomidor)
+   • Göndərənin şəklindən çıxır, yavaş fırlana-fırlana alanın şəklinin təsadüfi yerinə uçur
+   • Düşəndə əzilir (pomidor_ezik.png); növbəti pomidor əvvəlkini tədricən soldurur
+   • Oyunçu ortaya çıxanda / yerinə qayıdanda əzik pomidor fotonu izləyir */
 (function () {
   'use strict';
 
-  var CFG = {
-    img:      'images/hediyye/pomidor.png',
-    imgEzik:  'images/hediyye/pomidor_ezik.png',
-    sesAt:    'sesler/tomato.mp3',
-    sesDus:   'sesler/tomato_dusme.mp3',
+  var POM = {
+    id: 'pomidor',
+    ad: 'Pomidor',
+    baha: 1,
+    qiymet: 1,
+    sira: 4,
+    sekil: 'images/hediyye/pomidor.png',
+    ezikSekil: 'images/hediyye/pomidor_ezik.png',
+    sesAt: 'sesler/tomato.mp3',
+    sesDus: 'sesler/tomato_dusme.mp3',
 
-    // ölçü: alanın şəkli eninə nisbətdə (videoda pomidor şəklin ~1/3-i qədərdir)
-    olcu:       0.33,
-    olcuMin:    22,
-    olcuMax:    72,
-    ezikOlcu:   1.35,     // əzik pomidor uçan pomidordan nə qədər böyükdür
+    // videodan ölçülüb
+    popSaniye: 0.2,        // göndərənin şəklində kiçikdən böyüyür
+    ucusSaniye: 2.3,       // yavaş uçuş
+    olcu: 0.33,            // alanın foto eninin nisbəti
+    uchusKicilme: 0.88,    // uçuşun sonunda ölçü çarpanı
+    ezikCarpani: 1.35,     // əzik pomidor uçan pomidordan nə qədər böyükdür
+    donme: 140,            // uçuş boyu fırlanma (dərəcə)
 
-    popMs:      220,      // göndərənin şəklində "çıxma" (kiçikdən böyüyür)
-    uchusMs:    2300,     // yavaş uçuş (videoda ~2.3 san)
-    fadeMs:     2500,     // əvvəlki əzik pomidorlar neçə ms-də solur
-    omurMs:     20000,    // heç kim atmasa, əzik pomidor neçə ms sonra solur
-    donme:      140,      // uçuş boyu fırlanma (dərəcə, təsadüfi ±)
-    sesSeviyye: 0.9
+    yerMinX: 0.18, yerMaxX: 0.82,
+    yerMinY: 0.18, yerMaxY: 0.82,
+
+    kohneSolmaSaniye: 2.5, // yeni pomidor düşəndə əvvəlkilər bu qədərdə solur
+    omurSaniye: 20         // heç kim atmasa əzik pomidor bu qədərdən sonra solur
   };
 
-  var Pomidor = { cfg: CFG, sesAcik: true };
+  var db = null;
+  var serverOfset = 0;
+  var goruldu = {};
+  var qonmuslar = [];
+  var izleRaf = 0;
 
-  // ---------- şəkilləri əvvəlcədən yüklə ----------
-  [CFG.img, CFG.imgEzik].forEach(function (s) { var i = new Image(); i.src = s; });
+  function serverVaxt() { return Date.now() + serverOfset; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
 
-  // ---------- səs ----------
-  function cal(src) {
-    if (!Pomidor.sesAcik) return;
+  [POM.sekil, POM.ezikSekil].forEach(function (s) { var im = new Image(); im.src = s; });
+
+  function sesCal(src) {
     try {
       var a = new Audio(src);
-      a.volume = CFG.sesSeviyye;
+      a.volume = 1;
       var p = a.play();
       if (p && p.catch) p.catch(function () {});
     } catch (e) {}
   }
 
-  // ---------- köməkçilər ----------
-  function el(x) {
-    if (!x) return null;
-    if (typeof x === 'string') return document.querySelector(x);
-    return x.nodeType === 1 ? x : null;
-  }
-  function rnd(a, b) { return a + Math.random() * (b - a); }
-
-  var layer = null;
-  function getLayer() {
-    if (layer && document.body.contains(layer)) return layer;
-    layer = document.createElement('div');
-    layer.id = 'pomidor-layer';
-    layer.style.cssText =
-      'position:fixed;left:0;top:0;width:100%;height:100%;' +
-      'pointer-events:none;z-index:99999;overflow:hidden;';
-    document.body.appendChild(layer);
-    return layer;
+  function menimUid() {
+    try {
+      var c = JSON.parse(localStorage.getItem('currentUser'));
+      return c && c.docId ? String(c.docId) : null;
+    } catch (e) { return null; }
   }
 
-  // əvvəlki əzik pomidorları tədricən sil
-  function solub(node, ms) {
-    if (!node || node._solur) return;
-    node._solur = true;
-    node.style.transition = 'opacity ' + ms + 'ms linear';
-    node.style.opacity = '0';
-    setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, ms + 80);
+  function fotoOf(el) {
+    if (!el) return null;
+    if (el.classList && el.classList.contains('foto')) return el;
+    return el.querySelector('.foto') || el;
   }
 
-  // ---------- əsas funksiya ----------
-  Pomidor.at = function (gonderen, alan) {
-    var A = el(gonderen), B = el(alan);
-    if (!A || !B) return false;
-
-    var ra = A.getBoundingClientRect();
-    var rb = B.getBoundingClientRect();
-    if (!rb.width) return false;
-
-    var size = Math.max(CFG.olcuMin, Math.min(CFG.olcuMax, rb.width * CFG.olcu));
-
-    // başlanğıc: göndərənin şəklinin mərkəzi
-    var sx = ra.left + ra.width / 2;
-    var sy = ra.top + ra.height / 2;
-
-    // son: alanın şəklinin TƏSADÜFİ nöqtəsi (kənardan bir az içəridə)
-    var fx = rnd(0.18, 0.82), fy = rnd(0.18, 0.82);
-    var ex = rb.left + rb.width * fx;
-    var ey = rb.top + rb.height * fy;
-
-    var rot0 = rnd(-30, 30);
-    var rot1 = rot0 + (Math.random() < 0.5 ? -1 : 1) * rnd(CFG.donme * 0.6, CFG.donme);
-
-    var t = document.createElement('img');
-    t.src = CFG.img;
-    t.draggable = false;
-    t.style.cssText =
-      'position:absolute;left:0;top:0;width:' + size + 'px;height:' + size + 'px;' +
-      'will-change:transform,opacity;user-select:none;-webkit-user-drag:none;' +
-      'filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));';
-    getLayer().appendChild(t);
-
-    cal(CFG.sesAt);
-
-    var t0 = null;
-    var total = CFG.popMs + CFG.uchusMs;
-
-    function put(x, y, sc, rot) {
-      t.style.transform =
-        'translate(' + (x - size / 2) + 'px,' + (y - size / 2) + 'px) ' +
-        'rotate(' + rot + 'deg) scale(' + sc + ')';
+  function gorunur(el) {
+    if (!el || el.isConnected === false) return false;
+    var r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return false;
+    if (r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return false;
+    var p = el, n = 0;
+    while (p && n++ < 8) {
+      var cs = window.getComputedStyle(p);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) return false;
+      p = p.parentElement;
     }
-
-    function frame(ts) {
-      if (t0 === null) t0 = ts;
-      var dt = ts - t0;
-
-      if (dt < CFG.popMs) {
-        // göndərənin şəklində kiçikdən böyüyür
-        var k = dt / CFG.popMs;
-        put(sx, sy, 0.45 + 0.55 * k, rot0);
-        t.style.opacity = String(Math.min(1, k * 1.6));
-        requestAnimationFrame(frame);
-        return;
-      }
-
-      if (dt < total) {
-        var u = (dt - CFG.popMs) / CFG.uchusMs;       // 0..1
-        // demək olar xətti, başlanğıc/sonda azca yumşaq
-        var e = u * 0.85 + (0.5 - Math.cos(u * Math.PI) / 2) * 0.15;
-        var x = sx + (ex - sx) * e;
-        var y = sy + (ey - sy) * e;
-        // çox yüngül qövs (düz xətt deyil, canlı görünsün)
-        y -= Math.sin(u * Math.PI) * Math.min(14, size * 0.25);
-        // uçuşda azca kiçilir (videoda uzaqlaşdıqca kiçilir)
-        var sc = 1 - 0.12 * u;
-        put(x, y, sc, rot0 + (rot1 - rot0) * u);
-        t.style.opacity = '1';
-        requestAnimationFrame(frame);
-        return;
-      }
-
-      // ---------- düşdü ----------
-      if (t.parentNode) t.parentNode.removeChild(t);
-      dus(B, fx, fy, size, rot1);
-    }
-    requestAnimationFrame(frame);
     return true;
-  };
-
-  // ---------- düşmə: əzik pomidor ----------
-  function dus(B, fx, fy, size, rot) {
-    cal(CFG.sesDus);
-
-    // alanın şəklinin içinə qoyuruq ki, şəkillə birlikdə qalsın
-    if (getComputedStyle(B).position === 'static') B.style.position = 'relative';
-
-    // əvvəlkiləri tədricən sil
-    var kohne = B.querySelectorAll(':scope > .pomidor-ezik');
-    for (var i = 0; i < kohne.length; i++) solub(kohne[i], CFG.fadeMs);
-
-    var ez = document.createElement('img');
-    ez.className = 'pomidor-ezik';
-    ez.src = CFG.imgEzik;
-    ez.draggable = false;
-    var S = size * CFG.ezikOlcu;
-    ez.style.cssText =
-      'position:absolute;left:' + (fx * 100) + '%;top:' + (fy * 100) + '%;' +
-      'width:' + S + 'px;height:' + S + 'px;margin:' + (-S / 2) + 'px 0 0 ' + (-S / 2) + 'px;' +
-      'pointer-events:none;user-select:none;z-index:50;' +
-      'transform:rotate(' + (rot % 360) + 'deg) scale(.6);opacity:0;' +
-      'transition:transform .16s ease-out,opacity .08s linear;';
-    B.appendChild(ez);
-
-    // "şappp" effekti
-    requestAnimationFrame(function () {
-      ez.style.opacity = '1';
-      ez.style.transform = 'rotate(' + (rot % 360) + 'deg) scale(1.12)';
-      setTimeout(function () {
-        ez.style.transform = 'rotate(' + (rot % 360) + 'deg) scale(1)';
-      }, 160);
-    });
-
-    // heç kim atmasa, özü solub getsin
-    setTimeout(function () { solub(ez, CFG.fadeMs); }, CFG.omurMs);
   }
 
-  // ---------- hadisə ilə çağırış ----------
-  window.addEventListener('pomidor-at', function (e) {
-    var d = (e && e.detail) || {};
-    Pomidor.at(d.from, d.to);
+  function sekilUrl(el) {
+    if (!el) return '';
+    if (el.tagName === 'IMG') return el.currentSrc || el.src || '';
+    var b = (el.style && el.style.backgroundImage) || window.getComputedStyle(el).backgroundImage || '';
+    var m = /url\((['"]?)(.*?)\1\)/.exec(b);
+    return m ? m[2] : '';
+  }
+
+  function eyniSekil(a, b) {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    if (a.length < 8 || b.length < 8) return false;
+    return a.slice(-b.length) === b || b.slice(-a.length) === a;
+  }
+
+  // Oyunçunun indi görünən fotosu: ortadadırsa ortadakı, yoxsa öz yerindəki
+  function avatarTap(uid) {
+    if (!uid) return null;
+    var s = String(uid).replace(/"/g, '');
+
+    var ortaList = document.querySelectorAll('.orta[data-uid="' + s + '"]');
+    for (var i = ortaList.length - 1; i >= 0; i--) {
+      var ofoto = fotoOf(ortaList[i]);
+      if (gorunur(ofoto)) return ofoto;
+    }
+
+    var yerEl = document.querySelector('.yer.dolu[data-uid="' + s + '"]');
+    if (yerEl) {
+      var yerSekil = sekilUrl(fotoOf(yerEl));
+      if (yerSekil) {
+        var butunOrta = document.querySelectorAll('#masa .orta');
+        for (var j = butunOrta.length - 1; j >= 0; j--) {
+          var mf = fotoOf(butunOrta[j]);
+          if (gorunur(mf) && eyniSekil(sekilUrl(mf), yerSekil)) return mf;
+        }
+      }
+    }
+
+    var yerList = document.querySelectorAll('.yer[data-uid="' + s + '"]');
+    for (var k = yerList.length - 1; k >= 0; k--) {
+      var yf = fotoOf(yerList[k]);
+      if (gorunur(yf)) return yf;
+    }
+    return yerEl ? fotoOf(yerEl) : null;
+  }
+
+  function merkez(el) {
+    var r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, r: r };
+  }
+
+  // ---------- qonmuş (əzik) pomidorlar foto ilə birlikdə hərəkət etsin ----------
+  function izleDongu() {
+    for (var i = qonmuslar.length - 1; i >= 0; i--) {
+      var item = qonmuslar[i];
+      if (!item.el || !item.el.isConnected) { qonmuslar.splice(i, 1); continue; }
+      var hedefEl = avatarTap(item.uid);
+      if (!hedefEl || !gorunur(hedefEl)) { item.el.style.visibility = 'hidden'; continue; }
+      var r = hedefEl.getBoundingClientRect();
+      var son = r.width * POM.olcu * POM.ezikCarpani;
+      item.el.style.visibility = 'visible';
+      item.el.style.width = son + 'px';
+      item.el.style.height = son + 'px';
+      item.el.style.left = (r.left + r.width * item.rx) + 'px';
+      item.el.style.top = (r.top + r.height * item.ry) + 'px';
+    }
+    izleRaf = qonmuslar.length > 0 ? requestAnimationFrame(izleDongu) : 0;
+  }
+
+  function izlemeyeElaveEt(el, uid, rx, ry) {
+    qonmuslar.push({ el: el, uid: String(uid), rx: rx, ry: ry });
+    if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
+  }
+
+  function pomidorSolsun(uid, saniye) {
+    if (!uid) return;
+    var list = document.querySelectorAll('.hediyye-pomidor-qonmus[data-pom-uid="' + String(uid) + '"]');
+    for (var i = 0; i < list.length; i++) {
+      (function (el) {
+        if (el.__solur) return;
+        el.__solur = true;
+        el.style.transition = 'opacity ' + saniye + 's linear';
+        el.style.opacity = '0';
+        setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, saniye * 1000 + 60);
+      })(list[i]);
+    }
+  }
+
+  function pomidorSilDerhal(uid) {
+    if (!uid) return;
+    var list = document.querySelectorAll('.hediyye-pomidor-qonmus[data-pom-uid="' + String(uid) + '"]');
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
+    }
+  }
+
+  // ---------- uçuş ----------
+  function pomidorGonder(gonderen, alan, opts) {
+    return new Promise(function (resolve) {
+      opts = opts || {};
+      var alanUid = (typeof alan === 'string') ? alan : null;
+      var alanSon = (typeof alan === 'string') ? avatarTap(alan) : fotoOf(alan);
+      var gonderenEl = (typeof gonderen === 'string') ? avatarTap(gonderen) : fotoOf(gonderen);
+      if (!alanSon) return resolve();
+
+      var g = gonderenEl ? merkez(gonderenEl) : { x: innerWidth / 2, y: innerHeight * 0.65, w: 60, h: 60 };
+
+      function alanHazirki() {
+        if (alanUid) { var t = avatarTap(alanUid); if (t) alanSon = t; }
+        return alanSon;
+      }
+
+      var a0 = merkez(alanSon);
+      var boyuk = (a0.w || 80) * POM.olcu;
+      var rx = (opts.rx != null) ? opts.rx : rnd(POM.yerMinX, POM.yerMaxX);
+      var ry = (opts.ry != null) ? opts.ry : rnd(POM.yerMinY, POM.yerMaxY);
+      var rot0 = (opts.rot0 != null) ? opts.rot0 : rnd(-30, 30);
+      var rot1 = (opts.rot1 != null) ? opts.rot1 : rot0 + (Math.random() < 0.5 ? -1 : 1) * rnd(POM.donme * 0.6, POM.donme);
+
+      function hedef() {
+        var a = merkez(alanHazirki());
+        return { x: a.r.left + a.w * rx, y: a.r.top + a.h * ry, a: a };
+      }
+
+      function qon(sessiz) {
+        var h = hedef();
+        if (alanUid) pomidorSolsun(alanUid, POM.kohneSolmaSaniye);
+
+        var son = (h.a.w || 80) * POM.olcu * POM.ezikCarpani;
+        var yer = document.createElement('img');
+        yer.className = 'hediyye-pomidor-qonmus';
+        if (alanUid) yer.setAttribute('data-pom-uid', alanUid);
+        yer.src = POM.ezikSekil;
+        yer.alt = '';
+        yer.draggable = false;
+        yer.style.cssText =
+          'position:fixed;pointer-events:none;z-index:45;object-fit:contain;' +
+          'width:' + son + 'px;height:' + son + 'px;' +
+          'left:' + h.x + 'px;top:' + h.y + 'px;' +
+          'transform:translate(-50%,-50%) rotate(' + (rot1 % 360) + 'deg);';
+        document.body.appendChild(yer);
+
+        if (!sessiz && yer.animate) {
+          var R = 'translate(-50%,-50%) rotate(' + (rot1 % 360) + 'deg) ';
+          yer.animate([
+            { transform: R + 'scale(.6)', opacity: 0 },
+            { transform: R + 'scale(1.12)', opacity: 1, offset: 0.55 },
+            { transform: R + 'scale(1)', opacity: 1 }
+          ], { duration: 260, easing: 'ease-out' });
+        }
+
+        if (alanUid) izlemeyeElaveEt(yer, alanUid, rx, ry);
+        if (!sessiz) sesCal(POM.sesDus);
+
+        // heç kim atmasa özü solub getsin
+        setTimeout(function () {
+          if (alanUid) {
+            var son2 = document.querySelectorAll('.hediyye-pomidor-qonmus[data-pom-uid="' + alanUid + '"]');
+            if (son2.length && son2[son2.length - 1] === yer) pomidorSolsun(alanUid, POM.kohneSolmaSaniye);
+          } else if (yer.parentNode) yer.parentNode.removeChild(yer);
+        }, POM.omurSaniye * 1000);
+        resolve();
+      }
+
+      if (opts.oturmus) { qon(true); return; }
+
+      var img = document.createElement('img');
+      img.src = POM.sekil;
+      img.alt = '';
+      img.draggable = false;
+      img.style.cssText =
+        'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;opacity:0;' +
+        'width:' + boyuk + 'px;height:' + boyuk + 'px;object-fit:contain;will-change:transform;' +
+        'filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));' +
+        'transform:translate(' + (g.x - boyuk / 2) + 'px,' + (g.y - boyuk / 2) + 'px) scale(.45);';
+      document.body.appendChild(img);
+
+      if (!(opts.baslangic > POM.popSaniye)) sesCal(POM.sesAt);
+
+      var pop = POM.popSaniye * 1000;
+      var dur = POM.ucusSaniye * 1000;
+      var t0 = null;
+      var baslangicMs = (opts.baslangic || 0) * 1000;
+
+      function kadr(ts) {
+        if (t0 === null) t0 = ts - baslangicMs;
+        var ms = ts - t0;
+
+        if (ms < pop) {
+          var k = clamp(ms / pop, 0, 1);
+          img.style.opacity = String(Math.min(1, k * 1.6));
+          img.style.transform =
+            'translate(' + (g.x - boyuk / 2) + 'px,' + (g.y - boyuk / 2) + 'px) ' +
+            'rotate(' + rot0 + 'deg) scale(' + (0.45 + 0.55 * k) + ')';
+          requestAnimationFrame(kadr);
+          return;
+        }
+
+        var u = clamp((ms - pop) / dur, 0, 1);
+        // videoda sürət demək olar sabitdir
+        var e = u * 0.85 + (0.5 - Math.cos(u * Math.PI) / 2) * 0.15;
+        var h = hedef();
+        var cx = g.x + (h.x - g.x) * e;
+        var cy = g.y + (h.y - g.y) * e - Math.sin(u * Math.PI) * Math.min(14, boyuk * 0.25);
+        var sc = 1 - (1 - POM.uchusKicilme) * u;
+
+        img.style.opacity = '1';
+        img.style.transform =
+          'translate(' + (cx - boyuk / 2) + 'px,' + (cy - boyuk / 2) + 'px) ' +
+          'rotate(' + (rot0 + (rot1 - rot0) * u) + 'deg) scale(' + sc + ')';
+
+        if (u < 1) requestAnimationFrame(kadr);
+        else {
+          if (img.parentNode) img.parentNode.removeChild(img);
+          qon(false);
+        }
+      }
+      requestAnimationFrame(kadr);
+    });
+  }
+
+  // ---------------- Firebase: masadakı hamıya göstər ----------------
+  function yaz(alanUid, gonderenUid, p, vaxt) {
+    goruldu[String(alanUid)] = vaxt;
+    if (!db) return;
+    db.set(db.ref(db.rtdb, db.yol + '/' + alanUid + '/pomidor'), {
+      kimden: gonderenUid || '',
+      rx: p.rx, ry: p.ry, rot0: p.rot0, rot1: p.rot1,
+      vaxt: vaxt
+    }).catch(function (e) { console.warn('Pomidor: bazaya yazılmadı', e); });
+  }
+
+  function bazadanGoster(uid, g, deneme) {
+    deneme = deneme || 0;
+    var kime = avatarTap(uid);
+    if (!kime) {
+      if (deneme < 25) setTimeout(function () { bazadanGoster(uid, g, deneme + 1); }, 300);
+      return;
+    }
+    if (goruldu[String(uid)] !== g.vaxt) return;
+    var yas = Math.max(0, (serverVaxt() - g.vaxt) / 1000);
+    if (yas >= POM.omurSaniye) return;               // çoxdan düşüb, göstərmə
+    var opt = { rx: g.rx, ry: g.ry, rot0: g.rot0, rot1: g.rot1 };
+    if (yas >= POM.popSaniye + POM.ucusSaniye + 0.3) opt.oturmus = true;
+    else opt.baslangic = yas;
+    pomidorGonder(g.kimden || uid, uid, opt);
+  }
+
+  function dinle() {
+    db.onValue(db.ref(db.rtdb, '.info/serverTimeOffset'), function (s) { serverOfset = s.val() || 0; });
+    db.onValue(db.ref(db.rtdb, db.yol), function (snap) {
+      var data = snap.val() || {};
+      Object.keys(data).forEach(function (uid) {
+        var g = data[uid] && data[uid].pomidor;
+        if (!g || !g.vaxt) return;
+        if (goruldu[uid] === g.vaxt) return;
+        goruldu[uid] = g.vaxt;
+        bazadanGoster(uid, g, 0);
+      });
+      // oyunçu yer dəyişəndə / çıxanda bazadan silinir -> hamıda silinsin
+      Object.keys(goruldu).forEach(function (uid) {
+        if (!(data[uid] && data[uid].pomidor)) {
+          delete goruldu[uid];
+          pomidorSilDerhal(uid);
+        }
+      });
+    });
+  }
+
+  Promise.all([
+    import('../../core/firebase.js'),
+    import('../../core/config.js'),
+    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js')
+  ]).then(function (m) {
+    db = {
+      rtdb: m[0].rtdb,
+      ref: m[2].ref,
+      set: m[2].set,
+      remove: m[2].remove,
+      onValue: m[2].onValue,
+      yol: 'masalar/' + m[1].MASA_NOMRESI + '/hediyyeYapisan'
+    };
+    dinle();
+  }).catch(function (e) {
+    console.warn('Pomidor: Firebase sinxronu qoşulmadı', e);
   });
 
-  window.Pomidor = Pomidor;
+  POM.gonder = function (hedefOyuncu, opts) {
+    var uid = hedefOyuncu && hedefOyuncu.uid ? String(hedefOyuncu.uid) : null;
+    if (!uid) return Promise.resolve();
+    var say = (opts && opts.say) || 1;
+    var gonderenUid = (opts && opts.kimdenUid != null) ? opts.kimdenUid : menimUid();
+
+    for (var i = 0; i < say; i++) {
+      (function (n) {
+        setTimeout(function () {
+          var r0 = rnd(-30, 30);
+          var p = {
+            rx: rnd(POM.yerMinX, POM.yerMaxX),
+            ry: rnd(POM.yerMinY, POM.yerMaxY),
+            rot0: r0,
+            rot1: r0 + (Math.random() < 0.5 ? -1 : 1) * rnd(POM.donme * 0.6, POM.donme)
+          };
+          var vaxt = serverVaxt();
+          if (!(opts && opts.yalnizLokal)) yaz(uid, gonderenUid, p, vaxt);
+          pomidorGonder(gonderenUid || uid, uid, p);
+        }, n * 400);
+      })(i);
+    }
+    return Promise.resolve();
+  };
+
+  POM.goster = function (d) {
+    if (!d || !d.alan) return Promise.resolve();
+    return pomidorGonder(d.gonderen || d.alan, d.alan, { rx: d.rx, ry: d.ry });
+  };
+
+  if (typeof window.HediyyeElaveEt === 'function') window.HediyyeElaveEt(POM);
+
+  window.POMIDOR_HEDIYYE = POM;
+  window.pomidorGonder = pomidorGonder;
+  window.pomidorSolsun = pomidorSolsun;
 })();
