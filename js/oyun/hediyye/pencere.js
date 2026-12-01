@@ -31,8 +31,8 @@
     const HEDIYYE_FAYLLARI = [
         "./opus.js",
         "./klip.js",
-        "./mahni.js"
-        "./tac.js"
+        "./mahni.js",
+        "./tac.js",
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
         import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
