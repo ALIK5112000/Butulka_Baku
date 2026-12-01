@@ -29,12 +29,11 @@
 
     // Bütün hədiyyə fayllarını avtomatik yüklə (HTML-ə əl vurmağa ehtiyac qalmır)
     const HEDIYYE_FAYLLARI = [
-        "./opus.js",
         "./klip.js",
         "./mahni.js",
+        "./opus.js",
         "./tac.js",
         "./gul.js"
-        
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
         import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
@@ -284,12 +283,21 @@
         });
     }
 
+    // Klip və Mahnı həmişə 1-ci sırada (ən əvvəldə), qalanları öz sırasına görə
+    function siraOnceliyi(h) {
+        if (!h || !h.id) return 999;
+        const id = String(h.id).toLowerCase();
+        if (id === 'klip') return -20;
+        if (id === 'mahni') return -10;
+        return (typeof h.sira === 'number') ? h.sira : 99;
+    }
+
     function hediyyeSiyahisiniCek() {
         const grid = document.getElementById('hediyye-grid-list');
         if (!grid) return;
         grid.innerHTML = '';
 
-        const siyahi = [...window.HediyyelerBaza].sort((a, b) => (a.sira || 99) - (b.sira || 99));
+        const siyahi = [...window.HediyyelerBaza].sort((a, b) => siraOnceliyi(a) - siraOnceliyi(b));
 
         if (siyahi.length === 0) {
             grid.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; color:#999; padding:8vw 0; font-size:3.5vw;">Hədiyyələr yüklənir...</div>`;
@@ -371,8 +379,6 @@
     let sonToxunusVaxti = 0;
     let ilkToxunusVaxti = 0;   // hədiyyə pəncərəsini açan son (1-ci) toxunuşun vaxtı
 
-    // Profil kartını başqa kodlar da (masa.js və s.) aça bilər. Hədiyyə pəncərəsini yenicə açan 1-ci toxunuşdan
-    // sonrakı 700 ms ərzində gələn kənar "profil aç" çağırışları udulur. pencere.js-in öz çağırışı icazəlidir.
     function profilKoruyucu() {
         const P = window.ProfilKart;
         if (!P || P.__korunur || typeof P.ac !== 'function') return;
@@ -398,7 +404,6 @@
             const toxunulanUid = yerEl.dataset.uid;
             if (!toxunulanUid) return;
 
-            // Bir toxunuş = bir əməliyyat: hadisələrin hamısı bloklanır, amma yalnız pointerdown işləyir
             hadiseniBlokla(e);
             if (e.type !== 'pointerdown') return;
 
@@ -451,8 +456,6 @@
 
         // 3. MASADA BOŞ YERƏ TOXUNDUQDA:
         if (pencereAciqdir) {
-            // Fırlanan şüşənin ortasındakı iki oyunçunun şəkli (.orta) də "içəri" sayılır:
-            // onu profil faylı idarə edir (1-ci toxunuş hədiyyə, 2-ci profil)
             const icinde = e.target.closest('#hediyye-alt-pencere') ||
                            e.target.closest('#hediyye-ust-bar') ||
                            e.target.closest('#masa .orta');
