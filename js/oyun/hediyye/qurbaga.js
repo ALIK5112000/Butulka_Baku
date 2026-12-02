@@ -35,7 +35,8 @@
    * ------------------------------------------------------------------ */
   var CFG = {
     img: 'images/hediyye/qurbaga.png',
-    ses: 'sesler/qurbaga.mp3',
+    ses: 'sesler/qurbaga.mp3',            // göndərmə səsi (hədiyyə çıxanda)
+    sesDus: 'sesler/qurbaga_dusme.mp3',   // düşmə səsi (qurbağa yerinə qonanda)
     volume: 1,            // 0..1
     sizeMin: 0.38,        // qurbağanın eni / avatarın eni (minimum)
     sizeMax: 0.55,        // qurbağanın eni / avatarın eni (maksimum)
@@ -73,16 +74,20 @@
     preImg.src = CFG.img;
   }
 
-  var audioBase = null;
-  function playSound(volume) {
+  var audioCache = {};
+  function getAudio(src) {
+    var b = audioCache[src];
+    if (!b) {
+      b = audioCache[src] = new Audio(src);
+      b.preload = 'auto';
+    }
+    return b;
+  }
+  function playSound(volume, src) {
     if (volume === 0) return;
     try {
-      if (!audioBase) {
-        audioBase = new Audio(CFG.ses);
-        audioBase.preload = 'auto';
-      }
-      // hər dəfə klon: üst-üstə düşən göndərmələrdə səs kəsilmir
-      var a = audioBase.cloneNode(true);
+      // hər dəfə klon: üst-üstə düşən səslər kəsilmir
+      var a = getAudio(src || CFG.ses).cloneNode(true);
       a.volume = clamp(volume == null ? CFG.volume : volume, 0, 1);
       var p = a.play();
       if (p && p.catch) p.catch(function () { /* brauzer autoplay-i bloklayıb */ });
@@ -216,6 +221,7 @@
       phase: rand(0, 6.28),
       fx: fx, fy: fy,
       stayMs: opts.stayMs != null ? opts.stayMs : CFG.stayMs,
+      mute: !!opts.mute, volume: opts.volume,
       dying: 0, landed: false
     };
     frogs.push(f);
@@ -270,6 +276,7 @@
       if (!f.landed) {
         f.landed = true;
         f.landT = t;
+        if (!f.mute) playSound(f.volume, CFG.sesDus);   // düşmə səsi
         if (f.stayMs > 0) f.dieAt = t + f.stayMs;
       }
       var lt = t - f.landT;
@@ -332,7 +339,7 @@
     config: CFG,
     send: send,
     clear: clear,
-    preload: function () { preloadImage(); playSound(0); }
+    preload: function () { preloadImage(); getAudio(CFG.ses); getAudio(CFG.sesDus); }
   };
 
   /* Hədiyyə reyestri (hədiyyə siyahısına əlavə etmək üçün) */
@@ -342,6 +349,8 @@
     qiymet: 2,                       // ürək sayı (şəkildə ❤ 2)
     ikon: CFG.img,                   // hədiyyə siyahısındakı şəkil
     ses: CFG.ses,
+    sesAt: CFG.ses,                  // göndərmə səsi
+    sesDus: CFG.sesDus,              // düşmə səsi
     oynat: function (target, opts) { return send(target, opts); }
   };
   global.Hediyyeler = global.Hediyyeler || {};
