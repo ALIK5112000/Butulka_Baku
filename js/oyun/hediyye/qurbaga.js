@@ -20,7 +20,7 @@
  *   • Oyunçu yer dəyişəndə və ya masadan çıxanda hamıda silinir
  *   • Çoxlu atılanda hamısı qalır, sonuncu qonandan 12 san. sonra tək-tək solur (ən əvvəl atılan birinci);
  *     SONUNCU atılan isə başqa hədiyyə atılana qədər qalır
- *   • Opus, pomidor və ya gül atılanda qurbağalar tədricən solur
+ *   • Şəkil üzərinə düşən başqa hədiyyə (opus, pomidor, gül, çiyələk, meymun və s.) atılanda qurbağalar tədricən solur
  */
 (function (global) {
   'use strict';
@@ -53,7 +53,11 @@
     solmaUmumiMs: 4000,      // bütün yığının tam solması təxminən bu qədər çəkir
     omurSaniye: 30,          // bazada qeydin saxlanma müddəti
     digerSolmaSaniye: 3.5,
-    solduranlar: ['opus', 'pomidor', 'gul']
+    solduranlar: [
+      'opus', 'pomidor', 'gul', 'ciyelek', 'meymun',
+      'yumurta', 'tort', 'urey', 'urek', 'tac', 'buz', 'alov', 'su'
+    ],
+    soldurmayanlar: ['klip', 'mahni', 'musiqi', 'ses', 'mesaj', 'gizli']
   };
 
   /* ------------------------------------------------------------------ *
@@ -233,9 +237,11 @@
     if (!uid) return;
     var s = String(uid);
     if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
-    var aktiv = frogs.filter(function (f) { return f.uid === s && f.landed && !f.dying; });
+    // Həm artıq qonmuş, həm də hələ uçuşda olan qurbağaları tapır
+    var aktiv = frogs.filter(function (f) { return f.uid === s && !f.dying; });
     if (sonuSaxla && aktiv.length) aktiv.pop();   // ən son atılan qalır
-    // ən əvvəl atılan birinci solur (frogs ardıcıllığı = atılma ardıcıllığı)
+    if (!aktiv.length) return;
+
     var addim = clamp(CFG.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
     var ms = (saniye || CFG.kohneSolmaSaniye) * 1000;
     aktiv.forEach(function (f, novbe) {
@@ -409,7 +415,7 @@
         f.landT = f.oturmus ? t - 2000 : t;
         getLandLayer().appendChild(el);                  // qonanda aşağı qata keçir
         if (!f.mute) playSound(f.volume, CFG.sesDus);    // düşmə səsi
-        if (f.uid) solmaPlanla(f.uid);
+        if (f.uid && !f.dying) solmaPlanla(f.uid);
         if (f.stayMs > 0) f.dieAt = t + f.stayMs;
       }
       var lt = t - f.landT;
@@ -497,6 +503,7 @@
   HD.sekiller = [CFG.img];
 
   var db = null, serverOfset = 0, goruldu = {}, gozleyen = [];
+  var digerAcilanlar = {}, ilkBazaOxundu = false;
 
   function serverVaxt() { return Date.now() + serverOfset; }
 
@@ -561,7 +568,31 @@
       var aktivUidler = {};
 
       Object.keys(data).forEach(function (uid) {
-        var node = data[uid] && data[uid].qurbaga;
+        var uNode = data[uid] || {};
+
+        // Başqa oyunçu bu istifadəçiyə şəkil-üstü hədiyyə atıbsa, qurbağalar tədricən solsun
+        Object.keys(uNode).forEach(function (tip) {
+          if (tip === 'qurbaga' || CFG.soldurmayanlar.indexOf(tip) >= 0) return;
+          var tNode = uNode[tip];
+          if (!tNode || typeof tNode !== 'object') return;
+          var acarlar = tNode.vaxt ? ['tek_' + tNode.vaxt] : Object.keys(tNode);
+          acarlar.forEach(function (k) {
+            var aç = uid + '_' + tip + '_' + k;
+            if (digerAcilanlar[aç]) return;
+            digerAcilanlar[aç] = true;
+            if (!ilkBazaOxundu) return;
+            var obj = tNode.vaxt ? tNode : tNode[k];
+            var yas = (obj && typeof obj.vaxt === 'number') ? (serverVaxt() - obj.vaxt) / 1000 : 0;
+            if (yas < 6) {
+              qurbagaSolsun(uid, CFG.digerSolmaSaniye);
+              setTimeout(function () {
+                if (db) db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/qurbaga')).catch(function () {});
+              }, (CFG.digerSolmaSaniye + 1) * 1000);
+            }
+          });
+        });
+
+        var node = uNode.qurbaga;
         if (!node) return;
         aktivUidler[uid] = true;
 
@@ -594,6 +625,8 @@
           bazadanGoster(uid, g, 0, paketId === sonId);
         });
       });
+
+      ilkBazaOxundu = true;
 
       // oyunçu masadan çıxıbsa / yer dəyişibsə hamıda sil
       Object.keys(goruldu).forEach(function (acar) {
@@ -645,10 +678,17 @@
     return Promise.resolve();
   };
 
-  // Opus / pomidor / gül atılanda qurbağalar solsun
+  // Başqa şəkil-üstü hədiyyə (opus, pomidor, gül, çiyələk, meymun və s.) atılanda qurbağalar solsun
+  function solduranHediyyedir(h) {
+    if (!h || h.id === 'qurbaga') return false;
+    if (CFG.soldurmayanlar.indexOf(h.id) >= 0) return false;
+    if (CFG.solduranlar.indexOf(h.id) >= 0) return true;
+    return h.sekilUstu !== false;
+  }
+
   function digeriniSar(h) {
-    if (!h || h.id === 'qurbaga' || h.__qurbagaSarilmis || typeof h.gonder !== 'function') return h;
-    if (CFG.solduranlar.indexOf(h.id) < 0 && h.sekilUstu !== true) return h;
+    if (!h || h.__qurbagaSarilmis || typeof h.gonder !== 'function') return h;
+    if (!solduranHediyyedir(h)) return h;
     var orig = h.gonder;
     h.gonder = function (hedefOyuncu) {
       if (hedefOyuncu && hedefOyuncu.uid) {
@@ -666,11 +706,17 @@
     return h;
   }
 
-  // Katalogə qoş (katalog sonra yüklənərsə 10 saniyəyə qədər gözləyir)
-  function qeydiyyat() {
-    if (typeof global.HediyyeElaveEt !== 'function') return false;
-
+  function hamisiniSar() {
     (global.HediyyelerBaza || []).forEach(digeriniSar);
+    if (global.Hediyyeler && typeof global.Hediyyeler === 'object') {
+      Object.keys(global.Hediyyeler).forEach(function (k) { digeriniSar(global.Hediyyeler[k]); });
+    }
+  }
+
+  // Katalogə qoş (sonradan yüklənən hədiyyələri də tutur)
+  function qeydiyyat() {
+    hamisiniSar();
+    if (typeof global.HediyyeElaveEt !== 'function') return false;
 
     var origElave = global.HediyyeElaveEt;
     if (!origElave.__qurbagaSarilmis) {
@@ -685,12 +731,16 @@
     global.HediyyeElaveEt(HD);
     return true;
   }
+
   if (!qeydiyyat()) {
     var cehd = 0;
     var iv = setInterval(function () {
       if (qeydiyyat() || ++cehd > 50) clearInterval(iv);
     }, 200);
   }
+  // Hədiyyələr səhifədə fərqli ardıcıllıqla yüklənərsə əlavə yoxlama
+  setTimeout(hamisiniSar, 800);
+  setTimeout(hamisiniSar, 2500);
 
   global.Qurbaga = Qurbaga;
   if (typeof module !== 'undefined' && module.exports) module.exports = Qurbaga;
