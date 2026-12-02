@@ -1,9 +1,11 @@
-/* gul.js — "Gül" hədiyyəsi
-   • Masadakı bütün oyunçulara Firebase ilə canlı görünür
-   • Oyunçu ortaya (.orta) çıxanda da, yerinə qayıdanda da gül onun fotosunu izləyir
-   • Oyunçu yer dəyişəndə və ya masadan çıxanda hamıda silinir
-   • Çoxlu atılanda hamısı qalır, sonra tək-tək solur; SONUNCU atılan isə başqa hədiyyə atılana qədər qalır
-   • Şəkil üzərinə düşən başqa hədiyyə (opus, pomidor, çiyələk, meymun, qurbağa, begemot və s.) atılanda gül tədricən solur */
+/* gul.js — "Gül" hədiyyəsi (DÜZƏLDİLMİŞ VERSİYA)
+   Düzəlişlər:
+   1) Uçan gül artıq havada solmur / silinmir: solma və silmə əmri gələndə sona qədər uçur,
+      qonandan SONRA solur.
+   2) Başqa hədiyyə atılanda bazadan bütün "gul" qovluğu yox, yalnız həmin anda mövcud olan
+      qeydlər silinir. Arxasınca atılan yeni gül silinmir və düşür.
+   3) "Ən son atılan qalır" qaydası atılma sırasına görə işləyir (DOM sırasına yox).
+   4) Solma animasiyası brauzerə qəti başlasın deyə reflow əlavə edildi. */
 (function () {
   'use strict';
 
@@ -31,13 +33,10 @@
     yerMinX: 0.18, yerMaxX: 0.82,
     yerMinY: 0.18, yerMaxY: 0.82,
 
-    // Limit YOXDUR: çoxlu atılanda hamısı qalır.
-    // Sonuncu gül qonandan kalmaSaniye sonra əvvəlkilər ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
-    // Ən son atılan solmur — yeni hədiyyə atılana qədər qalır.
     kalmaSaniye: 12,
-    kohneSolmaSaniye: 1.8,   // hər birinin solma müddəti
-    solmaUmumiMs: 4000,      // bütün yığının tam solması təxminən bu qədər çəkir
-    omurSaniye: 30,          // bazada qeydin saxlanma müddəti (kalma + solma-dan uzun olmalıdır)
+    kohneSolmaSaniye: 1.8,
+    solmaUmumiMs: 4000,
+    omurSaniye: 30,
     digerSolmaSaniye: 3.5,
     solduranlar: [
       'opus', 'pomidor', 'ciyelek', 'meymun', 'qurbaga', 'begamot',
@@ -60,6 +59,8 @@
   var solmaPlanlari = {};
   var digerAcilanlar = {};
   var ilkBazaOxundu = false;
+  var atilmaSayi = 0;          // atılma sırası
+  var bilinenler = {};         // uid -> hazırda bazada olan gul qeydlərinin açarları
 
   function serverVaxt() { return Date.now() + serverOfset; }
   function easeOutQuad(t) { return 1 - (1 - t) * (1 - t); }
@@ -194,11 +195,14 @@
     if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
   }
 
+  // YALNIZ QONMUŞ elementlər üçün. Uçan hədiyyə heç vaxt bura düşmür.
   function tekSoldur(el, saniye) {
     if (!el || el.__solur) return;
     el.__solur = true;
     saniye = saniye || GUL.kohneSolmaSaniye;
+    el.style.opacity = '1';
     el.style.transition = 'opacity ' + saniye + 's linear';
+    void el.offsetWidth; // başlanğıc vəziyyəti qəti oxunsun
     requestAnimationFrame(function () {
       el.style.opacity = '0';
     });
@@ -214,21 +218,31 @@
     var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"], .' + UCAN_CLS + '[' + ATTR + '="' + s + '"]');
     var aktiv = [];
     for (var i = 0; i < list.length; i++) {
-      if (!list[i].__solur) aktiv.push(list[i]);
+      if (!list[i].__solur && !list[i].__solacaq) aktiv.push(list[i]);
     }
+    // atılma sırasına görə düz (ən əvvəl atılan birinci)
+    aktiv.sort(function (a, b) { return (a.__no || 0) - (b.__no || 0); });
     if (sonuSaxla && aktiv.length) aktiv.pop(); // ən son atılan qalır
     if (!aktiv.length) return;
 
-    // ən əvvəl atılan birinci solur (DOM ardıcıllığı = atılma ardıcıllığı)
-    var addim = clamp(GUL.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
-    aktiv.forEach(function (el, novbe) {
+    var qonan = [];
+    aktiv.forEach(function (el) {
+      if (el.classList.contains(UCAN_CLS)) {
+        el.__solacaq = true;   // havada toxunma: qonandan sonra solacaq
+      } else {
+        qonan.push(el);
+      }
+    });
+    if (!qonan.length) return;
+
+    var addim = clamp(GUL.solmaUmumiMs / Math.max(1, qonan.length), 90, 350);
+    qonan.forEach(function (el, novbe) {
       setTimeout(function () {
         tekSoldur(el, saniye || GUL.kohneSolmaSaniye);
       }, novbe * addim);
     });
   }
 
-  // Hər yeni hədiyyə qonanda sayğac sıfırlanır; sonuncudan kalmaSaniye sonra hamısı tək-tək solur
   function solmaPlanla(uid) {
     if (!uid) return;
     var s = String(uid);
@@ -245,8 +259,31 @@
     if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
     var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"], .' + UCAN_CLS + '[' + ATTR + '="' + s + '"]');
     for (var i = 0; i < list.length; i++) {
-      if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
+      if (list[i].classList.contains(UCAN_CLS)) {
+        list[i].__solacaq = true;      // uçanı havada silmirik
+      } else if (list[i].parentNode) {
+        list[i].parentNode.removeChild(list[i]);
+      }
     }
+  }
+
+  /* Bazadan təmiz silmə: yalnız həmin anda mövcud olan qeydlər silinir;
+     sonradan atılan yeni gül toxunulmaz qalır. */
+  function gulIdleri(node) {
+    if (!node || typeof node !== 'object') return [];
+    return node.vaxt ? ['__tek'] : Object.keys(node);
+  }
+
+  function bazaTemizle(uid, idler, gecikmeMs) {
+    if (!db || !idler || !idler.length) return;
+    var u = String(uid);
+    var kopya = idler.slice();
+    setTimeout(function () {
+      kopya.forEach(function (id) {
+        var yol = db.yol + '/' + u + '/gul' + (id === '__tek' ? '' : '/' + id);
+        db.remove(db.ref(db.rtdb, yol)).catch(function () {});
+      });
+    }, gecikmeMs);
   }
 
   function gulGonder(gonderen, alan, opts) {
@@ -257,6 +294,8 @@
       var gonderenEl = (typeof gonderen === 'string') ? avatarTap(gonderen) : fotoOf(gonderen);
 
       if (!alanSon) return resolve();
+
+      var no = ++atilmaSayi;
 
       var g = gonderenEl
         ? merkez(gonderenEl)
@@ -288,6 +327,7 @@
         var son = (h.a.w || 80) * GUL.olcu * GUL.sonOlcuCarpani;
         var yer = document.createElement('img');
         yer.className = CLS;
+        yer.__no = no;
         if (alanUid) {
           yer.setAttribute(ATTR, alanUid);
           yer.setAttribute('data-yapisan-uid', alanUid);
@@ -322,6 +362,7 @@
 
       var img = document.createElement('img');
       img.className = UCAN_CLS;
+      img.__no = no;
       if (alanUid) img.setAttribute(ATTR, alanUid);
       img.src = sekil;
       img.alt = '';
@@ -358,7 +399,7 @@
         if (p < 1) {
           requestAnimationFrame(kadr);
         } else {
-          var solurmu = !!img.__solur;
+          var solurmu = !!img.__solacaq;   // havada solma əmri gəlibsə, qonandan sonra solsun
           if (img.parentNode) img.parentNode.removeChild(img);
           qon(false, solurmu);
         }
@@ -400,7 +441,7 @@
     }
 
     var yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
-    if (yas >= GUL.omurSaniye && !son) return; // ən son atılan həmişə göstərilir
+    if (yas >= GUL.omurSaniye && !son) return;
 
     var opt = { sekil: g.sekil, rx: g.rx, ry: g.ry };
     if (son && yas >= GUL.omurSaniye) opt.oturmus = true;
@@ -415,9 +456,12 @@
     db.onValue(db.ref(db.rtdb, db.yol), function (snap) {
       var data = snap.val() || {};
       var aktivUidler = {};
+      var yeniBilinen = {};
 
       Object.keys(data).forEach(function (uid) {
         var uNode = data[uid] || {};
+        var movcudIdler = gulIdleri(uNode.gul);   // bu anda bazada olanlar
+        if (movcudIdler.length) yeniBilinen[uid] = movcudIdler;
 
         // Başqa oyunçu bu istifadəçiyə şəkil-üstü hədiyyə atıbsa, gül tədricən solsun
         Object.keys(uNode).forEach(function (tip) {
@@ -434,9 +478,8 @@
             var yas = (obj && typeof obj.vaxt === 'number') ? (serverVaxt() - obj.vaxt) / 1000 : 0;
             if (yas < 6) {
               gulSolsun(uid, GUL.digerSolmaSaniye);
-              setTimeout(function () {
-                if (db) db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/gul')).catch(function () {});
-              }, (GUL.digerSolmaSaniye + 1) * 1000);
+              // yalnız bu anda mövcud olan qeydlər silinir, sonradan atılanlar qalır
+              bazaTemizle(uid, movcudIdler, (GUL.digerSolmaSaniye + 1) * 1000);
             }
           });
         });
@@ -461,7 +504,6 @@
           if (!g || !g.vaxt) return;
           var acar = uid + '_' + paketId;
 
-          // köhnəlmiş (və artıq ən son olmayan) qeydləri bazadan təmizlə
           if (paketId !== sonId && typeof g.vaxt === 'number' &&
               (serverVaxt() - g.vaxt) / 1000 > GUL.omurSaniye) {
             db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/gul/' + paketId)).catch(function () {});
@@ -474,6 +516,7 @@
         });
       });
 
+      bilinenler = yeniBilinen;
       ilkBazaOxundu = true;
 
       Object.keys(goruldu).forEach(function (acar) {
@@ -538,7 +581,6 @@
     return gulGonder(d.gonderen || d.alan, d.alan, { sekil: d.sekil, rx: d.rx, ry: d.ry });
   };
 
-  // Başqa şəkil-üstü hədiyyə (opus, pomidor, çiyələk, meymun, qurbağa, begemot və s.) atılanda gül solsun
   function solduranHediyyedir(h) {
     if (!h || h.id === 'gul') return false;
     if (GUL.soldurmayanlar.indexOf(h.id) >= 0) return false;
@@ -554,11 +596,8 @@
       if (hedefOyuncu && hedefOyuncu.uid) {
         var u = String(hedefOyuncu.uid);
         gulSolsun(u, GUL.digerSolmaSaniye);
-        if (db) {
-          setTimeout(function () {
-            db.remove(db.ref(db.rtdb, db.yol + '/' + u + '/gul')).catch(function () {});
-          }, (GUL.digerSolmaSaniye + 1) * 1000);
-        }
+        // yalnız bu anda bazada olan gül qeydləri silinir
+        bazaTemizle(u, bilinenler[u], (GUL.digerSolmaSaniye + 1) * 1000);
       }
       return orig.apply(this, arguments);
     };
