@@ -1,12 +1,16 @@
-/* begamot.js — "Begemot" (çəhrayı begemot) hədiyyəsi
-   • Hədiyyələr pəncərəsində meymun.js kimi qeydiyyatdan keçir (window.HediyyeElaveEt + gonder())
+/* begamot.js — "Begemot" hədiyyəsi (videodan ölçülmüş animasiya)
+   • Hədiyyələr pəncərəsində qeydiyyatdan keçir (window.HediyyeElaveEt + gonder())
    • Masadakı bütün oyunçulara Firebase ilə canlı görünür
-   • Göndərənin şəklindən çıxıb alanın fotosuna uçur (uçuş yolu, ölçü və səs vaxtları videodan ölçülüb)
-   • Meymun kimi: uçuşda fırlanma yoxdur, hər begemotun təsadüfi sabit əyilməsi var (uçuşda da, qonanda da eyni)
-   • Foto üzərində TƏSADÜFİ yerə qonur, oyunçu ortaya çıxanda/yerinə qayıdanda onu izləyir
+   • Göndərənin fotosunun MƏRKƏZİNDƏN çıxır, düz xətlə alanın fotosundakı təsadüfi nöqtəyə uçur
+   • Uçuş ~5.1 san, sürət easeOutQuad (əvvəl sürətli, sonra yavaşlayır); fırlanma və kiçilmə eyni əyri ilə gedir
+   • Hər atılanda təsadüfi SON BUCAQ (0..360°) seçilir: dik vəziyyətdən başlayıb saat əqrəbi istiqamətində
+     fırlana-fırlana məhz həmin bucağa gəlib oturur (uçuşda nə qədər fırlanırsa, qonanda da elə qalır)
+   • Ölçü fotonun eninə görə hesablanır; PNG-nin şəffaf kənarları nəzərə alınır (görünən sahə ölçülür)
+   • Çıxanda 0.62-dən böyüyür, uçuşda sabit, qonmağa yaxın (~88%-dən) 0.76 nisbətinə qədər kiçilir
+   • Foto üzərində qonur, oyunçu ortaya çıxanda/yerinə qayıdanda onu izləyir
    • Oyunçu yer dəyişəndə və ya masadan çıxanda hamıda silinir
    • Çoxlu atılanda hamısı qalır, sonra tək-tək solur; SONUNCU atılan isə başqa hədiyyə atılana qədər qalır
-   • Opus, pomidor və ya gül atılanda begemot tədricən solur */
+   • Opus, pomidor və ya gül atılanda Begemot tədricən solur */
 (function () {
   'use strict';
 
@@ -15,87 +19,45 @@
     ad: 'Begemot',
     baha: 1,
     qiymet: 1,
-    sira: 8,                                  // pəncərədəki yeri (lazım olsa dəyiş)
+    sira: 8,                              // pəncərədəki yeri (lazım olsa dəyiş)
     sekil: 'images/hediyye/begamot.png',
     sekiller: ['images/hediyye/begamot.png'],
-    sesAt: 'sesler/begamot-ucus.mp3',         // hədiyyə çıxanda (pop)
-    sesDus: 'sesler/begamot-qonma.mp3',       // hədiyyə yerinə oturanda
+    sesAt: 'sesler/begamot-ucus.mp3',                          // hədiyyə çıxanda
+    sesDus: 'sesler/begamot-qonma.mp3',                        // hədiyyə yerinə oturanda
 
-    // Videoda uçan begemotun eni 63px / 1080px = 5.85vw, hündürlüyü 67px = 6.2vw
-    olcuEnVw: 5.85,
-    olcuHundurVw: 6.2,
+    // ---------- videodan ölçülən dəyərlər ----------
+    ucusSaniye: 5.1,          // uçuş müddəti (göndərənin fotosundan alanın fotosuna)
+    ucusUstu: 2,              // p = 1-(1-t)^2  → easeOutQuad (videodakı sürət əyrisi)
+    sesUcusVaxt: 0.28,        // çıxış səsi (uçuşun başlanğıcından saniyə)
+    sesQonmaVaxt: 5.23,       // oturma səsi (uçuşun başlanğıcından saniyə)
 
-    ucusSaniye: 4.867,     // hərəkət bitir
-    sesUcusVaxt: 0.18,     // çıxış səsi (saniyə)
-    sesQonmaVaxt: 5.15,    // oturma səsi (saniyə)
+    ucusOlcuSahe: 0.122,      // uçuşdakı görünən sahə = bu × (foto eni)²   (videoda 4050px² / 182px² foto)
+    sonOlcek: 0.76,            // qonanda uçuşdakı ölçüyə nisbətən (videoda ölçülüb)
+    baslangicOlcek: 0.62,     // çıxanda başlanğıc ölçü
+    popSaniye: 0.85,          // başlanğıc ölçüdən tam ölçüyə böyümə müddəti
+    kicilmeBasla: 0.88,       // yolun neçə faizində (p) kiçilmə başlayır
 
-    sonAciMin: -35, sonAciMax: 20,   // hər begemotun təsadüfi əyilməsi (meymun ilə eyni)
+    sonAciMin: 0, sonAciMax: 360,    // hər atılanda təsadüfi son bucaq (tam çevrə)
 
-    yerMinX: 0.08, yerMaxX: 0.92,    // foto üzərində düşə biləcəyi sahə (fotonun eninə/hündürlüyünə nisbətən)
-    yerMinY: 0.08, yerMaxY: 0.92,
+    yerMinX: 0.02, yerMaxX: 0.92,    // foto üzərində düşə biləcəyi sahə (fotonun eninə/hündürlüyünə nisbətən)
+    yerMinY: 0.08, yerMaxY: 0.94,
 
     // Limit YOXDUR: çoxlu atılanda hamısı qalır.
-    // Sonuncu begemot qonandan kalmaSaniye sonra əvvəlkilər ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
+    // Sonuncu qonandan kalmaSaniye sonra əvvəlkilər ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
     // Ən son atılan solmur — yeni hədiyyə atılana qədər qalır.
     kalmaSaniye: 12,
     kohneSolmaSaniye: 1.8,   // hər birinin solma müddəti
     solmaUmumiMs: 4000,      // bütün yığının tam solması təxminən bu qədər çəkir
-    omurSaniye: 30,          // bazada qeydin saxlanma müddəti (kalma + solma-dan uzun olmalıdır)
+    omurSaniye: 30,          // bazada qeydin saxlanma müddəti (uçuş + kalma + solma-dan uzun olmalıdır)
     digerSolmaSaniye: 3.5,
     solduranlar: ['opus', 'pomidor', 'gul']
   };
 
-  /* ---------------- Videodan ölçülmüş açar kadrlar ----------------
-     [t saniyə, dəyər]. x,y = başlanğıc nöqtədən yerdəyişmə (videonun 1080px eninə görə),
-     olcek = 1 tam ölçü. (Videodakı fırlanma meymun kimi sabit təsadüfi əyilmə ilə əvəz olunub.) */
-  var REF_EN = 1080;
+  var CFG = BEGAMOT;
+  var CLS = 'hediyye-begamot-qonmus';
+  var ATTR = 'data-begamot-uid';
 
-  var KADR_YOL = [
-    // t,     x,    y
-    [0.000,    0,    0],
-    [0.233,    2,  -25],
-    [0.567,    4,  -53],
-    [0.867,    3,  -75],
-    [1.367,   -4, -108],
-    [1.867,  -14, -140],
-    [2.367,  -22, -173],
-    [2.867,  -27, -201],
-    [3.367,  -33, -230],
-    [3.867,  -34, -242],
-    [4.367,  -34, -249],
-    [4.600,  -28, -252],
-    [4.867,  -28, -253]
-  ];
-  var YOL_SON = KADR_YOL[KADR_YOL.length - 1];
-
-  var KADR_OLCEK = [
-    [0.000, 0.77],   // pop: kiçik başlayır
-    [0.270, 1.00],   // 0.27 saniyəyə tam ölçü
-    [3.600, 1.00],
-    [4.570, 0.69]    // yerinə oturanda kiçilir
-  ];
-  var SON_OLCEK = KADR_OLCEK[KADR_OLCEK.length - 1][1];
-
-  /* ---------------- Hamar interpolyasiya (kubik Hermit) ---------------- */
-  function egri(kadrlar, t, d) {
-    var n = kadrlar.length;
-    if (t <= kadrlar[0][0]) return kadrlar[0][d];
-    if (t >= kadrlar[n - 1][0]) return kadrlar[n - 1][d];
-    var i = 0;
-    while (i < n - 2 && t > kadrlar[i + 1][0]) i++;
-    var t0 = kadrlar[i][0], t1 = kadrlar[i + 1][0];
-    var v0 = kadrlar[i][d], v1 = kadrlar[i + 1][d];
-    function tg(k) {
-      if (k <= 0) return (kadrlar[1][d] - kadrlar[0][d]) / (kadrlar[1][0] - kadrlar[0][0]);
-      if (k >= n - 1) return (kadrlar[n - 1][d] - kadrlar[n - 2][d]) / (kadrlar[n - 1][0] - kadrlar[n - 2][0]);
-      return (kadrlar[k + 1][d] - kadrlar[k - 1][d]) / (kadrlar[k + 1][0] - kadrlar[k - 1][0]);
-    }
-    var h = t1 - t0, u = (t - t0) / h;
-    var u2 = u * u, u3 = u2 * u;
-    return (2 * u3 - 3 * u2 + 1) * v0 + (u3 - 2 * u2 + u) * h * tg(i) +
-           (-2 * u3 + 3 * u2) * v1 + (u3 - u2) * h * tg(i + 1);
-  }
-
+  var sonSekil = -1;
   var db = null;
   var serverOfset = 0;
   var goruldu = {};
@@ -108,7 +70,13 @@
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function rnd(a, b) { return a + Math.random() * (b - a); }
 
-  BEGAMOT.sekiller.forEach(function (s) { var im = new Image(); im.src = s; });
+  function tesaduficiIndex() {
+    var n = CFG.sekiller.length, i;
+    if (n === 1) return 0;
+    do { i = Math.floor(Math.random() * n); } while (i === sonSekil);
+    sonSekil = i;
+    return i;
+  }
 
   function sesCal(src) {
     try {
@@ -126,7 +94,78 @@
     } catch (e) { return null; }
   }
 
-  /* ---------------- Avatar tapma (meymun.js ilə eyni məntiq) ---------------- */
+  /* ---------------- Şəklin ölçüsü: şəffaf kənarlar nəzərə alınır ----------------
+     Görünən (alfa) sahə və görünən hissənin ağırlıq mərkəzi ölçülür.
+     Beləliklə PNG-də boş kənar olsa belə, ölçü və yer videodakı kimi çıxır. */
+  var olcuKesh = {};
+  function sekilOlcu(src, cb) {
+    var m = olcuKesh[src];
+    if (m && m.hazir) { cb(m); return; }
+    if (m) { m.gozle.push(cb); return; }
+    m = olcuKesh[src] = { hazir: false, gozle: [cb] };
+
+    function bitir(nw, nh, gx, gy, dolu) {
+      m.nw = nw; m.nh = nh; m.gx = gx; m.gy = gy; m.dolu = dolu; m.hazir = true;
+      var q = m.gozle; m.gozle = [];
+      for (var i = 0; i < q.length; i++) {
+        try { q[i](m); } catch (e) { console.warn('Begemot:', e); }
+      }
+    }
+
+    var im = new Image();
+    im.onload = function () {
+      var nw = im.naturalWidth || 100, nh = im.naturalHeight || 100;
+      var gx = 0.5, gy = 0.5, dolu = 0.62;
+      try {
+        var sc = Math.min(1, 160 / Math.max(nw, nh));
+        var cw = Math.max(1, Math.round(nw * sc)), ch = Math.max(1, Math.round(nh * sc));
+        var cv = document.createElement('canvas');
+        cv.width = cw; cv.height = ch;
+        var cx = cv.getContext('2d');
+        cx.drawImage(im, 0, 0, cw, ch);
+        var px = cx.getImageData(0, 0, cw, ch).data;
+        var n = 0, sx = 0, sy = 0;
+        for (var y = 0; y < ch; y++) {
+          for (var x = 0; x < cw; x++) {
+            if (px[(y * cw + x) * 4 + 3] >= 90) { n++; sx += x + 0.5; sy += y + 0.5; }
+          }
+        }
+        if (n > 20) { gx = sx / n / cw; gy = sy / n / ch; dolu = n / (cw * ch); }
+      } catch (e) {}
+      bitir(nw, nh, gx, gy, dolu);
+    };
+    im.onerror = function () { bitir(100, 100, 0.5, 0.5, 0.62); };
+    im.src = src;
+  }
+  CFG.sekiller.forEach(function (s) { sekilOlcu(s, function () {}); });
+
+  // fotoEn-ə görə şəklin elementinin ölçü vuruğu (tam ölçüdə görünən sahə = ucusOlcuSahe × fotoEn²)
+  function olcuK(m, fotoEn) {
+    return Math.sqrt(CFG.ucusOlcuSahe * fotoEn * fotoEn / (m.dolu * m.nw * m.nh));
+  }
+
+  // Elementi elə yerləşdirir ki, şəklin görünən mərkəzi (X,Y) nöqtəsində olsun; fırlanma/ölçü həmin mərkəz ətrafındadır
+  function yerlestir(el, m, fotoEn, X, Y, aci, olcek) {
+    var k = olcuK(m, fotoEn);
+    var w = m.nw * k, h = m.nh * k;
+    var gx = m.gx * w, gy = m.gy * h;
+    el.style.width = w + 'px';
+    el.style.height = h + 'px';
+    el.style.transformOrigin = gx + 'px ' + gy + 'px';
+    el.style.transform =
+      'translate(' + (X - gx) + 'px,' + (Y - gy) + 'px) ' +
+      'rotate(' + aci + 'deg) scale(' + olcek + ')';
+  }
+
+  // Videodakı ölçü əyrisi: çıxanda böyüyür, uçuşda sabit, qonmağa yaxın kiçilir
+  function olcekHesabla(s, p) {
+    var x = clamp(s / CFG.popSaniye, 0, 1);
+    var pop = CFG.baslangicOlcek + (1 - CFG.baslangicOlcek) * (1 - (1 - x) * (1 - x));
+    var k = clamp((p - CFG.kicilmeBasla) / (1 - CFG.kicilmeBasla), 0, 1);
+    return pop * (1 - (1 - CFG.sonOlcek) * k);
+  }
+
+  /* ---------------- Avatar tapma ---------------- */
   function fotoOf(el) {
     if (!el) return null;
     if (el.classList && el.classList.contains('foto')) return el;
@@ -198,12 +237,7 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, r: r };
   }
 
-  /* ---------------- Qonmuş begemotlar fotonu izləyir ---------------- */
-  function olcuPx() {
-    var vw = innerWidth / 100;
-    return { en: BEGAMOT.olcuEnVw * vw * SON_OLCEK, hun: BEGAMOT.olcuHundurVw * vw * SON_OLCEK };
-  }
-
+  /* ---------------- Qonmuş hədiyyələr fotonu izləyir ---------------- */
   function izleDongu() {
     for (var i = qonmuslar.length - 1; i >= 0; i--) {
       var item = qonmuslar[i];
@@ -217,12 +251,9 @@
         continue;
       }
       var r = hedefEl.getBoundingClientRect();
-      var o = olcuPx();
       item.el.style.visibility = 'visible';
-      item.el.style.width = o.en + 'px';
-      item.el.style.height = o.hun + 'px';
-      item.el.style.left = (r.left + r.width * item.rx) + 'px';
-      item.el.style.top = (r.top + r.height * item.ry) + 'px';
+      yerlestir(item.el, item.m, r.width,
+        r.left + r.width * item.rx, r.top + r.height * item.ry, item.aci, CFG.sonOlcek);
     }
     if (qonmuslar.length > 0) {
       izleRaf = requestAnimationFrame(izleDongu);
@@ -231,16 +262,16 @@
     }
   }
 
-  function izlemeyeElaveEt(el, uid, rx, ry) {
-    qonmuslar.push({ el: el, uid: String(uid), rx: rx, ry: ry });
+  function izlemeyeElaveEt(el, uid, rx, ry, m, aci) {
+    qonmuslar.push({ el: el, uid: String(uid), rx: rx, ry: ry, m: m, aci: aci });
     if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
   }
 
-  /* ---------------- Solma (meymun ilə eyni məntiq) ---------------- */
+  /* ---------------- Solma ---------------- */
   function tekSoldur(el, saniye) {
     if (!el || el.__solur) return;
     el.__solur = true;
-    saniye = saniye || BEGAMOT.kohneSolmaSaniye;
+    saniye = saniye || CFG.kohneSolmaSaniye;
     el.style.transition = 'opacity ' + saniye + 's linear';
     el.style.opacity = '0';
     setTimeout(function () {
@@ -252,37 +283,37 @@
     if (!uid) return;
     var s = String(uid);
     if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
-    var list = document.querySelectorAll('.hediyye-begamot-qonmus[data-begamot-uid="' + s + '"]');
+    var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"]');
     var aktiv = [];
     for (var i = 0; i < list.length; i++) {
       if (!list[i].__solur) aktiv.push(list[i]);
     }
     if (sonuSaxla && aktiv.length) aktiv.pop(); // ən son atılan qalır
     // ən əvvəl atılan birinci solur (DOM ardıcıllığı = atılma ardıcıllığı)
-    var addim = clamp(BEGAMOT.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
+    var addim = clamp(CFG.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
     aktiv.forEach(function (el, novbe) {
       setTimeout(function () {
-        tekSoldur(el, saniye || BEGAMOT.kohneSolmaSaniye);
+        tekSoldur(el, saniye || CFG.kohneSolmaSaniye);
       }, novbe * addim);
     });
   }
 
-  // Hər yeni begemot qonanda sayğac sıfırlanır; sonuncudan kalmaSaniye sonra hamısı tək-tək solur
+  // Hər yeni hədiyyə qonanda sayğac sıfırlanır; sonuncudan kalmaSaniye sonra hamısı tək-tək solur
   function solmaPlanla(uid) {
     if (!uid) return;
     var s = String(uid);
     if (solmaPlanlari[s]) clearTimeout(solmaPlanlari[s]);
     solmaPlanlari[s] = setTimeout(function () {
       delete solmaPlanlari[s];
-      begamotSolsun(s, BEGAMOT.kohneSolmaSaniye, true);
-    }, BEGAMOT.kalmaSaniye * 1000);
+      begamotSolsun(s, CFG.kohneSolmaSaniye, true);
+    }, CFG.kalmaSaniye * 1000);
   }
 
-  function begamotSilDerhal(uid) {
+  function silDerhal(uid) {
     if (!uid) return;
     var s = String(uid);
     if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
-    var list = document.querySelectorAll('.hediyye-begamot-qonmus[data-begamot-uid="' + s + '"]');
+    var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"]');
     for (var i = 0; i < list.length; i++) {
       if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
     }
@@ -290,8 +321,9 @@
 
   /* ---------------- Uçuş + qonma ----------------
      gonderen / alan : uid (string) və ya element
+     opts.sekil      : şəkil indeksi (verilməsə təsadüfi)
      opts.rx, ry     : fotoda düşəcəyi yer (0..1), verilməsə təsadüfi
-     opts.aci        : sabit əyilmə (dərəcə), verilməsə təsadüfi
+     opts.aci        : son bucaq (dərəcə), verilməsə 0..360 təsadüfi
      opts.baslangic  : uçuşun neçənci saniyəsindən başlasın (başqa oyunçuda gec görünəndə)
      opts.oturmus    : true olsa uçuşsuz, dərhal yerində görünür
      opts.sessiz     : true olsa səs çalınmır */
@@ -304,130 +336,126 @@
 
       if (!alanSon) return resolve();
 
-      var UCUS = BEGAMOT.ucusSaniye;
-      var baslangic = opts.baslangic || 0;
+      var sekilIdx = (opts.sekil != null) ? opts.sekil : tesaduficiIndex();
+      var sekil = CFG.sekiller[sekilIdx] || CFG.sekil;
 
-      var g = gonderenEl
-        ? merkez(gonderenEl)
-        : { x: innerWidth * 0.87, y: innerHeight * 0.37 };
+      sekilOlcu(sekil, function (m) { basla(m); });
 
-      var rx = (opts.rx != null) ? opts.rx : rnd(BEGAMOT.yerMinX, BEGAMOT.yerMaxX);
-      var ry = (opts.ry != null) ? opts.ry : rnd(BEGAMOT.yerMinY, BEGAMOT.yerMaxY);
-      var sonAci = (opts.aci != null) ? opts.aci : rnd(BEGAMOT.sonAciMin, BEGAMOT.sonAciMax);
+      function basla(m) {
+        var UCUS = CFG.ucusSaniye;
+        var baslangic = opts.baslangic || 0;
 
-      function alanHazirki() {
-        if (alanUid) {
-          var t = avatarTap(alanUid);
-          if (t) alanSon = t;
+        var g = gonderenEl
+          ? merkez(gonderenEl)
+          : { x: innerWidth * 0.87, y: innerHeight * 0.37, w: 60, h: 60 };
+
+        var rx = (opts.rx != null) ? opts.rx : rnd(CFG.yerMinX, CFG.yerMaxX);
+        var ry = (opts.ry != null) ? opts.ry : rnd(CFG.yerMinY, CFG.yerMaxY);
+        var sonAci = (opts.aci != null) ? opts.aci : rnd(CFG.sonAciMin, CFG.sonAciMax);
+
+        function alanHazirki() {
+          if (alanUid) {
+            var t = avatarTap(alanUid);
+            if (t) alanSon = t;
+          }
+          return alanSon;
         }
-        return alanSon;
-      }
 
-      var sonH = null;
-      function hedef() {
-        var el = alanHazirki();
-        if (sonH && !gorunur(el)) return sonH;       // foto görünməzdirsə son bilinən yeri saxla
-        var a = merkez(el);
-        sonH = { x: a.r.left + a.w * rx, y: a.r.top + a.h * ry, a: a };
-        return sonH;
-      }
-
-      function qon() {
-        var h = hedef();
-        var o = olcuPx();
-        var yer = document.createElement('img');
-        yer.className = 'hediyye-begamot-qonmus';
-        if (alanUid) {
-          yer.setAttribute('data-begamot-uid', alanUid);
-          yer.setAttribute('data-yapisan-uid', alanUid);
+        var sonH = null;
+        function hedef() {
+          var el = alanHazirki();
+          if (sonH && !gorunur(el)) return sonH;       // foto görünməzdirsə son bilinən yeri saxla
+          var a = merkez(el);
+          sonH = { x: a.r.left + a.w * rx, y: a.r.top + a.h * ry, a: a };
+          return sonH;
         }
-        yer.src = BEGAMOT.sekil;
-        yer.alt = '';
-        yer.draggable = false;
-        yer.style.cssText =
-          'position:fixed;pointer-events:none;z-index:45;object-fit:contain;' +
-          'width:' + o.en + 'px;height:' + o.hun + 'px;' +
-          'left:' + h.x + 'px;top:' + h.y + 'px;' +
-          'transform:translate(-50%,-50%) rotate(' + sonAci + 'deg);opacity:1;';
-        document.body.appendChild(yer);
 
-        if (alanUid) {
-          izlemeyeElaveEt(yer, alanUid, rx, ry);
-          solmaPlanla(alanUid);
-          if (window.SekilHediyyeSolsun) {
-            document.querySelectorAll('[data-yapisan-uid="' + String(alanUid) + '"]:not(.hediyye-begamot-qonmus)').forEach(function (el, idx) {
-              if (el.__solur) return;
-              el.__solur = true;
-              setTimeout(function () {
-                el.style.transition = 'opacity 2.5s linear';
-                el.style.opacity = '0';
-                setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2560);
-              }, idx * 350);
-            });
+        function qon() {
+          var h = hedef();
+          var yer = document.createElement('img');
+          yer.className = CLS;
+          if (alanUid) {
+            yer.setAttribute(ATTR, alanUid);
+            yer.setAttribute('data-yapisan-uid', alanUid);
+          }
+          yer.src = sekil;
+          yer.alt = '';
+          yer.draggable = false;
+          yer.style.cssText =
+            'position:fixed;left:0;top:0;pointer-events:none;z-index:45;' +
+            'max-width:none;max-height:none;margin:0;opacity:1;';
+          yerlestir(yer, m, h.a.w, h.x, h.y, sonAci, CFG.sonOlcek);
+          document.body.appendChild(yer);
+
+          if (alanUid) {
+            izlemeyeElaveEt(yer, alanUid, rx, ry, m, sonAci);
+            solmaPlanla(alanUid);
+            if (window.SekilHediyyeSolsun) {
+              document.querySelectorAll('[data-yapisan-uid="' + String(alanUid) + '"]:not(.' + CLS + ')').forEach(function (el, idx) {
+                if (el.__solur) return;
+                el.__solur = true;
+                setTimeout(function () {
+                  el.style.transition = 'opacity 2.5s linear';
+                  el.style.opacity = '0';
+                  setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2560);
+                }, idx * 350);
+              });
+            }
+          }
+          resolve();
+        }
+
+        if (opts.oturmus) {
+          qon();
+          return;
+        }
+
+        var img = document.createElement('img');
+        img.src = sekil;
+        img.alt = '';
+        img.draggable = false;
+        img.style.cssText =
+          'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;user-select:none;' +
+          '-webkit-user-select:none;will-change:transform;max-width:none;max-height:none;margin:0;opacity:0;';
+        document.body.appendChild(img);
+
+        if (!opts.sessiz) {
+          if (CFG.sesUcusVaxt >= baslangic) {
+            setTimeout(function () { sesCal(CFG.sesAt); }, (CFG.sesUcusVaxt - baslangic) * 1000);
+          }
+          if (CFG.sesQonmaVaxt >= baslangic) {
+            setTimeout(function () { sesCal(CFG.sesDus); }, (CFG.sesQonmaVaxt - baslangic) * 1000);
           }
         }
-        resolve();
-      }
 
-      if (opts.oturmus) {
-        qon();
-        return;
-      }
+        var t0 = null, acildi = false;
 
-      var br = innerWidth / REF_EN;          // videodakı px -> bu ekranın px
-      var vw = innerWidth / 100;
-      var en = BEGAMOT.olcuEnVw * vw;
-      var hun = BEGAMOT.olcuHundurVw * vw;
+        function kadr(ts) {
+          if (t0 === null) t0 = ts - baslangic * 1000;
+          var s = (ts - t0) / 1000;
+          var tau = clamp(s / UCUS, 0, 1);
+          // videodakı sürət əyrisi: easeOutQuad (əvvəl sürətli, sonda yavaşlayır)
+          var p = 1 - Math.pow(1 - tau, CFG.ucusUstu);
+          var h = hedef();
 
-      var img = document.createElement('img');
-      img.src = BEGAMOT.sekil;
-      img.alt = '';
-      img.draggable = false;
-      img.style.cssText =
-        'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;user-select:none;' +
-        '-webkit-user-select:none;will-change:transform;object-fit:contain;opacity:0;' +
-        'width:' + en + 'px;height:' + hun + 'px;';
-      document.body.appendChild(img);
+          // göndərənin fotosunun mərkəzindən → düşəcəyi nöqtəyə DÜZ XƏTT
+          var x = g.x + (h.x - g.x) * p;
+          var y = g.y + (h.y - g.y) * p;
 
-      if (!opts.sessiz) {
-        if (BEGAMOT.sesUcusVaxt >= baslangic) {
-          setTimeout(function () { sesCal(BEGAMOT.sesAt); }, (BEGAMOT.sesUcusVaxt - baslangic) * 1000);
+          // fırlanma yolla eyni əyri ilə: 0° (dik) → sonAci; ölçü: böyüyür → sabit → kiçilir
+          if (!acildi) { acildi = true; img.style.opacity = '1'; }
+          yerlestir(img, m, h.a.w, x, y, sonAci * p, olcekHesabla(s, p));
+
+          if (tau < 1) {
+            requestAnimationFrame(kadr);
+          } else {
+            if (img.parentNode) img.parentNode.removeChild(img);
+            qon();
+          }
         }
-        if (BEGAMOT.sesQonmaVaxt >= baslangic) {
-          setTimeout(function () { sesCal(BEGAMOT.sesDus); }, (BEGAMOT.sesQonmaVaxt - baslangic) * 1000);
-        }
+
+        requestAnimationFrame(kadr);
       }
-
-      var t0 = null, acildi = false;
-
-      function kadr(ts) {
-        if (t0 === null) t0 = ts - baslangic * 1000;
-        var s = (ts - t0) / 1000;
-        var tf = Math.min(UCUS, s);
-        var h = hedef();
-
-        // göndərən -> düşəcəyi nöqtə xətti boyu irəliləmə + videodakı yan əyri (bow)
-        var p = egri(KADR_YOL, tf, 2) / YOL_SON[2];
-        var bowX = (egri(KADR_YOL, tf, 1) - YOL_SON[1] * p) * br;
-        var cx = g.x + (h.x - g.x) * p + bowX;
-        var cy = g.y + (h.y - g.y) * p;
-        var sc = egri(KADR_OLCEK, tf, 1);
-
-        if (!acildi) { acildi = true; img.style.opacity = '1'; }
-        // fırlanma yoxdur: əyilmə uçuş boyu sabit qalır (meymun kimi)
-        img.style.transform =
-          'translate(' + (cx - en / 2) + 'px,' + (cy - hun / 2) + 'px) ' +
-          'rotate(' + sonAci + 'deg) scale(' + sc + ')';
-
-        if (s < UCUS) {
-          requestAnimationFrame(kadr);
-        } else {
-          if (img.parentNode) img.parentNode.removeChild(img);
-          qon();
-        }
-      }
-
-      requestAnimationFrame(kadr);
     });
   }
 
@@ -446,6 +474,7 @@
     db.set(itemRef, {
       id: paketId,
       kimden: gonderenUid ? String(gonderenUid) : '',
+      sekil: p.sekil || 0,
       rx: p.rx,
       ry: p.ry,
       aci: p.aci,
@@ -463,11 +492,11 @@
     }
 
     var yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
-    if (yas >= BEGAMOT.omurSaniye && !son) return; // ən son atılan həmişə göstərilir
+    if (yas >= CFG.omurSaniye && !son) return; // ən son atılan həmişə göstərilir
 
-    var opt = { rx: g.rx, ry: g.ry, aci: g.aci };
-    if (son && yas >= BEGAMOT.omurSaniye) opt.oturmus = true;
-    else if (yas >= BEGAMOT.ucusSaniye + 0.5) opt.oturmus = true;
+    var opt = { sekil: g.sekil, rx: g.rx, ry: g.ry, aci: g.aci };
+    if (son && yas >= CFG.omurSaniye) opt.oturmus = true;
+    else if (yas >= CFG.ucusSaniye + 0.5) opt.oturmus = true;
     else opt.baslangic = yas;
 
     begamotGonder(g.kimden || uidStr, uidStr, opt);
@@ -484,6 +513,16 @@
         if (!node) return;
         aktivUidler[uid] = true;
 
+        // köhnə tək-qeyd formatı
+        if (node.vaxt) {
+          var tekAcar = uid + '_' + (node.id || node.vaxt);
+          if (!goruldu[tekAcar]) {
+            goruldu[tekAcar] = true;
+            bazadanGoster(uid, node.id || node.vaxt, node, 0);
+          }
+          return;
+        }
+
         var paketIdler = Object.keys(node).sort();
         var sonId = paketIdler[paketIdler.length - 1];
         paketIdler.forEach(function (paketId) {
@@ -493,7 +532,7 @@
 
           // köhnəlmiş (və artıq ən son olmayan) qeydləri bazadan təmizlə
           if (paketId !== sonId && typeof g.vaxt === 'number' &&
-              (serverVaxt() - g.vaxt) / 1000 > BEGAMOT.omurSaniye) {
+              (serverVaxt() - g.vaxt) / 1000 > CFG.omurSaniye) {
             db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/begamot/' + paketId)).catch(function () {});
             return;
           }
@@ -508,7 +547,7 @@
         var uid = acar.split('_')[0];
         if (!aktivUidler[uid]) {
           delete goruldu[acar];
-          begamotSilDerhal(uid);
+          silDerhal(uid);
         }
       });
     });
@@ -538,7 +577,7 @@
     console.warn('Begemot: Firebase sinxronu qoşulmadı', e);
   });
 
-  // ---------------- Hədiyyələr pəncərəsi bunu çağırır (meymun.js ilə eyni) ----------------
+  // ---------------- Hədiyyələr pəncərəsi bunu çağırır ----------------
   BEGAMOT.gonder = function (hedefOyuncu, opts) {
     var uid = hedefOyuncu && hedefOyuncu.uid ? String(hedefOyuncu.uid) : null;
     if (!uid) return Promise.resolve();
@@ -549,9 +588,10 @@
       (function (n) {
         setTimeout(function () {
           var p = {
-            rx: rnd(BEGAMOT.yerMinX, BEGAMOT.yerMaxX),
-            ry: rnd(BEGAMOT.yerMinY, BEGAMOT.yerMaxY),
-            aci: rnd(BEGAMOT.sonAciMin, BEGAMOT.sonAciMax)
+            sekil: tesaduficiIndex(),
+            rx: rnd(CFG.yerMinX, CFG.yerMaxX),
+            ry: rnd(CFG.yerMinY, CFG.yerMaxY),
+            aci: rnd(CFG.sonAciMin, CFG.sonAciMax)   // hər atılanda yeni təsadüfi son bucaq
           };
           var paketId = Date.now() + '_' + n + '_' + Math.random().toString(36).slice(2, 6);
           if (!(opts && opts.yalnizLokal)) yaz(uid, gonderenUid, p, paketId);
@@ -564,22 +604,22 @@
 
   BEGAMOT.goster = function (d) {
     if (!d || !d.alan) return Promise.resolve();
-    return begamotGonder(d.gonderen || d.alan, d.alan, { rx: d.rx, ry: d.ry, aci: d.aci, baslangic: d.baslangic, sessiz: d.sessiz });
+    return begamotGonder(d.gonderen || d.alan, d.alan, { sekil: d.sekil, rx: d.rx, ry: d.ry, aci: d.aci, baslangic: d.baslangic, sessiz: d.sessiz });
   };
 
-  // Opus / pomidor / gül atılanda begemot solsun
+  // Opus / pomidor / gül atılanda Begemot solsun
   function digeriniSar(h) {
     if (!h || h.id === 'begamot' || h.__begamotSarilmis || typeof h.gonder !== 'function') return h;
-    if (BEGAMOT.solduranlar.indexOf(h.id) < 0 && h.sekilUstu !== true) return h;
+    if (CFG.solduranlar.indexOf(h.id) < 0 && h.sekilUstu !== true) return h;
     var orig = h.gonder;
     h.gonder = function (hedefOyuncu) {
       if (hedefOyuncu && hedefOyuncu.uid) {
         var u = String(hedefOyuncu.uid);
-        begamotSolsun(u, BEGAMOT.digerSolmaSaniye);
+        begamotSolsun(u, CFG.digerSolmaSaniye);
         if (db) {
           setTimeout(function () {
             db.remove(db.ref(db.rtdb, db.yol + '/' + u + '/begamot')).catch(function () {});
-          }, (BEGAMOT.digerSolmaSaniye + 1) * 1000);
+          }, (CFG.digerSolmaSaniye + 1) * 1000);
         }
       }
       return orig.apply(this, arguments);
