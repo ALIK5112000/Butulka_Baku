@@ -408,6 +408,23 @@
                 </div>
             </div>
 
+            <!-- 13. TEXNİKİ İŞLƏR REJİMİ -->
+            <div class="acc-item" data-roles="admin">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>🛠️ 13. Texniki İşlər Rejimi</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <p class="hint">Açanda icazəli ID-lərdən başqa hamı oyuna girə bilməz və "Texniki işlər gedir" pəncərəsi görür. Oyunda olanlara da dərhal çıxır.</p>
+                    <div id="maintStatus" class="found-badge">Yüklənir...</div>
+                    <input type="text" id="maintAllowedInp" class="inp" value="Admin, 511" placeholder="İcazəli ID-lər: Admin, 511">
+                    <div class="g-2">
+                        <button class="btn c-red" onclick="setMaintenance(true)">🛠️ Texniki İşi Aç</button>
+                        <button class="btn c-green" onclick="setMaintenance(false)">✅ Oyunu Aç</button>
+                    </div>
+                </div>
+            </div>
+
         </div>
     </div>
 
@@ -528,6 +545,7 @@
             if (myRole === "admin") {
                 document.getElementById("transferLogsBox").style.display = "block";
                 listenLogs();
+                listenMaintenance();
             }
 
             document.querySelectorAll(".acc-item").forEach(item => {
@@ -1083,6 +1101,26 @@
             if (!u) return alert("Oyunçu tapılmadı!");
             await updateDoc(doc(fsdb, "users", u.docId), { lent: null });
             alert(`❌ ${u.username} oyunçusundan lent götürüldü!`);
+        };
+
+        // 13. TEXNİKİ İŞLƏR REJİMİ
+        function listenMaintenance() {
+            onValue(ref(rtdb, "sistem/texniki"), (snap) => {
+                const v = snap.val() || {};
+                document.getElementById("maintStatus").innerHTML = v.aktiv
+                    ? "🛠️ Texniki işlər <b>AÇIQDIR</b> (oyun bağlıdır)"
+                    : "✅ Oyun hamıya <b>AÇIQDIR</b>";
+                const inp = document.getElementById("maintAllowedInp");
+                if (!inp.value && v.icazeli) inp.value = v.icazeli.join(", ");
+            });
+        }
+
+        window.setMaintenance = async function(on) {
+            const icazeli = document.getElementById("maintAllowedInp").value
+                .split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+            if (on && !icazeli.length) return alert("Ən azı 1 icazəli ID yaz!");
+            await set(ref(rtdb, "sistem/texniki"), { aktiv: on, icazeli, vaxt: Date.now() });
+            alert(on ? "🛠️ Texniki işlər rejimi açıldı!" : "✅ Oyun hamıya açıldı!");
         };
 
         init();
