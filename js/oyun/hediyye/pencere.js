@@ -62,7 +62,8 @@
         "./pomidor.js",
         "./meymun.js",
         "./begamot.js",
-        "./ordek.js"
+        "./ordek.js",
+        "./pinqvin.js"
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
         import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
