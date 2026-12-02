@@ -1,10 +1,16 @@
-/* meymun.js — "Meymun" (Çeburaşka) hədiyyəsi
+/* meymun.js — "Meymun" hədiyyəsi (videodan ölçülmüş animasiya)
+   • Hədiyyələr pəncərəsində qeydiyyatdan keçir (window.HediyyeElaveEt + gonder())
    • Masadakı bütün oyunçulara Firebase ilə canlı görünür
-   • Göndərənin şəklindən çıxıb qövslə, fırlana-fırlana alanın fotosuna düşür
-   • Foto üzərində təsadüfi yerə qonur, oyunçu ortaya çıxanda/yerinə qayıdanda onu izləyir
+   • Göndərənin fotosunun MƏRKƏZİNDƏN çıxır, düz xətlə alanın fotosundakı təsadüfi nöqtəyə uçur
+   • Uçuş ~5.1 san, sürət easeOutQuad (əvvəl sürətli, sonra yavaşlayır); fırlanma və kiçilmə eyni əyri ilə gedir
+   • Hər atılanda təsadüfi SON BUCAQ (0..360°) seçilir: dik vəziyyətdən başlayıb saat əqrəbi istiqamətində
+     fırlana-fırlana məhz həmin bucağa gəlib oturur (uçuşda nə qədər fırlanırsa, qonanda da elə qalır)
+   • Ölçü fotonun eninə görə hesablanır; PNG-nin şəffaf kənarları nəzərə alınır (görünən sahə ölçülür)
+   • Çıxanda 0.62-dən böyüyür, uçuşda sabit, qonmağa yaxın (~88%-dən) 0.70 nisbətinə qədər kiçilir
+   • Foto üzərində qonur, oyunçu ortaya çıxanda/yerinə qayıdanda onu izləyir
    • Oyunçu yer dəyişəndə və ya masadan çıxanda hamıda silinir
    • Çoxlu atılanda hamısı qalır, sonra tək-tək solur; SONUNCU atılan isə başqa hədiyyə atılana qədər qalır
-   • Opus, pomidor və ya gül atılanda meymun tədricən solur */
+   • Opus, pomidor və ya gül atılanda Meymun tədricən solur */
 (function () {
   'use strict';
 
@@ -13,35 +19,43 @@
     ad: 'Meymun',
     baha: 1,
     qiymet: 1,
-    sira: 7,
+    sira: 7,                              // pəncərədəki yeri (lazım olsa dəyiş)
     sekil: 'images/hediyye/meymun.png',
     sekiller: ['images/hediyye/meymun.png'],
-    sesAt: 'sesler/meymun.mp3',          // atılanda (səs faylının adını dəyiş)
-    sesDus: 'sesler/meymun_dusme.mp3',   // fotoya düşəndə (səs faylının adını dəyiş)
+    sesAt: 'sesler/meymun.mp3',                          // hədiyyə çıxanda
+    sesDus: 'sesler/meymun_dusme.mp3',                        // hədiyyə yerinə oturanda
 
-    uçuşSaniye: 2.2,        // uçuş müddəti (videodakı kimi)
-    olcu: 0.38,             // fotonun enine nisbətən ölçü (videodan ölçülüb: ~0.38)
-    sonOlcuCarpani: 1.0,     // videoda ölçü uçuş boyu və qonduqdan sonra dəyişmir
-    kicilmeBaslama: 1.5,
-    kicilmeBitme: 2.1,
-    baslangicOlcu: 1.0,     // uçuşun əvvəlində ölçü (videoda sabitdir)
-    qövsYuksekliyi: 0.06,   // videoda uçuş demək olar düz xətdir (çox yüngül qövs)
-    donusDerece: 0,         // videoda uçuş zamanı fırlanma YOXDUR (əyilmə uçuş boyu sabit qalır)
-    sonAciMin: -35, sonAciMax: 20, // hər hədiyyənin təsadüfi əyilməsi (uçuşda da, qonanda da eyni)
+    // ---------- videodan ölçülən dəyərlər ----------
+    ucusSaniye: 5.1,          // uçuş müddəti (göndərənin fotosundan alanın fotosuna)
+    ucusUstu: 2,              // p = 1-(1-t)^2  → easeOutQuad (videodakı sürət əyrisi)
+    sesUcusVaxt: 0.28,        // çıxış səsi (uçuşun başlanğıcından saniyə)
+    sesQonmaVaxt: 5.23,       // oturma səsi (uçuşun başlanğıcından saniyə)
 
-    yerMinX: 0.08, yerMaxX: 0.92,   // videoda yığın fotonun bütün sahəsini tutur
-    yerMinY: 0.08, yerMaxY: 0.92,
+    ucusOlcuSahe: 0.122,      // uçuşdakı görünən sahə = bu × (foto eni)²   (videoda 4050px² / 182px² foto)
+    sonOlcek: 0.70,            // qonanda uçuşdakı ölçüyə nisbətən (videoda ölçülüb)
+    baslangicOlcek: 0.62,     // çıxanda başlanğıc ölçü
+    popSaniye: 0.85,          // başlanğıc ölçüdən tam ölçüyə böyümə müddəti
+    kicilmeBasla: 0.88,       // yolun neçə faizində (p) kiçilmə başlayır
+
+    sonAciMin: 0, sonAciMax: 360,    // hər atılanda təsadüfi son bucaq (tam çevrə)
+
+    yerMinX: 0.02, yerMaxX: 0.92,    // foto üzərində düşə biləcəyi sahə (fotonun eninə/hündürlüyünə nisbətən)
+    yerMinY: 0.08, yerMaxY: 0.94,
 
     // Limit YOXDUR: çoxlu atılanda hamısı qalır.
-    // Sonuncu hədiyyə qonandan kalmaSaniye sonra əvvəlkilər ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
+    // Sonuncu qonandan kalmaSaniye sonra əvvəlkilər ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
     // Ən son atılan solmur — yeni hədiyyə atılana qədər qalır.
     kalmaSaniye: 12,
     kohneSolmaSaniye: 1.8,   // hər birinin solma müddəti
     solmaUmumiMs: 4000,      // bütün yığının tam solması təxminən bu qədər çəkir
-    omurSaniye: 30,          // bazada qeydin saxlanma müddəti (kalma + solma-dan uzun olmalıdır)
+    omurSaniye: 30,          // bazada qeydin saxlanma müddəti (uçuş + kalma + solma-dan uzun olmalıdır)
     digerSolmaSaniye: 3.5,
     solduranlar: ['opus', 'pomidor', 'gul']
   };
+
+  var CFG = MEYMUN;
+  var CLS = 'hediyye-meymun-qonmus';
+  var ATTR = 'data-meymun-uid';
 
   var sonSekil = -1;
   var db = null;
@@ -50,20 +64,19 @@
   var qonmuslar = [];
   var izleRaf = 0;
   var gozleyenYazilar = [];
+  var solmaPlanlari = {};
 
   function serverVaxt() { return Date.now() + serverOfset; }
-  function easeOutQuad(t) { return 1 - (1 - t) * (1 - t); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function rnd(a, b) { return a + Math.random() * (b - a); }
 
   function tesaduficiIndex() {
-    var n = MEYMUN.sekiller.length, i;
+    var n = CFG.sekiller.length, i;
     if (n === 1) return 0;
     do { i = Math.floor(Math.random() * n); } while (i === sonSekil);
     sonSekil = i;
     return i;
   }
-  MEYMUN.sekiller.forEach(function (s) { var im = new Image(); im.src = s; });
 
   function sesCal(src) {
     try {
@@ -81,6 +94,78 @@
     } catch (e) { return null; }
   }
 
+  /* ---------------- Şəklin ölçüsü: şəffaf kənarlar nəzərə alınır ----------------
+     Görünən (alfa) sahə və görünən hissənin ağırlıq mərkəzi ölçülür.
+     Beləliklə PNG-də boş kənar olsa belə, ölçü və yer videodakı kimi çıxır. */
+  var olcuKesh = {};
+  function sekilOlcu(src, cb) {
+    var m = olcuKesh[src];
+    if (m && m.hazir) { cb(m); return; }
+    if (m) { m.gozle.push(cb); return; }
+    m = olcuKesh[src] = { hazir: false, gozle: [cb] };
+
+    function bitir(nw, nh, gx, gy, dolu) {
+      m.nw = nw; m.nh = nh; m.gx = gx; m.gy = gy; m.dolu = dolu; m.hazir = true;
+      var q = m.gozle; m.gozle = [];
+      for (var i = 0; i < q.length; i++) {
+        try { q[i](m); } catch (e) { console.warn('Meymun:', e); }
+      }
+    }
+
+    var im = new Image();
+    im.onload = function () {
+      var nw = im.naturalWidth || 100, nh = im.naturalHeight || 100;
+      var gx = 0.5, gy = 0.5, dolu = 0.62;
+      try {
+        var sc = Math.min(1, 160 / Math.max(nw, nh));
+        var cw = Math.max(1, Math.round(nw * sc)), ch = Math.max(1, Math.round(nh * sc));
+        var cv = document.createElement('canvas');
+        cv.width = cw; cv.height = ch;
+        var cx = cv.getContext('2d');
+        cx.drawImage(im, 0, 0, cw, ch);
+        var px = cx.getImageData(0, 0, cw, ch).data;
+        var n = 0, sx = 0, sy = 0;
+        for (var y = 0; y < ch; y++) {
+          for (var x = 0; x < cw; x++) {
+            if (px[(y * cw + x) * 4 + 3] >= 90) { n++; sx += x + 0.5; sy += y + 0.5; }
+          }
+        }
+        if (n > 20) { gx = sx / n / cw; gy = sy / n / ch; dolu = n / (cw * ch); }
+      } catch (e) {}
+      bitir(nw, nh, gx, gy, dolu);
+    };
+    im.onerror = function () { bitir(100, 100, 0.5, 0.5, 0.62); };
+    im.src = src;
+  }
+  CFG.sekiller.forEach(function (s) { sekilOlcu(s, function () {}); });
+
+  // fotoEn-ə görə şəklin elementinin ölçü vuruğu (tam ölçüdə görünən sahə = ucusOlcuSahe × fotoEn²)
+  function olcuK(m, fotoEn) {
+    return Math.sqrt(CFG.ucusOlcuSahe * fotoEn * fotoEn / (m.dolu * m.nw * m.nh));
+  }
+
+  // Elementi elə yerləşdirir ki, şəklin görünən mərkəzi (X,Y) nöqtəsində olsun; fırlanma/ölçü həmin mərkəz ətrafındadır
+  function yerlestir(el, m, fotoEn, X, Y, aci, olcek) {
+    var k = olcuK(m, fotoEn);
+    var w = m.nw * k, h = m.nh * k;
+    var gx = m.gx * w, gy = m.gy * h;
+    el.style.width = w + 'px';
+    el.style.height = h + 'px';
+    el.style.transformOrigin = gx + 'px ' + gy + 'px';
+    el.style.transform =
+      'translate(' + (X - gx) + 'px,' + (Y - gy) + 'px) ' +
+      'rotate(' + aci + 'deg) scale(' + olcek + ')';
+  }
+
+  // Videodakı ölçü əyrisi: çıxanda böyüyür, uçuşda sabit, qonmağa yaxın kiçilir
+  function olcekHesabla(s, p) {
+    var x = clamp(s / CFG.popSaniye, 0, 1);
+    var pop = CFG.baslangicOlcek + (1 - CFG.baslangicOlcek) * (1 - (1 - x) * (1 - x));
+    var k = clamp((p - CFG.kicilmeBasla) / (1 - CFG.kicilmeBasla), 0, 1);
+    return pop * (1 - (1 - CFG.sonOlcek) * k);
+  }
+
+  /* ---------------- Avatar tapma ---------------- */
   function fotoOf(el) {
     if (!el) return null;
     if (el.classList && el.classList.contains('foto')) return el;
@@ -152,6 +237,7 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, r: r };
   }
 
+  /* ---------------- Qonmuş hədiyyələr fotonu izləyir ---------------- */
   function izleDongu() {
     for (var i = qonmuslar.length - 1; i >= 0; i--) {
       var item = qonmuslar[i];
@@ -165,12 +251,9 @@
         continue;
       }
       var r = hedefEl.getBoundingClientRect();
-      var son = r.width * MEYMUN.olcu * MEYMUN.sonOlcuCarpani;
       item.el.style.visibility = 'visible';
-      item.el.style.width = son + 'px';
-      item.el.style.height = son + 'px';
-      item.el.style.left = (r.left + r.width * item.rx) + 'px';
-      item.el.style.top = (r.top + r.height * item.ry) + 'px';
+      yerlestir(item.el, item.m, r.width,
+        r.left + r.width * item.rx, r.top + r.height * item.ry, item.aci, CFG.sonOlcek);
     }
     if (qonmuslar.length > 0) {
       izleRaf = requestAnimationFrame(izleDongu);
@@ -179,15 +262,16 @@
     }
   }
 
-  function izlemeyeElaveEt(el, uid, rx, ry) {
-    qonmuslar.push({ el: el, uid: String(uid), rx: rx, ry: ry });
+  function izlemeyeElaveEt(el, uid, rx, ry, m, aci) {
+    qonmuslar.push({ el: el, uid: String(uid), rx: rx, ry: ry, m: m, aci: aci });
     if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
   }
 
+  /* ---------------- Solma ---------------- */
   function tekSoldur(el, saniye) {
     if (!el || el.__solur) return;
     el.__solur = true;
-    saniye = saniye || MEYMUN.kohneSolmaSaniye;
+    saniye = saniye || CFG.kohneSolmaSaniye;
     el.style.transition = 'opacity ' + saniye + 's linear';
     el.style.opacity = '0';
     setTimeout(function () {
@@ -199,43 +283,50 @@
     if (!uid) return;
     var s = String(uid);
     if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
-    var list = document.querySelectorAll('.hediyye-meymun-qonmus[data-meymun-uid="' + s + '"]');
+    var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"]');
     var aktiv = [];
     for (var i = 0; i < list.length; i++) {
       if (!list[i].__solur) aktiv.push(list[i]);
     }
     if (sonuSaxla && aktiv.length) aktiv.pop(); // ən son atılan qalır
     // ən əvvəl atılan birinci solur (DOM ardıcıllığı = atılma ardıcıllığı)
-    var addim = clamp(MEYMUN.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
+    var addim = clamp(CFG.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
     aktiv.forEach(function (el, novbe) {
       setTimeout(function () {
-        tekSoldur(el, saniye || MEYMUN.kohneSolmaSaniye);
+        tekSoldur(el, saniye || CFG.kohneSolmaSaniye);
       }, novbe * addim);
     });
   }
 
   // Hər yeni hədiyyə qonanda sayğac sıfırlanır; sonuncudan kalmaSaniye sonra hamısı tək-tək solur
-  var solmaPlanlari = {};
   function solmaPlanla(uid) {
     if (!uid) return;
     var s = String(uid);
     if (solmaPlanlari[s]) clearTimeout(solmaPlanlari[s]);
     solmaPlanlari[s] = setTimeout(function () {
       delete solmaPlanlari[s];
-      meymunSolsun(s, MEYMUN.kohneSolmaSaniye, true);
-    }, MEYMUN.kalmaSaniye * 1000);
+      meymunSolsun(s, CFG.kohneSolmaSaniye, true);
+    }, CFG.kalmaSaniye * 1000);
   }
 
-  function meymunSilDerhal(uid) {
+  function silDerhal(uid) {
     if (!uid) return;
     var s = String(uid);
     if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
-    var list = document.querySelectorAll('.hediyye-meymun-qonmus[data-meymun-uid="' + s + '"]');
+    var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"]');
     for (var i = 0; i < list.length; i++) {
       if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
     }
   }
 
+  /* ---------------- Uçuş + qonma ----------------
+     gonderen / alan : uid (string) və ya element
+     opts.sekil      : şəkil indeksi (verilməsə təsadüfi)
+     opts.rx, ry     : fotoda düşəcəyi yer (0..1), verilməsə təsadüfi
+     opts.aci        : son bucaq (dərəcə), verilməsə 0..360 təsadüfi
+     opts.baslangic  : uçuşun neçənci saniyəsindən başlasın (başqa oyunçuda gec görünəndə)
+     opts.oturmus    : true olsa uçuşsuz, dərhal yerində görünür
+     opts.sessiz     : true olsa səs çalınmır */
   function meymunGonder(gonderen, alan, opts) {
     return new Promise(function (resolve) {
       opts = opts || {};
@@ -245,130 +336,126 @@
 
       if (!alanSon) return resolve();
 
-      var g = gonderenEl
-        ? merkez(gonderenEl)
-        : { x: innerWidth / 2, y: innerHeight * 0.65, w: 60, h: 60 };
-
-      function alanHazirki() {
-        if (alanUid) {
-          var t = avatarTap(alanUid);
-          if (t) alanSon = t;
-        }
-        return alanSon;
-      }
-
-      var a0 = merkez(alanSon);
       var sekilIdx = (opts.sekil != null) ? opts.sekil : tesaduficiIndex();
-      var sekil = MEYMUN.sekiller[sekilIdx] || MEYMUN.sekil;
-      var boyuk = (a0.w || 80) * MEYMUN.olcu;
-      var rx = (opts.rx != null) ? opts.rx : rnd(MEYMUN.yerMinX, MEYMUN.yerMaxX);
-      var ry = (opts.ry != null) ? opts.ry : rnd(MEYMUN.yerMinY, MEYMUN.yerMaxY);
-      var sonAci = (opts.aci != null) ? opts.aci : rnd(MEYMUN.sonAciMin, MEYMUN.sonAciMax);
+      var sekil = CFG.sekiller[sekilIdx] || CFG.sekil;
 
-      function hedef() {
-        var a = merkez(alanHazirki());
-        return { x: a.r.left + a.w * rx, y: a.r.top + a.h * ry, a: a };
-      }
+      sekilOlcu(sekil, function (m) { basla(m); });
 
-      function qon(sessiz) {
-        var h = hedef();
+      function basla(m) {
+        var UCUS = CFG.ucusSaniye;
+        var baslangic = opts.baslangic || 0;
 
-        var son = (h.a.w || 80) * MEYMUN.olcu * MEYMUN.sonOlcuCarpani;
-        var yer = document.createElement('img');
-        yer.className = 'hediyye-meymun-qonmus';
-        if (alanUid) {
-          yer.setAttribute('data-meymun-uid', alanUid);
-          yer.setAttribute('data-yapisan-uid', alanUid);
+        var g = gonderenEl
+          ? merkez(gonderenEl)
+          : { x: innerWidth / 2, y: innerHeight * 0.65, w: 60, h: 60 };
+
+        var rx = (opts.rx != null) ? opts.rx : rnd(CFG.yerMinX, CFG.yerMaxX);
+        var ry = (opts.ry != null) ? opts.ry : rnd(CFG.yerMinY, CFG.yerMaxY);
+        var sonAci = (opts.aci != null) ? opts.aci : rnd(CFG.sonAciMin, CFG.sonAciMax);
+
+        function alanHazirki() {
+          if (alanUid) {
+            var t = avatarTap(alanUid);
+            if (t) alanSon = t;
+          }
+          return alanSon;
         }
-        yer.src = sekil;
-        yer.alt = '';
-        yer.draggable = false;
-        yer.style.cssText =
-          'position:fixed;pointer-events:none;z-index:45;object-fit:contain;' +
-          'width:' + son + 'px;height:' + son + 'px;' +
-          'left:' + h.x + 'px;top:' + h.y + 'px;' +
-          'transform:translate(-50%,-50%) rotate(' + sonAci + 'deg);opacity:1;';
-        document.body.appendChild(yer);
 
-        if (alanUid) {
-          izlemeyeElaveEt(yer, alanUid, rx, ry);
-          solmaPlanla(alanUid);
-          if (window.SekilHediyyeSolsun) {
-            document.querySelectorAll('[data-yapisan-uid="' + String(alanUid) + '"]:not(.hediyye-meymun-qonmus)').forEach(function (el, idx) {
-              if (el.__solur) return;
-              el.__solur = true;
-              setTimeout(function () {
-                el.style.transition = 'opacity 2.5s linear';
-                el.style.opacity = '0';
-                setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2560);
-              }, idx * 350);
-            });
+        var sonH = null;
+        function hedef() {
+          var el = alanHazirki();
+          if (sonH && !gorunur(el)) return sonH;       // foto görünməzdirsə son bilinən yeri saxla
+          var a = merkez(el);
+          sonH = { x: a.r.left + a.w * rx, y: a.r.top + a.h * ry, a: a };
+          return sonH;
+        }
+
+        function qon() {
+          var h = hedef();
+          var yer = document.createElement('img');
+          yer.className = CLS;
+          if (alanUid) {
+            yer.setAttribute(ATTR, alanUid);
+            yer.setAttribute('data-yapisan-uid', alanUid);
+          }
+          yer.src = sekil;
+          yer.alt = '';
+          yer.draggable = false;
+          yer.style.cssText =
+            'position:fixed;left:0;top:0;pointer-events:none;z-index:45;' +
+            'max-width:none;max-height:none;margin:0;opacity:1;';
+          yerlestir(yer, m, h.a.w, h.x, h.y, sonAci, CFG.sonOlcek);
+          document.body.appendChild(yer);
+
+          if (alanUid) {
+            izlemeyeElaveEt(yer, alanUid, rx, ry, m, sonAci);
+            solmaPlanla(alanUid);
+            if (window.SekilHediyyeSolsun) {
+              document.querySelectorAll('[data-yapisan-uid="' + String(alanUid) + '"]:not(.' + CLS + ')').forEach(function (el, idx) {
+                if (el.__solur) return;
+                el.__solur = true;
+                setTimeout(function () {
+                  el.style.transition = 'opacity 2.5s linear';
+                  el.style.opacity = '0';
+                  setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2560);
+                }, idx * 350);
+              });
+            }
+          }
+          resolve();
+        }
+
+        if (opts.oturmus) {
+          qon();
+          return;
+        }
+
+        var img = document.createElement('img');
+        img.src = sekil;
+        img.alt = '';
+        img.draggable = false;
+        img.style.cssText =
+          'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;user-select:none;' +
+          '-webkit-user-select:none;will-change:transform;max-width:none;max-height:none;margin:0;opacity:0;';
+        document.body.appendChild(img);
+
+        if (!opts.sessiz) {
+          if (CFG.sesUcusVaxt >= baslangic) {
+            setTimeout(function () { sesCal(CFG.sesAt); }, (CFG.sesUcusVaxt - baslangic) * 1000);
+          }
+          if (CFG.sesQonmaVaxt >= baslangic) {
+            setTimeout(function () { sesCal(CFG.sesDus); }, (CFG.sesQonmaVaxt - baslangic) * 1000);
           }
         }
 
-        if (!sessiz) sesCal(MEYMUN.sesDus);
-        resolve();
-      }
+        var t0 = null, acildi = false;
 
-      if (opts.oturmus) {
-        qon(true);
-        return;
-      }
+        function kadr(ts) {
+          if (t0 === null) t0 = ts - baslangic * 1000;
+          var s = (ts - t0) / 1000;
+          var tau = clamp(s / UCUS, 0, 1);
+          // videodakı sürət əyrisi: easeOutQuad (əvvəl sürətli, sonda yavaşlayır)
+          var p = 1 - Math.pow(1 - tau, CFG.ucusUstu);
+          var h = hedef();
 
-      var img = document.createElement('img');
-      img.src = sekil;
-      img.alt = '';
-      img.draggable = false;
-      img.style.cssText =
-        'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;' +
-        'width:' + boyuk + 'px;height:' + boyuk + 'px;object-fit:contain;' +
-        'will-change:transform;transform:translate(' + (g.x - boyuk / 2) + 'px,' + (g.y - boyuk / 2) + 'px);';
-      document.body.appendChild(img);
+          // göndərənin fotosunun mərkəzindən → düşəcəyi nöqtəyə DÜZ XƏTT
+          var x = g.x + (h.x - g.x) * p;
+          var y = g.y + (h.y - g.y) * p;
 
-      sesCal(MEYMUN.sesAt);
+          // fırlanma yolla eyni əyri ilə: 0° (dik) → sonAci; ölçü: böyüyür → sabit → kiçilir
+          if (!acildi) { acildi = true; img.style.opacity = '1'; }
+          yerlestir(img, m, h.a.w, x, y, sonAci * p, olcekHesabla(s, p));
 
-      var t0 = null;
-      var dur = MEYMUN.uçuşSaniye * 1000;
-      var baslangicMs = (opts.baslangic || 0) * 1000;
-
-      function kadr(ts) {
-        if (t0 === null) t0 = ts - baslangicMs;
-        var ms = ts - t0;
-        var p = clamp(ms / dur, 0, 1);
-        // videodakı kimi: demək olar bərabər sürət, sonda yumşaq yavaşlama
-        var e = 0.5 * p + 0.5 * easeOutQuad(p);
-        var h = hedef();
-
-        // qövs: göndərəndən yuxarı qalxıb alana enir (kvadratik Bezier)
-        var mx = (g.x + h.x) / 2;
-        var my = (g.y + h.y) / 2;
-        var mesafe = Math.sqrt((h.x - g.x) * (h.x - g.x) + (h.y - g.y) * (h.y - g.y));
-        var kx = mx, ky = my - mesafe * MEYMUN.qövsYuksekliyi;
-        var u = 1 - e;
-        var cx = u * u * g.x + 2 * u * e * kx + e * e * h.x;
-        var cy = u * u * g.y + 2 * u * e * ky + e * e * h.y;
-
-        var s = ms / 1000;
-        var k = clamp((s - MEYMUN.kicilmeBaslama) / (MEYMUN.kicilmeBitme - MEYMUN.kicilmeBaslama), 0, 1);
-        var scale = MEYMUN.baslangicOlcu + (MEYMUN.sonOlcuCarpani - MEYMUN.baslangicOlcu) * e;
-        scale = scale * (1 - (1 - MEYMUN.sonOlcuCarpani) * k * 0);
-
-        // fırlanma: sonda təsadüfi son bucağa oturur
-        var aci = sonAci - MEYMUN.donusDerece * (1 - e);
-
-        img.style.transform =
-          'translate(' + (cx - boyuk / 2) + 'px,' + (cy - boyuk / 2) + 'px) ' +
-          'rotate(' + aci + 'deg) scale(' + scale + ')';
-
-        if (p < 1) {
-          requestAnimationFrame(kadr);
-        } else {
-          if (img.parentNode) img.parentNode.removeChild(img);
-          qon(false);
+          if (tau < 1) {
+            requestAnimationFrame(kadr);
+          } else {
+            if (img.parentNode) img.parentNode.removeChild(img);
+            qon();
+          }
         }
-      }
 
-      requestAnimationFrame(kadr);
+        requestAnimationFrame(kadr);
+      }
     });
   }
 
@@ -387,7 +474,7 @@
     db.set(itemRef, {
       id: paketId,
       kimden: gonderenUid ? String(gonderenUid) : '',
-      sekil: p.sekil,
+      sekil: p.sekil || 0,
       rx: p.rx,
       ry: p.ry,
       aci: p.aci,
@@ -405,11 +492,11 @@
     }
 
     var yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
-    if (yas >= MEYMUN.omurSaniye && !son) return; // ən son atılan həmişə göstərilir
+    if (yas >= CFG.omurSaniye && !son) return; // ən son atılan həmişə göstərilir
 
     var opt = { sekil: g.sekil, rx: g.rx, ry: g.ry, aci: g.aci };
-    if (son && yas >= MEYMUN.omurSaniye) opt.oturmus = true;
-    else if (yas >= MEYMUN.uçuşSaniye + 0.5) opt.oturmus = true;
+    if (son && yas >= CFG.omurSaniye) opt.oturmus = true;
+    else if (yas >= CFG.ucusSaniye + 0.5) opt.oturmus = true;
     else opt.baslangic = yas;
 
     meymunGonder(g.kimden || uidStr, uidStr, opt);
@@ -426,6 +513,7 @@
         if (!node) return;
         aktivUidler[uid] = true;
 
+        // köhnə tək-qeyd formatı
         if (node.vaxt) {
           var tekAcar = uid + '_' + (node.id || node.vaxt);
           if (!goruldu[tekAcar]) {
@@ -444,7 +532,7 @@
 
           // köhnəlmiş (və artıq ən son olmayan) qeydləri bazadan təmizlə
           if (paketId !== sonId && typeof g.vaxt === 'number' &&
-              (serverVaxt() - g.vaxt) / 1000 > MEYMUN.omurSaniye) {
+              (serverVaxt() - g.vaxt) / 1000 > CFG.omurSaniye) {
             db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/meymun/' + paketId)).catch(function () {});
             return;
           }
@@ -459,7 +547,7 @@
         var uid = acar.split('_')[0];
         if (!aktivUidler[uid]) {
           delete goruldu[acar];
-          meymunSilDerhal(uid);
+          silDerhal(uid);
         }
       });
     });
@@ -489,6 +577,7 @@
     console.warn('Meymun: Firebase sinxronu qoşulmadı', e);
   });
 
+  // ---------------- Hədiyyələr pəncərəsi bunu çağırır ----------------
   MEYMUN.gonder = function (hedefOyuncu, opts) {
     var uid = hedefOyuncu && hedefOyuncu.uid ? String(hedefOyuncu.uid) : null;
     if (!uid) return Promise.resolve();
@@ -500,9 +589,9 @@
         setTimeout(function () {
           var p = {
             sekil: tesaduficiIndex(),
-            rx: rnd(MEYMUN.yerMinX, MEYMUN.yerMaxX),
-            ry: rnd(MEYMUN.yerMinY, MEYMUN.yerMaxY),
-            aci: rnd(MEYMUN.sonAciMin, MEYMUN.sonAciMax)
+            rx: rnd(CFG.yerMinX, CFG.yerMaxX),
+            ry: rnd(CFG.yerMinY, CFG.yerMaxY),
+            aci: rnd(CFG.sonAciMin, CFG.sonAciMax)   // hər atılanda yeni təsadüfi son bucaq
           };
           var paketId = Date.now() + '_' + n + '_' + Math.random().toString(36).slice(2, 6);
           if (!(opts && opts.yalnizLokal)) yaz(uid, gonderenUid, p, paketId);
@@ -515,22 +604,22 @@
 
   MEYMUN.goster = function (d) {
     if (!d || !d.alan) return Promise.resolve();
-    return meymunGonder(d.gonderen || d.alan, d.alan, { sekil: d.sekil, rx: d.rx, ry: d.ry, aci: d.aci });
+    return meymunGonder(d.gonderen || d.alan, d.alan, { sekil: d.sekil, rx: d.rx, ry: d.ry, aci: d.aci, baslangic: d.baslangic, sessiz: d.sessiz });
   };
 
-  // Opus / pomidor / gül atılanda meymun solsun
+  // Opus / pomidor / gül atılanda Meymun solsun
   function digeriniSar(h) {
     if (!h || h.id === 'meymun' || h.__meymunSarilmis || typeof h.gonder !== 'function') return h;
-    if (MEYMUN.solduranlar.indexOf(h.id) < 0 && h.sekilUstu !== true) return h;
+    if (CFG.solduranlar.indexOf(h.id) < 0 && h.sekilUstu !== true) return h;
     var orig = h.gonder;
     h.gonder = function (hedefOyuncu) {
       if (hedefOyuncu && hedefOyuncu.uid) {
         var u = String(hedefOyuncu.uid);
-        meymunSolsun(u, MEYMUN.digerSolmaSaniye);
+        meymunSolsun(u, CFG.digerSolmaSaniye);
         if (db) {
           setTimeout(function () {
             db.remove(db.ref(db.rtdb, db.yol + '/' + u + '/meymun')).catch(function () {});
-          }, (MEYMUN.digerSolmaSaniye + 1) * 1000);
+          }, (CFG.digerSolmaSaniye + 1) * 1000);
         }
       }
       return orig.apply(this, arguments);
@@ -539,18 +628,31 @@
     return h;
   }
 
-  (window.HediyyelerBaza || []).forEach(digeriniSar);
+  // Hədiyyələr kataloquna qoş və əlavə et (katalog sonra yüklənərsə 10 saniyəyə qədər gözləyir)
+  function qeydiyyat() {
+    if (typeof window.HediyyeElaveEt !== 'function') return false;
 
-  var origElave = window.HediyyeElaveEt;
-  if (typeof origElave === 'function' && !origElave.__meymunSarilmis) {
-    window.HediyyeElaveEt = function (h) {
-      digeriniSar(h);
-      return origElave.apply(this, arguments);
-    };
-    window.HediyyeElaveEt.__meymunSarilmis = true;
+    (window.HediyyelerBaza || []).forEach(digeriniSar);
+
+    var origElave = window.HediyyeElaveEt;
+    if (!origElave.__meymunSarilmis) {
+      var yeni = function (h) {
+        digeriniSar(h);
+        return origElave.apply(this, arguments);
+      };
+      yeni.__meymunSarilmis = true;
+      window.HediyyeElaveEt = yeni;
+    }
+
+    window.HediyyeElaveEt(MEYMUN);
+    return true;
   }
-
-  if (typeof window.HediyyeElaveEt === 'function') window.HediyyeElaveEt(MEYMUN);
+  if (!qeydiyyat()) {
+    var deneme = 0;
+    var iv = setInterval(function () {
+      if (qeydiyyat() || ++deneme > 50) clearInterval(iv);
+    }, 200);
+  }
 
   window.MEYMUN_HEDIYYE = MEYMUN;
   window.meymunGonder = meymunGonder;
