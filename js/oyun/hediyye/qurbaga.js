@@ -24,6 +24,8 @@
  *   - Səs göndərmə anında bir dəfə çalınır.
  *   - Qurbağalar avatarın üstündə qalır (stayMs verilməyibsə) və avatar
  *     hərəkət etsə / scroll olsa onu izləyir.
+ *   - Hədiyyələr pəncərəsinə qeydiyyatdan keçir (window.HediyyeElaveEt + gonder())
+ *     və Firebase ilə masadakı bütün oyunçulara canlı görünür (meymun.js kimi).
  */
 (function (global) {
   'use strict';
@@ -344,6 +346,129 @@
   };
   global.Hediyyeler = global.Hediyyeler || {};
   global.Hediyyeler.qurbaga = Qurbaga.hediyye;
+
+  /* ------------------------------------------------------------------ *
+   *  Hədiyyələr pəncərəsinə qeydiyyat + Firebase sinxronu (meymun.js kimi)
+   * ------------------------------------------------------------------ */
+  var HD = Qurbaga.hediyye;
+  HD.baha = 2;
+  HD.sira = 8;                         // pəncərədəki yeri (lazım olsa dəyiş)
+  HD.sekil = CFG.img;
+  HD.sekiller = [CFG.img];
+
+  var db = null, serverOfset = 0, goruldu = {}, gozleyen = [];
+  var FOMR_OMUR = 8;                   // saniyə: bundan köhnə qeydlər göstərilmir
+
+  function menimUid() {
+    try {
+      var c = JSON.parse(localStorage.getItem('currentUser'));
+      return c && c.docId ? String(c.docId) : null;
+    } catch (e) { return null; }
+  }
+
+  function avatarTap(uid) {
+    if (!uid) return null;
+    var s = String(uid).replace(/"/g, '');
+    var sel = ['.orta[data-uid="' + s + '"]', '.yer[data-uid="' + s + '"]'];
+    for (var i = 0; i < sel.length; i++) {
+      var list = document.querySelectorAll(sel[i]);
+      for (var j = list.length - 1; j >= 0; j--) {
+        var f = list[j].classList.contains('foto') ? list[j] : (list[j].querySelector('.foto') || list[j]);
+        var r = f.getBoundingClientRect();
+        if (r.width > 4 && r.height > 4) return f;
+      }
+    }
+    return null;
+  }
+
+  function lokalGoster(alanUid, gonderenUid, say) {
+    var t = avatarTap(alanUid);
+    if (!t) return;
+    var from = (gonderenUid && String(gonderenUid) !== String(alanUid)) ? avatarTap(gonderenUid) : null;
+    send(t, { from: from, count: say || 1 });
+  }
+
+  function yaz(alanUid, gonderenUid, say, paketId) {
+    goruldu[alanUid + '_' + paketId] = true;
+    if (!db) { gozleyen.push([alanUid, gonderenUid, say, paketId]); return; }
+    db.set(db.ref(db.rtdb, db.yol + '/' + alanUid + '/qurbaga/' + paketId), {
+      id: paketId,
+      kimden: gonderenUid ? String(gonderenUid) : '',
+      say: say,
+      vaxt: db.serverTimestamp()
+    }).catch(function (e) { console.warn('Qurbaga: bazaya yazılmadı', e); });
+  }
+
+  function bazadanGoster(uid, g, deneme) {
+    deneme = deneme || 0;
+    if (!avatarTap(uid)) {
+      if (deneme < 25) setTimeout(function () { bazadanGoster(uid, g, deneme + 1); }, 300);
+      return;
+    }
+    lokalGoster(uid, g.kimden, g.say);
+  }
+
+  function dinle() {
+    db.onValue(db.ref(db.rtdb, '.info/serverTimeOffset'), function (s) { serverOfset = s.val() || 0; });
+    db.onValue(db.ref(db.rtdb, db.yol), function (snap) {
+      var data = snap.val() || {};
+      Object.keys(data).forEach(function (uid) {
+        var node = data[uid] && data[uid].qurbaga;
+        if (!node) return;
+        Object.keys(node).forEach(function (paketId) {
+          var g = node[paketId], acar = uid + '_' + paketId;
+          if (!g || typeof g.vaxt !== 'number') return;
+          var yas = (Date.now() + serverOfset - g.vaxt) / 1000;
+          if (yas > 30) {   // köhnə qeydi bazadan təmizlə
+            db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/qurbaga/' + paketId)).catch(function () {});
+            return;
+          }
+          if (goruldu[acar]) return;
+          goruldu[acar] = true;
+          if (yas <= FOMR_OMUR) bazadanGoster(uid, g, 0);
+        });
+      });
+    });
+  }
+
+  Promise.all([
+    import('../../core/firebase.js'),
+    import('../../core/config.js'),
+    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js')
+  ]).then(function (m) {
+    db = {
+      rtdb: m[0].rtdb, ref: m[2].ref, set: m[2].set, remove: m[2].remove,
+      onValue: m[2].onValue, serverTimestamp: m[2].serverTimestamp,
+      yol: 'masalar/' + m[1].MASA_NOMRESI + '/hediyyeYapisan'
+    };
+    dinle();
+    while (gozleyen.length) yaz.apply(null, gozleyen.shift());
+  }).catch(function (e) { console.warn('Qurbaga: Firebase sinxronu qoşulmadı', e); });
+
+  // Hədiyyələr pəncərəsi bunu çağırır
+  HD.gonder = function (hedefOyuncu, opts) {
+    var uid = hedefOyuncu && hedefOyuncu.uid ? String(hedefOyuncu.uid) : null;
+    if (!uid) return Promise.resolve();
+    var say = (opts && opts.say) || 1;
+    var gonderenUid = (opts && opts.kimdenUid != null) ? opts.kimdenUid : menimUid();
+    var paketId = Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    if (!(opts && opts.yalnizLokal)) yaz(uid, gonderenUid, say, paketId);
+    lokalGoster(uid, gonderenUid || uid, say);
+    return Promise.resolve();
+  };
+
+  // Katalogə qoş (katalog sonra yüklənərsə 10 saniyəyə qədər gözləyir)
+  function qeydiyyat() {
+    if (typeof global.HediyyeElaveEt !== 'function') return false;
+    global.HediyyeElaveEt(HD);
+    return true;
+  }
+  if (!qeydiyyat()) {
+    var cehd = 0;
+    var iv = setInterval(function () {
+      if (qeydiyyat() || ++cehd > 50) clearInterval(iv);
+    }, 200);
+  }
 
   global.Qurbaga = Qurbaga;
   if (typeof module !== 'undefined' && module.exports) module.exports = Qurbaga;
