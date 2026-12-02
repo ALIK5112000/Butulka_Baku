@@ -1,12 +1,11 @@
-/* ciyelek.js — "Çiyələk" hədiyyəsi (gul.js ilə eyni işləmə prinsipi, fırlanma isə meymun.js kimi)
-   • Masadakı bütün oyunçulara Firebase ilə canlı görünür
-   • Oyunçu ortaya (.orta) çıxanda da, yerinə qayıdanda da çiyələk onun fotosunu izləyir
-   • Oyunçu yer dəyişəndə və ya masadan çıxanda hamıda silinir
-   • Hər atılanda təsadüfi SON BUCAQ (0..360°) seçilir: dik vəziyyətdən başlayıb saat əqrəbi istiqamətində
-     fırlana-fırlana məhz həmin bucağa gəlib oturur (uçuşda nə qədər fırlanırsa, qonanda da elə qalır)
-   • Fırlanma yolla eyni əyri ilə gedir (easeOutQuad: əvvəl sürətli, sonra yavaşlayır)
-   • Çoxlu atılanda hamısı qalır, sonra tək-tək solur; SONUNCU atılan isə başqa hədiyyə atılana qədər qalır
-   • Şəkil üzərinə düşən başqa hədiyyə (opus, pomidor, gül, meymun, qurbağa, begemot və s.) atılanda çiyələk tədricən solur */
+/* ciyelek.js — "Çiyələk" hədiyyəsi (DÜZƏLDİLMİŞ VERSİYA)
+   Düzəlişlər:
+   1) Uçan çiyələk artıq havada solmur / silinmir: solma və silmə əmri gələndə sona qədər uçur,
+      qonandan SONRA solur.
+   2) Başqa hədiyyə atılanda bazadan bütün "ciyelek" qovluğu yox, yalnız həmin anda mövcud olan
+      qeydlər silinir. Arxasınca atılan yeni çiyələk silinmir və düşür.
+   3) "Ən son atılan qalır" qaydası atılma sırasına görə işləyir (DOM sırasına yox).
+   4) Solma animasiyası brauzerə qəti başlasın deyə reflow əlavə edildi. */
 (function () {
   'use strict';
 
@@ -15,13 +14,13 @@
     ad: 'Çiyələk',
     baha: 1,
     qiymet: 1,
-    sira: 10,                           // pəncərədəki yeri (lazım olsa dəyiş)
+    sira: 10,
     sekil: 'images/hediyye/ciyelek.png',
     sekiller: [
       'images/hediyye/ciyelek.png'
     ],
-    sesAt: 'sesler/ciyelek.mp3',               // hədiyyə çıxanda
-    sesDus: 'sesler/ciyelek_dusme.mp3',        // hədiyyə yerinə oturanda
+    sesAt: 'sesler/ciyelek.mp3',
+    sesDus: 'sesler/ciyelek_dusme.mp3',
 
     uçuşSaniye: 4.9,
     olcu: 0.345,
@@ -29,14 +28,11 @@
     kicilmeBaslama: 3.2,
     kicilmeBitme: 4.5,
 
-    sonAciMin: 0, sonAciMax: 360,       // hər atılanda təsadüfi son bucaq (tam çevrə)
+    sonAciMin: 0, sonAciMax: 360,
 
     yerMinX: 0.18, yerMaxX: 0.82,
     yerMinY: 0.18, yerMaxY: 0.82,
 
-    // Limit YOXDUR: çoxlu atılanda hamısı qalır.
-    // Sonuncu çiyələk qonandan kalmaSaniye sonra əvvəlkilər ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
-    // Ən son atılan solmur — yeni hədiyyə atılana qədər qalır.
     kalmaSaniye: 12,
     kohneSolmaSaniye: 1.8,
     solmaUmumiMs: 4000,
@@ -64,6 +60,8 @@
   var solmaPlanlari = {};
   var digerAcilanlar = {};
   var ilkBazaOxundu = false;
+  var atilmaSayi = 0;          // atılma sırası
+  var bilinenler = {};         // uid -> hazırda bazada olan ciyelek qeydlərinin açarları
 
   function serverVaxt() { return Date.now() + serverOfset; }
   function easeOutQuad(t) { return 1 - (1 - t) * (1 - t); }
@@ -198,11 +196,14 @@
     if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
   }
 
+  // YALNIZ QONMUŞ elementlər üçün. Uçan hədiyyə heç vaxt bura düşmür.
   function tekSoldur(el, saniye) {
     if (!el || el.__solur) return;
     el.__solur = true;
     saniye = saniye || CFG.kohneSolmaSaniye;
+    el.style.opacity = '1';
     el.style.transition = 'opacity ' + saniye + 's linear';
+    void el.offsetWidth; // başlanğıc vəziyyəti qəti oxunsun
     requestAnimationFrame(function () {
       el.style.opacity = '0';
     });
@@ -218,21 +219,31 @@
     var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"], .' + UCAN_CLS + '[' + ATTR + '="' + s + '"]');
     var aktiv = [];
     for (var i = 0; i < list.length; i++) {
-      if (!list[i].__solur) aktiv.push(list[i]);
+      if (!list[i].__solur && !list[i].__solacaq) aktiv.push(list[i]);
     }
+    // atılma sırasına görə düz (ən əvvəl atılan birinci)
+    aktiv.sort(function (a, b) { return (a.__no || 0) - (b.__no || 0); });
     if (sonuSaxla && aktiv.length) aktiv.pop(); // ən son atılan qalır
     if (!aktiv.length) return;
 
-    // ən əvvəl atılan birinci solur (DOM ardıcıllığı = atılma ardıcıllığı)
-    var addim = clamp(CFG.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
-    aktiv.forEach(function (el, novbe) {
+    var qonan = [];
+    aktiv.forEach(function (el) {
+      if (el.classList.contains(UCAN_CLS)) {
+        el.__solacaq = true;   // havada toxunma: qonandan sonra solacaq
+      } else {
+        qonan.push(el);
+      }
+    });
+    if (!qonan.length) return;
+
+    var addim = clamp(CFG.solmaUmumiMs / Math.max(1, qonan.length), 90, 350);
+    qonan.forEach(function (el, novbe) {
       setTimeout(function () {
         tekSoldur(el, saniye || CFG.kohneSolmaSaniye);
       }, novbe * addim);
     });
   }
 
-  // Hər yeni hədiyyə qonanda sayğac sıfırlanır; sonuncudan kalmaSaniye sonra hamısı tək-tək solur
   function solmaPlanla(uid) {
     if (!uid) return;
     var s = String(uid);
@@ -249,14 +260,33 @@
     if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
     var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"], .' + UCAN_CLS + '[' + ATTR + '="' + s + '"]');
     for (var i = 0; i < list.length; i++) {
-      if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
+      if (list[i].classList.contains(UCAN_CLS)) {
+        list[i].__solacaq = true;      // uçanı havada silmirik
+      } else if (list[i].parentNode) {
+        list[i].parentNode.removeChild(list[i]);
+      }
     }
   }
 
-  /* opts.sekil, rx, ry : şəkil indeksi və fotoda düşəcəyi yer
-     opts.aci           : son bucaq (dərəcə), verilməsə 0..360 təsadüfi
-     opts.baslangic     : uçuşun neçənci saniyəsindən başlasın
-     opts.oturmus       : true olsa uçuşsuz, dərhal yerində görünür */
+  /* Bazadan təmiz silmə: yalnız həmin anda mövcud olan qeydlər silinir;
+     sonradan atılan yeni çiyələk toxunulmaz qalır. */
+  function ciyelekIdleri(node) {
+    if (!node || typeof node !== 'object') return [];
+    return node.vaxt ? ['__tek'] : Object.keys(node);
+  }
+
+  function bazaTemizle(uid, idler, gecikmeMs) {
+    if (!db || !idler || !idler.length) return;
+    var u = String(uid);
+    var kopya = idler.slice();
+    setTimeout(function () {
+      kopya.forEach(function (id) {
+        var yol = db.yol + '/' + u + '/ciyelek' + (id === '__tek' ? '' : '/' + id);
+        db.remove(db.ref(db.rtdb, yol)).catch(function () {});
+      });
+    }, gecikmeMs);
+  }
+
   function ciyelekGonder(gonderen, alan, opts) {
     return new Promise(function (resolve) {
       opts = opts || {};
@@ -265,6 +295,8 @@
       var gonderenEl = (typeof gonderen === 'string') ? avatarTap(gonderen) : fotoOf(gonderen);
 
       if (!alanSon) return resolve();
+
+      var no = ++atilmaSayi;
 
       var g = gonderenEl
         ? merkez(gonderenEl)
@@ -297,6 +329,7 @@
         var son = (h.a.w || 80) * CFG.olcu * CFG.sonOlcuCarpani;
         var yer = document.createElement('img');
         yer.className = CLS;
+        yer.__no = no;
         if (alanUid) {
           yer.setAttribute(ATTR, alanUid);
           yer.setAttribute('data-yapisan-uid', alanUid);
@@ -331,6 +364,7 @@
 
       var img = document.createElement('img');
       img.className = UCAN_CLS;
+      img.__no = no;
       if (alanUid) img.setAttribute(ATTR, alanUid);
       img.src = sekil;
       img.alt = '';
@@ -362,7 +396,6 @@
         var k = clamp((s - CFG.kicilmeBaslama) / (CFG.kicilmeBitme - CFG.kicilmeBaslama), 0, 1);
         var scale = 1 - (1 - CFG.sonOlcuCarpani) * k;
 
-        // fırlanma yolla eyni əyri ilə: 0° (dik) → sonAci (saat əqrəbi istiqamətində)
         var aci = sonAci * e;
 
         img.style.transform =
@@ -372,7 +405,7 @@
         if (p < 1) {
           requestAnimationFrame(kadr);
         } else {
-          var solurmu = !!img.__solur;
+          var solurmu = !!img.__solacaq;   // havada solma əmri gəlibsə, qonandan sonra solsun
           if (img.parentNode) img.parentNode.removeChild(img);
           qon(false, solurmu);
         }
@@ -415,7 +448,7 @@
     }
 
     var yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
-    if (yas >= CFG.omurSaniye && !son) return; // ən son atılan həmişə göstərilir
+    if (yas >= CFG.omurSaniye && !son) return;
 
     var opt = { sekil: g.sekil, rx: g.rx, ry: g.ry, aci: g.aci };
     if (son && yas >= CFG.omurSaniye) opt.oturmus = true;
@@ -430,9 +463,12 @@
     db.onValue(db.ref(db.rtdb, db.yol), function (snap) {
       var data = snap.val() || {};
       var aktivUidler = {};
+      var yeniBilinen = {};
 
       Object.keys(data).forEach(function (uid) {
         var uNode = data[uid] || {};
+        var movcudIdler = ciyelekIdleri(uNode.ciyelek);   // bu anda bazada olanlar
+        if (movcudIdler.length) yeniBilinen[uid] = movcudIdler;
 
         // Başqa oyunçu bu istifadəçiyə şəkil-üstü hədiyyə atıbsa, çiyələk tədricən solsun
         Object.keys(uNode).forEach(function (tip) {
@@ -449,9 +485,8 @@
             var yas = (obj && typeof obj.vaxt === 'number') ? (serverVaxt() - obj.vaxt) / 1000 : 0;
             if (yas < 6) {
               ciyelekSolsun(uid, CFG.digerSolmaSaniye);
-              setTimeout(function () {
-                if (db) db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/ciyelek')).catch(function () {});
-              }, (CFG.digerSolmaSaniye + 1) * 1000);
+              // yalnız bu anda mövcud olan qeydlər silinir, sonradan atılanlar qalır
+              bazaTemizle(uid, movcudIdler, (CFG.digerSolmaSaniye + 1) * 1000);
             }
           });
         });
@@ -476,7 +511,6 @@
           if (!g || !g.vaxt) return;
           var acar = uid + '_' + paketId;
 
-          // köhnəlmiş (və artıq ən son olmayan) qeydləri bazadan təmizlə
           if (paketId !== sonId && typeof g.vaxt === 'number' &&
               (serverVaxt() - g.vaxt) / 1000 > CFG.omurSaniye) {
             db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/ciyelek/' + paketId)).catch(function () {});
@@ -489,6 +523,7 @@
         });
       });
 
+      bilinenler = yeniBilinen;
       ilkBazaOxundu = true;
 
       Object.keys(goruldu).forEach(function (acar) {
@@ -538,7 +573,7 @@
             sekil: tesaduficiIndex(),
             rx: rnd(CFG.yerMinX, CFG.yerMaxX),
             ry: rnd(CFG.yerMinY, CFG.yerMaxY),
-            aci: rnd(CFG.sonAciMin, CFG.sonAciMax)   // hər atılanda yeni təsadüfi son bucaq
+            aci: rnd(CFG.sonAciMin, CFG.sonAciMax)
           };
           var paketId = Date.now() + '_' + n + '_' + Math.random().toString(36).slice(2, 6);
           if (!(opts && opts.yalnizLokal)) yaz(uid, gonderenUid, p, paketId);
@@ -554,7 +589,6 @@
     return ciyelekGonder(d.gonderen || d.alan, d.alan, { sekil: d.sekil, rx: d.rx, ry: d.ry, aci: d.aci });
   };
 
-  // Başqa şəkil-üstü hədiyyə (opus, pomidor, gül, meymun, qurbağa, begemot və s.) atılanda çiyələk solsun
   function solduranHediyyedir(h) {
     if (!h || h.id === 'ciyelek') return false;
     if (CFG.soldurmayanlar.indexOf(h.id) >= 0) return false;
@@ -570,11 +604,8 @@
       if (hedefOyuncu && hedefOyuncu.uid) {
         var u = String(hedefOyuncu.uid);
         ciyelekSolsun(u, CFG.digerSolmaSaniye);
-        if (db) {
-          setTimeout(function () {
-            db.remove(db.ref(db.rtdb, db.yol + '/' + u + '/ciyelek')).catch(function () {});
-          }, (CFG.digerSolmaSaniye + 1) * 1000);
-        }
+        // yalnız bu anda bazada olan çiyələk qeydləri silinir
+        bazaTemizle(u, bilinenler[u], (CFG.digerSolmaSaniye + 1) * 1000);
       }
       return orig.apply(this, arguments);
     };
