@@ -1,0 +1,350 @@
+/*!
+ * qurbaga.js — "Qurbağa" hədiyyəsi
+ *
+ * Fayl yerləşməsi:
+ *   images/hediyye/qurbaga.png   (arxa fonsuz şəkil)
+ *   sesler/qurbaga.mp3           (düşmə / tullanma səsi)
+ *
+ * İstifadə:
+ *   // oyunçunun şəkli (avatar) elementinə qurbağa göndər
+ *   Qurbaga.send('#player-2-avatar');
+ *   Qurbaga.send(avatarElement, { from: gondericiAvatarElement });
+ *
+ *   // və ya hədiyyə reyestri vasitəsilə
+ *   Hediyyeler.qurbaga.oynat(avatarElement);
+ *
+ *   // avatardakı bütün qurbağaları sil
+ *   Qurbaga.clear(avatarElement);
+ *
+ * Nə edir:
+ *   - Qurbağa oyunçunun şəklinin üstünə təsadüfi yerə düşür / tullanır,
+ *     təsadüfi ölçüdə (avatarın ~40–55%-i) və təsadüfi bucaqla qonur.
+ *   - Tullanma qövsü, havada fırlanma, yerə dəyəndə əzilmə (squash & stretch)
+ *     və qonandan sonra yüngül tərpənmə var.
+ *   - Səs göndərmə anında bir dəfə çalınır.
+ *   - Qurbağalar avatarın üstündə qalır (stayMs verilməyibsə) və avatar
+ *     hərəkət etsə / scroll olsa onu izləyir.
+ */
+(function (global) {
+  'use strict';
+
+  /* ------------------------------------------------------------------ *
+   *  Ayarlar
+   * ------------------------------------------------------------------ */
+  var CFG = {
+    img: 'images/hediyye/qurbaga.png',
+    ses: 'sesler/qurbaga.mp3',
+    volume: 1,            // 0..1
+    sizeMin: 0.38,        // qurbağanın eni / avatarın eni (minimum)
+    sizeMax: 0.55,        // qurbağanın eni / avatarın eni (maksimum)
+    maxPerTarget: 10,     // bir avatarda eyni anda maksimum qurbağa
+    stayMs: 0,            // 0 = silinənə qədər qalır, >0 = bu qədər ms sonra solub gedir
+    zIndex: 99999,
+    aspect: 0.925         // şəkil yüklənənə qədər hündürlük/en nisbəti
+  };
+
+  /* ------------------------------------------------------------------ *
+   *  Köməkçilər
+   * ------------------------------------------------------------------ */
+  function rand(a, b) { return a + Math.random() * (b - a); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function now() { return (global.performance && performance.now) ? performance.now() : Date.now(); }
+
+  function resolve(target) {
+    if (!target) return null;
+    if (typeof target === 'string') return document.querySelector(target);
+    if (target.jquery && target[0]) return target[0];
+    return target.nodeType === 1 ? target : null;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Şəkil və səs
+   * ------------------------------------------------------------------ */
+  var preImg = null;
+  function preloadImage() {
+    if (preImg) return;
+    preImg = new Image();
+    preImg.onload = function () {
+      if (preImg.naturalWidth) CFG.aspect = preImg.naturalHeight / preImg.naturalWidth;
+    };
+    preImg.src = CFG.img;
+  }
+
+  var audioBase = null;
+  function playSound(volume) {
+    if (volume === 0) return;
+    try {
+      if (!audioBase) {
+        audioBase = new Audio(CFG.ses);
+        audioBase.preload = 'auto';
+      }
+      // hər dəfə klon: üst-üstə düşən göndərmələrdə səs kəsilmir
+      var a = audioBase.cloneNode(true);
+      a.volume = clamp(volume == null ? CFG.volume : volume, 0, 1);
+      var p = a.play();
+      if (p && p.catch) p.catch(function () { /* brauzer autoplay-i bloklayıb */ });
+    } catch (e) { /* səs işləməsə animasiya davam edir */ }
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Qat (layer)
+   * ------------------------------------------------------------------ */
+  var layer = null;
+  function getLayer() {
+    if (layer && layer.isConnected) return layer;
+    layer = document.createElement('div');
+    layer.setAttribute('data-qurbaga-layer', '');
+    layer.style.cssText =
+      'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;' +
+      'overflow:hidden;z-index:' + CFG.zIndex + ';';
+    document.body.appendChild(layer);
+    return layer;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Qurbağaların siyahısı və əsas dövr
+   * ------------------------------------------------------------------ */
+  var frogs = [];
+  var rafId = 0;
+
+  function loop() {
+    var t = now();
+    for (var i = frogs.length - 1; i >= 0; i--) {
+      var f = frogs[i];
+      if (!f.target.isConnected) { destroy(f); continue; }
+      update(f, t);
+    }
+    rafId = frogs.length ? requestAnimationFrame(loop) : 0;
+  }
+  function ensureLoop() { if (!rafId) rafId = requestAnimationFrame(loop); }
+
+  function destroy(f) {
+    var idx = frogs.indexOf(f);
+    if (idx > -1) frogs.splice(idx, 1);
+    if (f.el && f.el.parentNode) f.el.parentNode.removeChild(f.el);
+  }
+
+  function fadeOut(f) {
+    if (f.dying) return;
+    f.dying = now();
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Hərəkət planı
+   *  Koordinatlar avatarın ölçüsünə nisbətdədir: (0,0) sol-üst, (1,1) sağ-alt.
+   * ------------------------------------------------------------------ */
+  function planHops(x0, y0, x1, y1) {
+    // Göndərənin avatarından hədəfə qədər bir neçə tullanma
+    var dx = x1 - x0, dy = y1 - y0;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    var n = clamp(Math.round(dist / 0.9), 2, 5);
+    var nx = -dy / (dist || 1), ny = dx / (dist || 1); // perpendikulyar
+    var segs = [], px = x0, py = y0;
+    for (var i = 1; i <= n; i++) {
+      var k = i / n;
+      var tx = lerp(x0, x1, k), ty = lerp(y0, y1, k);
+      if (i < n) {
+        var j = rand(-0.18, 0.18);
+        tx += nx * j; ty += ny * j;
+      }
+      segs.push({
+        type: 'hop', x0: px, y0: py, x1: tx, y1: ty,
+        h: rand(0.35, 0.6) * (i === n ? 1.1 : 1), d: rand(330, 430)
+      });
+      px = tx; py = ty;
+    }
+    return segs;
+  }
+
+  function planDrop(x1, y1) {
+    // Yuxarıdan düşür, sonra 2 dəfə sıçrayıb yerində dayanır
+    var sx = x1 + rand(-0.5, 0.5);
+    var segs = [{
+      type: 'drop', x0: sx, y0: -1.6, x1: x1, y1: y1, h: 0, d: rand(380, 460)
+    }];
+    var bx = x1 + rand(-0.12, 0.12), by = clamp(y1 + rand(-0.06, 0.06), 0.05, 0.95);
+    segs.push({ type: 'hop', x0: x1, y0: y1, x1: bx, y1: by, h: rand(0.3, 0.45), d: rand(260, 330) });
+    segs.push({ type: 'hop', x0: bx, y0: by, x1: x1, y1: y1, h: rand(0.12, 0.2), d: rand(200, 260) });
+    return segs;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Bir qurbağa yaratmaq
+   * ------------------------------------------------------------------ */
+  function spawn(target, opts, delay) {
+    var r = target.getBoundingClientRect();
+    if (!r.width) return null;
+
+    var from = resolve(opts.from);
+    var fx, fy;                                   // qonma yeri (avatara nisbətdə)
+    fx = rand(0.15, 0.85);
+    fy = rand(0.12, 0.85);
+
+    var segs;
+    if (from && from !== target) {
+      var fr = from.getBoundingClientRect();
+      var sx = ((fr.left + fr.width / 2) - r.left) / r.width;
+      var sy = ((fr.top + fr.height / 2) - r.top) / r.height;
+      segs = planHops(sx, sy, fx, fy);
+    } else {
+      segs = planDrop(fx, fy);
+    }
+
+    var total = 0;
+    for (var i = 0; i < segs.length; i++) { segs[i].t0 = total; total += segs[i].d; }
+
+    var el = document.createElement('img');
+    el.src = CFG.img;
+    el.alt = '';
+    el.draggable = false;
+    var wFrac = rand(CFG.sizeMin, CFG.sizeMax);
+    el.style.cssText =
+      'position:absolute;left:0;top:0;opacity:0;will-change:transform,opacity;' +
+      'user-select:none;-webkit-user-drag:none;transform-origin:50% 60%;';
+    getLayer().appendChild(el);
+
+    var f = {
+      el: el, target: target, segs: segs, total: total,
+      start: now() + (delay || 0),
+      wFrac: wFrac,
+      ang0: rand(-50, 50),                         // başlanğıc bucaq
+      ang1: rand(-35, 35),                         // son (qonma) bucaq
+      spin: (Math.random() < 0.5 ? -1 : 1) * rand(0, 1), // hop zamanı fırlanma istiqaməti
+      phase: rand(0, 6.28),
+      fx: fx, fy: fy,
+      stayMs: opts.stayMs != null ? opts.stayMs : CFG.stayMs,
+      dying: 0, landed: false
+    };
+    frogs.push(f);
+    return f;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Hər kadr yenilənmə
+   * ------------------------------------------------------------------ */
+  function update(f, t) {
+    var r = f.target.getBoundingClientRect();
+    var w = r.width * f.wFrac;
+    var h = w * CFG.aspect;
+    var el = f.el;
+    var el_t = t - f.start;
+
+    if (el_t < 0) return;                          // gecikmə gözlənilir
+
+    var x, y, ang, sx = 1, sy = 1, opacity = 1;
+
+    if (el_t < f.total) {
+      // ---- uçuş mərhələsi ----
+      var s = f.segs[f.segs.length - 1];
+      for (var i = 0; i < f.segs.length; i++) {
+        if (el_t < f.segs[i].t0 + f.segs[i].d) { s = f.segs[i]; break; }
+      }
+      var u = clamp((el_t - s.t0) / s.d, 0, 1);
+      var ux = u, uy = u;
+      if (s.type === 'drop') uy = u * u;           // sərbəst düşmə (təcil)
+      x = lerp(s.x0, s.x1, ux);
+      y = lerp(s.y0, s.y1, uy);
+      if (s.type === 'hop') y -= s.h * 4 * u * (1 - u);   // qövs
+
+      var prog = el_t / f.total;
+      ang = lerp(f.ang0, f.ang1, prog);
+      if (s.type === 'hop') {
+        ang += f.spin * Math.sin(Math.PI * u) * 22;       // havada fırlanma
+        var st = Math.sin(Math.PI * u);
+        sy = 1 + 0.10 * st; sx = 1 - 0.06 * st;           // havada uzanma
+      } else {
+        ang += f.spin * u * 40;
+      }
+      // yerə dəyəndən sonrakı əzilmə (əvvəlki seqmentin sonu)
+      var since = el_t - s.t0;
+      if (s.t0 > 0 && since < 220) {
+        var q = Math.exp(-since / 70) * Math.cos(since / 38);
+        sy *= 1 - 0.22 * q; sx *= 1 + 0.18 * q;
+      }
+      opacity = clamp(el_t / 90, 0, 1);
+    } else {
+      // ---- qonub, yerində tərpənir ----
+      if (!f.landed) {
+        f.landed = true;
+        f.landT = t;
+        if (f.stayMs > 0) f.dieAt = t + f.stayMs;
+      }
+      var lt = t - f.landT;
+      x = f.fx; y = f.fy;
+      ang = f.ang1 + Math.sin(t / 650 + f.phase) * 2.5;
+      var sq = Math.exp(-lt / 70) * Math.cos(lt / 38);    // son əzilmə
+      sy = 1 - 0.22 * sq + 0.015 * Math.sin(t / 480 + f.phase);
+      sx = 1 + 0.18 * sq - 0.010 * Math.sin(t / 480 + f.phase);
+      if (f.dieAt && t > f.dieAt) fadeOut(f);
+    }
+
+    if (f.dying) {
+      var k = (t - f.dying) / 350;
+      if (k >= 1) { destroy(f); return; }
+      opacity *= 1 - k;
+    }
+
+    var px = r.left + x * r.width;
+    var py = r.top + y * r.height;
+    el.style.width = w + 'px';
+    el.style.height = h + 'px';
+    el.style.opacity = opacity;
+    el.style.transform =
+      'translate3d(' + (px - w / 2) + 'px,' + (py - h / 2) + 'px,0) ' +
+      'rotate(' + ang + 'deg) scale(' + sx + ',' + sy + ')';
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  İctimai API
+   * ------------------------------------------------------------------ */
+  function send(target, opts) {
+    opts = opts || {};
+    var el = resolve(target);
+    if (!el) return null;
+    preloadImage();
+
+    // avatarda limit aşılıbsa ən köhnələri sil
+    var mine = frogs.filter(function (f) { return f.target === el && !f.dying; });
+    while (mine.length >= CFG.maxPerTarget) fadeOut(mine.shift());
+
+    var count = Math.max(1, opts.count | 0 || 1);
+    var made = [];
+    for (var i = 0; i < count; i++) {
+      var f = spawn(el, opts, i * 180);
+      if (f) made.push(f);
+    }
+    if (!made.length) return null;
+
+    if (!opts.mute) playSound(opts.volume);
+    ensureLoop();
+    return made;
+  }
+
+  function clear(target) {
+    var el = target ? resolve(target) : null;
+    frogs.forEach(function (f) { if (!el || f.target === el) fadeOut(f); });
+  }
+
+  var Qurbaga = {
+    config: CFG,
+    send: send,
+    clear: clear,
+    preload: function () { preloadImage(); playSound(0); }
+  };
+
+  /* Hədiyyə reyestri (hədiyyə siyahısına əlavə etmək üçün) */
+  Qurbaga.hediyye = {
+    id: 'qurbaga',
+    ad: 'Qurbağa',
+    qiymet: 2,                       // ürək sayı (şəkildə ❤ 2)
+    ikon: CFG.img,                   // hədiyyə siyahısındakı şəkil
+    ses: CFG.ses,
+    oynat: function (target, opts) { return send(target, opts); }
+  };
+  global.Hediyyeler = global.Hediyyeler || {};
+  global.Hediyyeler.qurbaga = Qurbaga.hediyye;
+
+  global.Qurbaga = Qurbaga;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Qurbaga;
+})(typeof window !== 'undefined' ? window : this);
