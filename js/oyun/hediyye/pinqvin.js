@@ -1,16 +1,11 @@
-/* pinqvin.js — "Pinqvin" hədiyyəsi (meymun.js ilə eyni işləmə prinsipi)
-   • Hədiyyələr pəncərəsində qeydiyyatdan keçir (window.HediyyeElaveEt + gonder())
-   • Masadakı bütün oyunçulara Firebase ilə canlı görünür
-   • Göndərənin fotosunun MƏRKƏZİNDƏN çıxır, düz xətlə alanın fotosundakı təsadüfi nöqtəyə uçur
-   • Uçuş ~5.1 san, sürət easeOutQuad (əvvəl sürətli, sonra yavaşlayır); fırlanma və kiçilmə eyni əyri ilə gedir
-   • Hər atılanda təsadüfi SON BUCAQ (0..360°) seçilir: dik vəziyyətdən başlayıb saat əqrəbi istiqamətində
-     fırlana-fırlana məhz həmin bucağa gəlib oturur
-   • Ölçü fotonun eninə görə hesablanır; PNG-nin şəffaf kənarları nəzərə alınır (görünən sahə ölçülür)
-   • Çıxanda 0.62-dən böyüyür, uçuşda sabit, qonmağa yaxın (~88%-dən) 0.70 nisbətinə qədər kiçilir
-   • Foto üzərində qonur, oyunçu ortaya çıxanda/yerinə qayıdanda onu izləyir
-   • Oyunçu yer dəyişəndə və ya masadan çıxanda hamıda silinir
-   • Çoxlu atılanda hamısı qalır, sonra tək-tək solur; SONUNCU atılan isə başqa hədiyyə atılana qədər qalır
-   • Şəkil üzərinə düşən başqa hədiyyə (opus, pomidor, gül, çiyələk, meymun, ördək, qurbağa, begamot və s.) atılanda Pinqvin tədricən solur */
+/* pinqvin.js — "Pinqvin" hədiyyəsi (DÜZƏLDİLMİŞ VERSİYA)
+   Düzəlişlər:
+   1) Uçan hədiyyə artıq havada solmur / silinmir: solma və silmə əmri gələndə uçan hədiyyə
+      sona qədər uçur, qonandan SONRA solur.
+   2) Başqa hədiyyə atılanda bazadan bütün "pinqvin" qovluğu yox, yalnız həmin anda mövcud olan
+      qeydlər silinir. Beləliklə arxasınca atılan yeni Pinqvin silinmir və düşür.
+   3) "Ən son atılan qalır" qaydası artıq atılma sırasına görə işləyir (DOM sırasına yox).
+   4) Solma animasiyası brauzerə qəti başlasın deyə reflow əlavə edildi. */
 (function () {
   'use strict';
 
@@ -19,19 +14,18 @@
     ad: 'Pinqvin',
     baha: 1,
     qiymet: 1,
-    sira: 9,                              // pəncərədəki yeri (lazım olsa dəyiş)
+    sira: 9,
     sekil: 'images/hediyye/pinqvin.png',
     sekiller: ['images/hediyye/pinqvin.png'],
-    sesAt: 'sesler/pinqvin.mp3',                    // hədiyyə çıxanda
-    sesDus: 'sesler/pinqvin_dusme.mp3',             // hədiyyə yerinə oturanda
+    sesAt: 'sesler/pinqvin.mp3',
+    sesDus: 'sesler/pinqvin_dusme.mp3',
 
-    // ---------- animasiya dəyərləri (meymunla eyni) ----------
     ucusSaniye: 5.1,
-    ucusUstu: 2,              // easeOutQuad
-    sesUcusVaxt: 0.28,        // çıxış səsi (uçuşun başlanğıcından saniyə)
-    sesQonmaVaxt: 5.23,       // oturma səsi (uçuşun başlanğıcından saniyə)
+    ucusUstu: 2,
+    sesUcusVaxt: 0.28,
+    sesQonmaVaxt: 5.23,
 
-    ucusOlcuSahe: 0.122,      // uçuşdakı görünən sahə = bu × (foto eni)²
+    ucusOlcuSahe: 0.122,
     sonOlcek: 0.70,
     baslangicOlcek: 0.62,
     popSaniye: 0.85,
@@ -69,6 +63,8 @@
   var solmaPlanlari = {};
   var digerAcilanlar = {};
   var ilkBazaOxundu = false;
+  var atilmaSayi = 0;          // atılma sırası (ən son atılanı düzgün tapmaq üçün)
+  var bilinenler = {};         // uid -> hazırda bazada olan pinqvin qeydlərinin açarları
 
   function serverVaxt() { return Date.now() + serverOfset; }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -98,7 +94,7 @@
     } catch (e) { return null; }
   }
 
-  /* ---------------- Şəklin ölçüsü: şəffaf kənarlar nəzərə alınır ---------------- */
+  /* ---------------- Şəklin ölçüsü ---------------- */
   var olcuKesh = {};
   function sekilOlcu(src, cb) {
     var m = olcuKesh[src];
@@ -267,11 +263,14 @@
   }
 
   /* ---------------- Solma ---------------- */
+  // YALNIZ QONMUŞ elementlər üçün. Uçan hədiyyə heç vaxt bura düşmür.
   function tekSoldur(el, saniye) {
     if (!el || el.__solur) return;
     el.__solur = true;
     saniye = saniye || CFG.kohneSolmaSaniye;
+    el.style.opacity = '1';
     el.style.transition = 'opacity ' + saniye + 's linear';
+    void el.offsetWidth; // başlanğıc vəziyyəti qəti oxunsun
     requestAnimationFrame(function () {
       el.style.opacity = '0';
     });
@@ -287,13 +286,25 @@
     var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"], .' + UCAN_CLS + '[' + ATTR + '="' + s + '"]');
     var aktiv = [];
     for (var i = 0; i < list.length; i++) {
-      if (!list[i].__solur) aktiv.push(list[i]);
+      if (!list[i].__solur && !list[i].__solacaq) aktiv.push(list[i]);
     }
+    // atılma sırasına görə düz (ən əvvəl atılan birinci)
+    aktiv.sort(function (a, b) { return (a.__no || 0) - (b.__no || 0); });
     if (sonuSaxla && aktiv.length) aktiv.pop(); // ən son atılan qalır
     if (!aktiv.length) return;
 
-    var addim = clamp(CFG.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
-    aktiv.forEach(function (el, novbe) {
+    var qonan = [];
+    aktiv.forEach(function (el) {
+      if (el.classList.contains(UCAN_CLS)) {
+        el.__solacaq = true;   // havada toxunma: qonandan sonra solacaq
+      } else {
+        qonan.push(el);
+      }
+    });
+    if (!qonan.length) return;
+
+    var addim = clamp(CFG.solmaUmumiMs / Math.max(1, qonan.length), 90, 350);
+    qonan.forEach(function (el, novbe) {
       setTimeout(function () {
         tekSoldur(el, saniye || CFG.kohneSolmaSaniye);
       }, novbe * addim);
@@ -316,8 +327,31 @@
     if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
     var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"], .' + UCAN_CLS + '[' + ATTR + '="' + s + '"]');
     for (var i = 0; i < list.length; i++) {
-      if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
+      if (list[i].classList.contains(UCAN_CLS)) {
+        list[i].__solacaq = true;      // uçanı havada silmirik
+      } else if (list[i].parentNode) {
+        list[i].parentNode.removeChild(list[i]);
+      }
     }
+  }
+
+  /* ---------------- Bazadan təmiz silmə ----------------
+     Yalnız həmin anda mövcud olan qeydlər silinir; sonradan atılan yeni Pinqvin toxunulmaz qalır. */
+  function pinqvinIdleri(node) {
+    if (!node || typeof node !== 'object') return [];
+    return node.vaxt ? ['__tek'] : Object.keys(node);
+  }
+
+  function bazaTemizle(uid, idler, gecikmeMs) {
+    if (!db || !idler || !idler.length) return;
+    var u = String(uid);
+    var kopya = idler.slice();
+    setTimeout(function () {
+      kopya.forEach(function (id) {
+        var yol = db.yol + '/' + u + '/pinqvin' + (id === '__tek' ? '' : '/' + id);
+        db.remove(db.ref(db.rtdb, yol)).catch(function () {});
+      });
+    }, gecikmeMs);
   }
 
   /* ---------------- Uçuş + qonma ---------------- */
@@ -338,10 +372,11 @@
       function basla(m) {
         var UCUS = CFG.ucusSaniye;
         var baslangic = opts.baslangic || 0;
+        var no = ++atilmaSayi;
 
         var g = gonderenEl
           ? merkez(gonderenEl)
-          : { x: innerWidth / 2, y: innerHeight * 0.65, w: 60, h: 60 };
+          : { x: innerWidth * 0.87, y: innerHeight * 0.37, w: 60, h: 60 };
 
         var rx = (opts.rx != null) ? opts.rx : rnd(CFG.yerMinX, CFG.yerMaxX);
         var ry = (opts.ry != null) ? opts.ry : rnd(CFG.yerMinY, CFG.yerMaxY);
@@ -368,6 +403,7 @@
           var h = hedef();
           var yer = document.createElement('img');
           yer.className = CLS;
+          yer.__no = no;
           if (alanUid) {
             yer.setAttribute(ATTR, alanUid);
             yer.setAttribute('data-yapisan-uid', alanUid);
@@ -410,6 +446,7 @@
 
         var img = document.createElement('img');
         img.className = UCAN_CLS;
+        img.__no = no;
         if (alanUid) img.setAttribute(ATTR, alanUid);
         img.src = sekil;
         img.alt = '';
@@ -442,14 +479,14 @@
 
           if (!acildi) {
             acildi = true;
-            if (!img.__solur) img.style.opacity = '1';
+            img.style.opacity = '1';
           }
           yerlestir(img, m, h.a.w, x, y, sonAci * p, olcekHesabla(s, p));
 
           if (tau < 1) {
             requestAnimationFrame(kadr);
           } else {
-            var solurmu = !!img.__solur;
+            var solurmu = !!img.__solacaq;   // havada solma əmri gəlibsə, qonandan sonra solsun
             if (img.parentNode) img.parentNode.removeChild(img);
             qon(solurmu);
           }
@@ -508,9 +545,12 @@
     db.onValue(db.ref(db.rtdb, db.yol), function (snap) {
       var data = snap.val() || {};
       var aktivUidler = {};
+      var yeniBilinen = {};
 
       Object.keys(data).forEach(function (uid) {
         var uNode = data[uid] || {};
+        var movcudIdler = pinqvinIdleri(uNode.pinqvin);   // bu anda bazada olanlar
+        if (movcudIdler.length) yeniBilinen[uid] = movcudIdler;
 
         // Başqa oyunçu bu istifadəçiyə şəkil-üstü hədiyyə atıbsa, Pinqvin tədricən solsun
         Object.keys(uNode).forEach(function (tip) {
@@ -527,9 +567,8 @@
             var yas = (obj && typeof obj.vaxt === 'number') ? (serverVaxt() - obj.vaxt) / 1000 : 0;
             if (yas < 6) {
               pinqvinSolsun(uid, CFG.digerSolmaSaniye);
-              setTimeout(function () {
-                if (db) db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/pinqvin')).catch(function () {});
-              }, (CFG.digerSolmaSaniye + 1) * 1000);
+              // yalnız bu anda mövcud olan qeydlər silinir, sonradan atılanlar qalır
+              bazaTemizle(uid, movcudIdler, (CFG.digerSolmaSaniye + 1) * 1000);
             }
           });
         });
@@ -566,6 +605,7 @@
         });
       });
 
+      bilinenler = yeniBilinen;
       ilkBazaOxundu = true;
 
       Object.keys(goruldu).forEach(function (acar) {
@@ -632,7 +672,6 @@
     return pinqvinGonder(d.gonderen || d.alan, d.alan, { sekil: d.sekil, rx: d.rx, ry: d.ry, aci: d.aci, baslangic: d.baslangic, sessiz: d.sessiz });
   };
 
-  // Başqa şəkil-üstü hədiyyə (opus, pomidor, gül, çiyələk, meymun, ördək, qurbağa, begamot və s.) atılanda Pinqvin solsun
   function solduranHediyyedir(h) {
     if (!h || h.id === 'pinqvin') return false;
     if (CFG.soldurmayanlar.indexOf(h.id) >= 0) return false;
@@ -648,11 +687,8 @@
       if (hedefOyuncu && hedefOyuncu.uid) {
         var u = String(hedefOyuncu.uid);
         pinqvinSolsun(u, CFG.digerSolmaSaniye);
-        if (db) {
-          setTimeout(function () {
-            db.remove(db.ref(db.rtdb, db.yol + '/' + u + '/pinqvin')).catch(function () {});
-          }, (CFG.digerSolmaSaniye + 1) * 1000);
-        }
+        // yalnız bu anda bazada olan Pinqvin qeydləri silinir
+        bazaTemizle(u, bilinenler[u], (CFG.digerSolmaSaniye + 1) * 1000);
       }
       return orig.apply(this, arguments);
     };
@@ -667,7 +703,6 @@
     }
   }
 
-  // Hədiyyələr kataloquna qoş və əlavə et (sonradan yüklənən hədiyyələri də tutur)
   function qeydiyyat() {
     hamisiniSar();
     if (typeof window.HediyyeElaveEt !== 'function') return false;
