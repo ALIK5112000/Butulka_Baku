@@ -61,7 +61,8 @@
         "./topaz.js",
         "./pomidor.js",
         "./meymun.js",
-        "./begamot.js"
+        "./begamot.js",
+        "./ordek.js"
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
         import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
