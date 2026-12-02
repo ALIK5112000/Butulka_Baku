@@ -6,7 +6,7 @@
      fırlana-fırlana məhz həmin bucağa gəlib oturur (uçuşda nə qədər fırlanırsa, qonanda da elə qalır)
    • Fırlanma yolla eyni əyri ilə gedir (easeOutQuad: əvvəl sürətli, sonra yavaşlayır)
    • Çoxlu atılanda hamısı qalır, sonra tək-tək solur; SONUNCU atılan isə başqa hədiyyə atılana qədər qalır
-   • Opus və ya pomidor atılanda çiyələk tədricən solur */
+   • Şəkil üzərinə düşən başqa hədiyyə (opus, pomidor, gül, meymun, qurbağa, begemot və s.) atılanda çiyələk tədricən solur */
 (function () {
   'use strict';
 
@@ -42,11 +42,16 @@
     solmaUmumiMs: 4000,
     omurSaniye: 30,
     digerSolmaSaniye: 3.5,
-    solduranlar: ['opus', 'pomidor']
+    solduranlar: [
+      'opus', 'pomidor', 'gul', 'meymun', 'qurbaga', 'begamot',
+      'yumurta', 'tort', 'urey', 'urek', 'tac', 'buz', 'alov', 'su'
+    ],
+    soldurmayanlar: ['klip', 'mahni', 'musiqi', 'ses', 'mesaj', 'gizli']
   };
 
   var CFG = CIYELEK;
   var CLS = 'hediyye-ciyelek-qonmus';
+  var UCAN_CLS = 'hediyye-ciyelek-ucan';
   var ATTR = 'data-ciyelek-uid';
 
   var sonSekil = -1;
@@ -57,6 +62,8 @@
   var izleRaf = 0;
   var gozleyenYazilar = [];
   var solmaPlanlari = {};
+  var digerAcilanlar = {};
+  var ilkBazaOxundu = false;
 
   function serverVaxt() { return Date.now() + serverOfset; }
   function easeOutQuad(t) { return 1 - (1 - t) * (1 - t); }
@@ -178,7 +185,6 @@
       item.el.style.height = son + 'px';
       item.el.style.left = (r.left + r.width * item.rx) + 'px';
       item.el.style.top = (r.top + r.height * item.ry) + 'px';
-      // fırlanma qonmuş vəziyyətdə də qalır (transform qonanda təyin olunub: translate(-50%,-50%) rotate(aci))
     }
     if (qonmuslar.length > 0) {
       izleRaf = requestAnimationFrame(izleDongu);
@@ -197,22 +203,26 @@
     el.__solur = true;
     saniye = saniye || CFG.kohneSolmaSaniye;
     el.style.transition = 'opacity ' + saniye + 's linear';
-    el.style.opacity = '0';
+    requestAnimationFrame(function () {
+      el.style.opacity = '0';
+    });
     setTimeout(function () {
       if (el.parentNode) el.parentNode.removeChild(el);
-    }, saniye * 1000 + 60);
+    }, saniye * 1000 + 80);
   }
 
   function ciyelekSolsun(uid, saniye, sonuSaxla) {
     if (!uid) return;
     var s = String(uid);
     if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
-    var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"]');
+    var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"], .' + UCAN_CLS + '[' + ATTR + '="' + s + '"]');
     var aktiv = [];
     for (var i = 0; i < list.length; i++) {
       if (!list[i].__solur) aktiv.push(list[i]);
     }
     if (sonuSaxla && aktiv.length) aktiv.pop(); // ən son atılan qalır
+    if (!aktiv.length) return;
+
     // ən əvvəl atılan birinci solur (DOM ardıcıllığı = atılma ardıcıllığı)
     var addim = clamp(CFG.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
     aktiv.forEach(function (el, novbe) {
@@ -237,7 +247,7 @@
     if (!uid) return;
     var s = String(uid);
     if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
-    var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"]');
+    var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"], .' + UCAN_CLS + '[' + ATTR + '="' + s + '"]');
     for (var i = 0; i < list.length; i++) {
       if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
     }
@@ -281,7 +291,7 @@
         return { x: a.r.left + a.w * rx, y: a.r.top + a.h * ry, a: a };
       }
 
-      function qon(sessiz) {
+      function qon(sessiz, evvelkiSolur) {
         var h = hedef();
 
         var son = (h.a.w || 80) * CFG.olcu * CFG.sonOlcuCarpani;
@@ -303,7 +313,11 @@
 
         if (alanUid) {
           izlemeyeElaveEt(yer, alanUid, rx, ry, sonAci);
-          solmaPlanla(alanUid);
+          if (evvelkiSolur) {
+            tekSoldur(yer, CFG.digerSolmaSaniye);
+          } else {
+            solmaPlanla(alanUid);
+          }
         }
 
         if (!sessiz) sesCal(CFG.sesDus);
@@ -311,18 +325,20 @@
       }
 
       if (opts.oturmus) {
-        qon(true);
+        qon(true, false);
         return;
       }
 
       var img = document.createElement('img');
+      img.className = UCAN_CLS;
+      if (alanUid) img.setAttribute(ATTR, alanUid);
       img.src = sekil;
       img.alt = '';
       img.draggable = false;
       img.style.cssText =
         'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;' +
         'width:' + boyuk + 'px;height:' + boyuk + 'px;object-fit:contain;' +
-        'will-change:transform;transform-origin:50% 50%;' +
+        'will-change:transform;transform-origin:50% 50%;opacity:1;' +
         'transform:translate(' + (g.x - boyuk / 2) + 'px,' + (g.y - boyuk / 2) + 'px);';
       document.body.appendChild(img);
 
@@ -356,8 +372,9 @@
         if (p < 1) {
           requestAnimationFrame(kadr);
         } else {
+          var solurmu = !!img.__solur;
           if (img.parentNode) img.parentNode.removeChild(img);
-          qon(false);
+          qon(false, solurmu);
         }
       }
 
@@ -415,7 +432,31 @@
       var aktivUidler = {};
 
       Object.keys(data).forEach(function (uid) {
-        var node = data[uid] && data[uid].ciyelek;
+        var uNode = data[uid] || {};
+
+        // Başqa oyunçu bu istifadəçiyə şəkil-üstü hədiyyə atıbsa, çiyələk tədricən solsun
+        Object.keys(uNode).forEach(function (tip) {
+          if (tip === 'ciyelek' || CFG.soldurmayanlar.indexOf(tip) >= 0) return;
+          var tNode = uNode[tip];
+          if (!tNode || typeof tNode !== 'object') return;
+          var acarlar = tNode.vaxt ? ['tek_' + tNode.vaxt] : Object.keys(tNode);
+          acarlar.forEach(function (k) {
+            var ac = uid + '_' + tip + '_' + k;
+            if (digerAcilanlar[ac]) return;
+            digerAcilanlar[ac] = true;
+            if (!ilkBazaOxundu) return;
+            var obj = tNode.vaxt ? tNode : tNode[k];
+            var yas = (obj && typeof obj.vaxt === 'number') ? (serverVaxt() - obj.vaxt) / 1000 : 0;
+            if (yas < 6) {
+              ciyelekSolsun(uid, CFG.digerSolmaSaniye);
+              setTimeout(function () {
+                if (db) db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/ciyelek')).catch(function () {});
+              }, (CFG.digerSolmaSaniye + 1) * 1000);
+            }
+          });
+        });
+
+        var node = uNode.ciyelek;
         if (!node) return;
         aktivUidler[uid] = true;
 
@@ -423,7 +464,7 @@
           var tekAcar = uid + '_' + (node.id || node.vaxt);
           if (!goruldu[tekAcar]) {
             goruldu[tekAcar] = true;
-            bazadanGoster(uid, node.id || node.vaxt, node, 0);
+            bazadanGoster(uid, node.id || node.vaxt, node, 0, true);
           }
           return;
         }
@@ -447,6 +488,8 @@
           bazadanGoster(uid, paketId, g, 0, paketId === sonId);
         });
       });
+
+      ilkBazaOxundu = true;
 
       Object.keys(goruldu).forEach(function (acar) {
         var uid = acar.split('_')[0];
@@ -511,10 +554,17 @@
     return ciyelekGonder(d.gonderen || d.alan, d.alan, { sekil: d.sekil, rx: d.rx, ry: d.ry, aci: d.aci });
   };
 
-  // Opus / pomidor atılanda çiyələk solsun
+  // Başqa şəkil-üstü hədiyyə (opus, pomidor, gül, meymun, qurbağa, begemot və s.) atılanda çiyələk solsun
+  function solduranHediyyedir(h) {
+    if (!h || h.id === 'ciyelek') return false;
+    if (CFG.soldurmayanlar.indexOf(h.id) >= 0) return false;
+    if (CFG.solduranlar.indexOf(h.id) >= 0) return true;
+    return h.sekilUstu !== false;
+  }
+
   function digeriniSar(h) {
-    if (!h || h.id === 'ciyelek' || h.__ciyelekSarilmis || typeof h.gonder !== 'function') return h;
-    if (CFG.solduranlar.indexOf(h.id) < 0 && h.sekilUstu !== true) return h;
+    if (!h || h.__ciyelekSarilmis || typeof h.gonder !== 'function') return h;
+    if (!solduranHediyyedir(h)) return h;
     var orig = h.gonder;
     h.gonder = function (hedefOyuncu) {
       if (hedefOyuncu && hedefOyuncu.uid) {
@@ -532,18 +582,39 @@
     return h;
   }
 
-  (window.HediyyelerBaza || []).forEach(digeriniSar);
-
-  var origElave = window.HediyyeElaveEt;
-  if (typeof origElave === 'function' && !origElave.__ciyelekSarilmis) {
-    window.HediyyeElaveEt = function (h) {
-      digeriniSar(h);
-      return origElave.apply(this, arguments);
-    };
-    window.HediyyeElaveEt.__ciyelekSarilmis = true;
+  function hamisiniSar() {
+    (window.HediyyelerBaza || []).forEach(digeriniSar);
+    if (window.Hediyyeler && typeof window.Hediyyeler === 'object') {
+      Object.keys(window.Hediyyeler).forEach(function (k) { digeriniSar(window.Hediyyeler[k]); });
+    }
   }
 
-  if (typeof window.HediyyeElaveEt === 'function') window.HediyyeElaveEt(CIYELEK);
+  function qeydiyyat() {
+    hamisiniSar();
+    if (typeof window.HediyyeElaveEt !== 'function') return false;
+
+    var origElave = window.HediyyeElaveEt;
+    if (!origElave.__ciyelekSarilmis) {
+      var yeni = function (h) {
+        digeriniSar(h);
+        return origElave.apply(this, arguments);
+      };
+      yeni.__ciyelekSarilmis = true;
+      window.HediyyeElaveEt = yeni;
+    }
+
+    window.HediyyeElaveEt(CIYELEK);
+    return true;
+  }
+
+  if (!qeydiyyat()) {
+    var deneme = 0;
+    var iv = setInterval(function () {
+      if (qeydiyyat() || ++deneme > 50) clearInterval(iv);
+    }, 200);
+  }
+  setTimeout(hamisiniSar, 800);
+  setTimeout(hamisiniSar, 2500);
 
   window.CIYELEK_HEDIYYE = CIYELEK;
   window.ciyelekGonder = ciyelekGonder;
