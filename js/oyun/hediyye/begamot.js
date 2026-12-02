@@ -1,16 +1,11 @@
-/* begamot.js — "Begemot" hədiyyəsi (videodan ölçülmüş animasiya)
-   • Hədiyyələr pəncərəsində qeydiyyatdan keçir (window.HediyyeElaveEt + gonder())
-   • Masadakı bütün oyunçulara Firebase ilə canlı görünür
-   • Göndərənin fotosunun MƏRKƏZİNDƏN çıxır, düz xətlə alanın fotosundakı təsadüfi nöqtəyə uçur
-   • Uçuş ~5.1 san, sürət easeOutQuad (əvvəl sürətli, sonra yavaşlayır); fırlanma və kiçilmə eyni əyri ilə gedir
-   • Hər atılanda təsadüfi SON BUCAQ (0..360°) seçilir: dik vəziyyətdən başlayıb saat əqrəbi istiqamətində
-     fırlana-fırlana məhz həmin bucağa gəlib oturur (uçuşda nə qədər fırlanırsa, qonanda da elə qalır)
-   • Ölçü fotonun eninə görə hesablanır; PNG-nin şəffaf kənarları nəzərə alınır (görünən sahə ölçülür)
-   • Çıxanda 0.62-dən böyüyür, uçuşda sabit, qonmağa yaxın (~88%-dən) 0.76 nisbətinə qədər kiçilir
-   • Foto üzərində qonur, oyunçu ortaya çıxanda/yerinə qayıdanda onu izləyir
-   • Oyunçu yer dəyişəndə və ya masadan çıxanda hamıda silinir
-   • Çoxlu atılanda hamısı qalır, sonra tək-tək solur; SONUNCU atılan isə başqa hədiyyə atılana qədər qalır
-   • Şəkil üzərinə düşən başqa hədiyyə (opus, pomidor, gül, çiyələk, meymun, qurbağa və s.) atılanda Begemot tədricən solur */
+/* begamot.js — "Begemot" hədiyyəsi (DÜZƏLDİLMİŞ VERSİYA)
+   Düzəlişlər:
+   1) Uçan hədiyyə artıq havada solmur / silinmir: solma və silmə əmri gələndə uçan hədiyyə
+      sona qədər uçur, qonandan SONRA solur.
+   2) Başqa hədiyyə atılanda bazadan bütün "begamot" qovluğu yox, yalnız həmin anda mövcud olan
+      qeydlər silinir. Beləliklə arxasınca atılan yeni Begemot silinmir və düşür.
+   3) "Ən son atılan qalır" qaydası artıq atılma sırasına görə işləyir (DOM sırasına yox).
+   4) Solma animasiyası brauzerə qəti başlasın deyə reflow əlavə edildi. */
 (function () {
   'use strict';
 
@@ -19,36 +14,32 @@
     ad: 'Begemot',
     baha: 1,
     qiymet: 1,
-    sira: 8,                              // pəncərədəki yeri (lazım olsa dəyiş)
+    sira: 8,
     sekil: 'images/hediyye/begamot.png',
     sekiller: ['images/hediyye/begamot.png'],
-    sesAt: 'sesler/begamot-ucus.mp3',                          // hədiyyə çıxanda
-    sesDus: 'sesler/begamot-qonma.mp3',                        // hədiyyə yerinə oturanda
+    sesAt: 'sesler/begamot-ucus.mp3',
+    sesDus: 'sesler/begamot-qonma.mp3',
 
-    // ---------- videodan ölçülən dəyərlər ----------
-    ucusSaniye: 5.1,          // uçuş müddəti (göndərənin fotosundan alanın fotosuna)
-    ucusUstu: 2,              // p = 1-(1-t)^2  → easeOutQuad (videodakı sürət əyrisi)
-    sesUcusVaxt: 0.28,        // çıxış səsi (uçuşun başlanğıcından saniyə)
-    sesQonmaVaxt: 5.23,       // oturma səsi (uçuşun başlanğıcından saniyə)
+    ucusSaniye: 5.1,
+    ucusUstu: 2,
+    sesUcusVaxt: 0.28,
+    sesQonmaVaxt: 5.23,
 
-    ucusOlcuSahe: 0.122,      // uçuşdakı görünən sahə = bu × (foto eni)²   (videoda 4050px² / 182px² foto)
-    sonOlcek: 0.76,            // qonanda uçuşdakı ölçüyə nisbətən (videoda ölçülüb)
-    baslangicOlcek: 0.62,     // çıxanda başlanğıc ölçü
-    popSaniye: 0.85,          // başlanğıc ölçüdən tam ölçüyə böyümə müddəti
-    kicilmeBasla: 0.88,       // yolun neçə faizində (p) kiçilmə başlayır
+    ucusOlcuSahe: 0.122,
+    sonOlcek: 0.76,
+    baslangicOlcek: 0.62,
+    popSaniye: 0.85,
+    kicilmeBasla: 0.88,
 
-    sonAciMin: 0, sonAciMax: 360,    // hər atılanda təsadüfi son bucaq (tam çevrə)
+    sonAciMin: 0, sonAciMax: 360,
 
-    yerMinX: 0.02, yerMaxX: 0.92,    // foto üzərində düşə biləcəyi sahə (fotonun eninə/hündürlüyünə nisbətən)
+    yerMinX: 0.02, yerMaxX: 0.92,
     yerMinY: 0.08, yerMaxY: 0.94,
 
-    // Limit YOXDUR: çoxlu atılanda hamısı qalır.
-    // Sonuncu qonandan kalmaSaniye sonra əvvəlkilər ən əvvəl atılandan başlayaraq TƏK-TƏK solur.
-    // Ən son atılan solmur — yeni hədiyyə atılana qədər qalır.
     kalmaSaniye: 12,
-    kohneSolmaSaniye: 1.8,   // hər birinin solma müddəti
-    solmaUmumiMs: 4000,      // bütün yığının tam solması təxminən bu qədər çəkir
-    omurSaniye: 30,          // bazada qeydin saxlanma müddəti (uçuş + kalma + solma-dan uzun olmalıdır)
+    kohneSolmaSaniye: 1.8,
+    solmaUmumiMs: 4000,
+    omurSaniye: 30,
     digerSolmaSaniye: 3.5,
     solduranlar: [
       'opus', 'pomidor', 'gul', 'ciyelek', 'meymun', 'qurbaga',
@@ -72,6 +63,8 @@
   var solmaPlanlari = {};
   var digerAcilanlar = {};
   var ilkBazaOxundu = false;
+  var atilmaSayi = 0;          // atılma sırası (ən son atılanı düzgün tapmaq üçün)
+  var bilinenler = {};         // uid -> hazırda bazada olan begamot qeydlərinin açarları
 
   function serverVaxt() { return Date.now() + serverOfset; }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -101,9 +94,7 @@
     } catch (e) { return null; }
   }
 
-  /* ---------------- Şəklin ölçüsü: şəffaf kənarlar nəzərə alınır ----------------
-     Görünən (alfa) sahə və görünən hissənin ağırlıq mərkəzi ölçülür.
-     Beləliklə PNG-də boş kənar olsa belə, ölçü və yer videodakı kimi çıxır. */
+  /* ---------------- Şəklin ölçüsü ---------------- */
   var olcuKesh = {};
   function sekilOlcu(src, cb) {
     var m = olcuKesh[src];
@@ -146,12 +137,10 @@
   }
   CFG.sekiller.forEach(function (s) { sekilOlcu(s, function () {}); });
 
-  // fotoEn-ə görə şəklin elementinin ölçü vuruğu (tam ölçüdə görünən sahə = ucusOlcuSahe × fotoEn²)
   function olcuK(m, fotoEn) {
     return Math.sqrt(CFG.ucusOlcuSahe * fotoEn * fotoEn / (m.dolu * m.nw * m.nh));
   }
 
-  // Elementi elə yerləşdirir ki, şəklin görünən mərkəzi (X,Y) nöqtəsində olsun; fırlanma/ölçü həmin mərkəz ətrafındadır
   function yerlestir(el, m, fotoEn, X, Y, aci, olcek) {
     var k = olcuK(m, fotoEn);
     var w = m.nw * k, h = m.nh * k;
@@ -164,7 +153,6 @@
       'rotate(' + aci + 'deg) scale(' + olcek + ')';
   }
 
-  // Videodakı ölçü əyrisi: çıxanda böyüyür, uçuşda sabit, qonmağa yaxın kiçilir
   function olcekHesabla(s, p) {
     var x = clamp(s / CFG.popSaniye, 0, 1);
     var pop = CFG.baslangicOlcek + (1 - CFG.baslangicOlcek) * (1 - (1 - x) * (1 - x));
@@ -275,12 +263,14 @@
   }
 
   /* ---------------- Solma ---------------- */
+  // YALNIZ QONMUŞ elementlər üçün. Uçan hədiyyə heç vaxt bura düşmür.
   function tekSoldur(el, saniye) {
     if (!el || el.__solur) return;
     el.__solur = true;
     saniye = saniye || CFG.kohneSolmaSaniye;
+    el.style.opacity = '1';
     el.style.transition = 'opacity ' + saniye + 's linear';
-    // Brauzerin başlanğıc opacity dəyərini oxuması üçün növbəti kadrda 0 edirik
+    void el.offsetWidth; // başlanğıc vəziyyəti qəti oxunsun
     requestAnimationFrame(function () {
       el.style.opacity = '0';
     });
@@ -296,21 +286,31 @@
     var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"], .' + UCAN_CLS + '[' + ATTR + '="' + s + '"]');
     var aktiv = [];
     for (var i = 0; i < list.length; i++) {
-      if (!list[i].__solur) aktiv.push(list[i]);
+      if (!list[i].__solur && !list[i].__solacaq) aktiv.push(list[i]);
     }
+    // atılma sırasına görə düz (ən əvvəl atılan birinci)
+    aktiv.sort(function (a, b) { return (a.__no || 0) - (b.__no || 0); });
     if (sonuSaxla && aktiv.length) aktiv.pop(); // ən son atılan qalır
     if (!aktiv.length) return;
 
-    // ən əvvəl atılan birinci solur (DOM ardıcıllığı = atılma ardıcıllığı)
-    var addim = clamp(CFG.solmaUmumiMs / Math.max(1, aktiv.length), 90, 350);
-    aktiv.forEach(function (el, novbe) {
+    var qonan = [];
+    aktiv.forEach(function (el) {
+      if (el.classList.contains(UCAN_CLS)) {
+        el.__solacaq = true;   // havada toxunma: qonandan sonra solacaq
+      } else {
+        qonan.push(el);
+      }
+    });
+    if (!qonan.length) return;
+
+    var addim = clamp(CFG.solmaUmumiMs / Math.max(1, qonan.length), 90, 350);
+    qonan.forEach(function (el, novbe) {
       setTimeout(function () {
         tekSoldur(el, saniye || CFG.kohneSolmaSaniye);
       }, novbe * addim);
     });
   }
 
-  // Hər yeni hədiyyə qonanda sayğac sıfırlanır; sonuncudan kalmaSaniye sonra hamısı tək-tək solur
   function solmaPlanla(uid) {
     if (!uid) return;
     var s = String(uid);
@@ -327,18 +327,34 @@
     if (solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
     var list = document.querySelectorAll('.' + CLS + '[' + ATTR + '="' + s + '"], .' + UCAN_CLS + '[' + ATTR + '="' + s + '"]');
     for (var i = 0; i < list.length; i++) {
-      if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
+      if (list[i].classList.contains(UCAN_CLS)) {
+        list[i].__solacaq = true;      // uçanı havada silmirik
+      } else if (list[i].parentNode) {
+        list[i].parentNode.removeChild(list[i]);
+      }
     }
   }
 
-  /* ---------------- Uçuş + qonma ----------------
-     gonderen / alan : uid (string) və ya element
-     opts.sekil      : şəkil indeksi (verilməsə təsadüfi)
-     opts.rx, ry     : fotoda düşəcəyi yer (0..1), verilməsə təsadüfi
-     opts.aci        : son bucaq (dərəcə), verilməsə 0..360 təsadüfi
-     opts.baslangic  : uçuşun neçənci saniyəsindən başlasın (başqa oyunçuda gec görünəndə)
-     opts.oturmus    : true olsa uçuşsuz, dərhal yerində görünür
-     opts.sessiz     : true olsa səs çalınmır */
+  /* ---------------- Bazadan təmiz silmə ----------------
+     Yalnız həmin anda mövcud olan qeydlər silinir; sonradan atılan yeni Begemot toxunulmaz qalır. */
+  function begamotIdleri(node) {
+    if (!node || typeof node !== 'object') return [];
+    return node.vaxt ? ['__tek'] : Object.keys(node);
+  }
+
+  function bazaTemizle(uid, idler, gecikmeMs) {
+    if (!db || !idler || !idler.length) return;
+    var u = String(uid);
+    var kopya = idler.slice();
+    setTimeout(function () {
+      kopya.forEach(function (id) {
+        var yol = db.yol + '/' + u + '/begamot' + (id === '__tek' ? '' : '/' + id);
+        db.remove(db.ref(db.rtdb, yol)).catch(function () {});
+      });
+    }, gecikmeMs);
+  }
+
+  /* ---------------- Uçuş + qonma ---------------- */
   function begamotGonder(gonderen, alan, opts) {
     return new Promise(function (resolve) {
       opts = opts || {};
@@ -356,6 +372,7 @@
       function basla(m) {
         var UCUS = CFG.ucusSaniye;
         var baslangic = opts.baslangic || 0;
+        var no = ++atilmaSayi;
 
         var g = gonderenEl
           ? merkez(gonderenEl)
@@ -376,7 +393,7 @@
         var sonH = null;
         function hedef() {
           var el = alanHazirki();
-          if (sonH && !gorunur(el)) return sonH;       // foto görünməzdirsə son bilinən yeri saxla
+          if (sonH && !gorunur(el)) return sonH;
           var a = merkez(el);
           sonH = { x: a.r.left + a.w * rx, y: a.r.top + a.h * ry, a: a };
           return sonH;
@@ -386,6 +403,7 @@
           var h = hedef();
           var yer = document.createElement('img');
           yer.className = CLS;
+          yer.__no = no;
           if (alanUid) {
             yer.setAttribute(ATTR, alanUid);
             yer.setAttribute('data-yapisan-uid', alanUid);
@@ -428,6 +446,7 @@
 
         var img = document.createElement('img');
         img.className = UCAN_CLS;
+        img.__no = no;
         if (alanUid) img.setAttribute(ATTR, alanUid);
         img.src = sekil;
         img.alt = '';
@@ -452,25 +471,22 @@
           if (t0 === null) t0 = ts - baslangic * 1000;
           var s = (ts - t0) / 1000;
           var tau = clamp(s / UCUS, 0, 1);
-          // videodakı sürət əyrisi: easeOutQuad (əvvəl sürətli, sonda yavaşlayır)
           var p = 1 - Math.pow(1 - tau, CFG.ucusUstu);
           var h = hedef();
 
-          // göndərənin fotosunun mərkəzindən → düşəcəyi nöqtəyə DÜZ XƏTT
           var x = g.x + (h.x - g.x) * p;
           var y = g.y + (h.y - g.y) * p;
 
-          // fırlanma yolla eyni əyri ilə: 0° (dik) → sonAci; ölçü: böyüyür → sabit → kiçilir
           if (!acildi) {
             acildi = true;
-            if (!img.__solur) img.style.opacity = '1';
+            img.style.opacity = '1';
           }
           yerlestir(img, m, h.a.w, x, y, sonAci * p, olcekHesabla(s, p));
 
           if (tau < 1) {
             requestAnimationFrame(kadr);
           } else {
-            var solurmu = !!img.__solur;
+            var solurmu = !!img.__solacaq;   // havada solma əmri gəlibsə, qonandan sonra solsun
             if (img.parentNode) img.parentNode.removeChild(img);
             qon(solurmu);
           }
@@ -514,7 +530,7 @@
     }
 
     var yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
-    if (yas >= CFG.omurSaniye && !son) return; // ən son atılan həmişə göstərilir
+    if (yas >= CFG.omurSaniye && !son) return;
 
     var opt = { sekil: g.sekil, rx: g.rx, ry: g.ry, aci: g.aci };
     if (son && yas >= CFG.omurSaniye) opt.oturmus = true;
@@ -529,9 +545,12 @@
     db.onValue(db.ref(db.rtdb, db.yol), function (snap) {
       var data = snap.val() || {};
       var aktivUidler = {};
+      var yeniBilinen = {};
 
       Object.keys(data).forEach(function (uid) {
         var uNode = data[uid] || {};
+        var movcudIdler = begamotIdleri(uNode.begamot);   // bu anda bazada olanlar
+        if (movcudIdler.length) yeniBilinen[uid] = movcudIdler;
 
         // Başqa oyunçu bu istifadəçiyə şəkil-üstü hədiyyə atıbsa, Begemot tədricən solsun
         Object.keys(uNode).forEach(function (tip) {
@@ -548,9 +567,8 @@
             var yas = (obj && typeof obj.vaxt === 'number') ? (serverVaxt() - obj.vaxt) / 1000 : 0;
             if (yas < 6) {
               begamotSolsun(uid, CFG.digerSolmaSaniye);
-              setTimeout(function () {
-                if (db) db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/begamot')).catch(function () {});
-              }, (CFG.digerSolmaSaniye + 1) * 1000);
+              // yalnız bu anda mövcud olan qeydlər silinir, sonradan atılanlar qalır
+              bazaTemizle(uid, movcudIdler, (CFG.digerSolmaSaniye + 1) * 1000);
             }
           });
         });
@@ -559,7 +577,6 @@
         if (!node) return;
         aktivUidler[uid] = true;
 
-        // köhnə tək-qeyd formatı
         if (node.vaxt) {
           var tekAcar = uid + '_' + (node.id || node.vaxt);
           if (!goruldu[tekAcar]) {
@@ -576,7 +593,6 @@
           if (!g || !g.vaxt) return;
           var acar = uid + '_' + paketId;
 
-          // köhnəlmiş (və artıq ən son olmayan) qeydləri bazadan təmizlə
           if (paketId !== sonId && typeof g.vaxt === 'number' &&
               (serverVaxt() - g.vaxt) / 1000 > CFG.omurSaniye) {
             db.remove(db.ref(db.rtdb, db.yol + '/' + uid + '/begamot/' + paketId)).catch(function () {});
@@ -589,6 +605,7 @@
         });
       });
 
+      bilinenler = yeniBilinen;
       ilkBazaOxundu = true;
 
       Object.keys(goruldu).forEach(function (acar) {
@@ -639,7 +656,7 @@
             sekil: tesaduficiIndex(),
             rx: rnd(CFG.yerMinX, CFG.yerMaxX),
             ry: rnd(CFG.yerMinY, CFG.yerMaxY),
-            aci: rnd(CFG.sonAciMin, CFG.sonAciMax)   // hər atılanda yeni təsadüfi son bucaq
+            aci: rnd(CFG.sonAciMin, CFG.sonAciMax)
           };
           var paketId = Date.now() + '_' + n + '_' + Math.random().toString(36).slice(2, 6);
           if (!(opts && opts.yalnizLokal)) yaz(uid, gonderenUid, p, paketId);
@@ -655,7 +672,6 @@
     return begamotGonder(d.gonderen || d.alan, d.alan, { sekil: d.sekil, rx: d.rx, ry: d.ry, aci: d.aci, baslangic: d.baslangic, sessiz: d.sessiz });
   };
 
-  // Başqa şəkil-üstü hədiyyə (opus, pomidor, gül, çiyələk, meymun, qurbağa və s.) atılanda Begemot solsun
   function solduranHediyyedir(h) {
     if (!h || h.id === 'begamot') return false;
     if (CFG.soldurmayanlar.indexOf(h.id) >= 0) return false;
@@ -671,11 +687,8 @@
       if (hedefOyuncu && hedefOyuncu.uid) {
         var u = String(hedefOyuncu.uid);
         begamotSolsun(u, CFG.digerSolmaSaniye);
-        if (db) {
-          setTimeout(function () {
-            db.remove(db.ref(db.rtdb, db.yol + '/' + u + '/begamot')).catch(function () {});
-          }, (CFG.digerSolmaSaniye + 1) * 1000);
-        }
+        // yalnız bu anda bazada olan Begemot qeydləri silinir
+        bazaTemizle(u, bilinenler[u], (CFG.digerSolmaSaniye + 1) * 1000);
       }
       return orig.apply(this, arguments);
     };
@@ -690,7 +703,6 @@
     }
   }
 
-  // Hədiyyələr kataloquna qoş və əlavə et (sonradan yüklənən hədiyyələri də tutur)
   function qeydiyyat() {
     hamisiniSar();
     if (typeof window.HediyyeElaveEt !== 'function') return false;
