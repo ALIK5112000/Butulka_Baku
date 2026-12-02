@@ -5,7 +5,8 @@
       transaction əvəzinə birbaşa set() ilə yazılır → hamıda görünür.
    2) Ürək çıxılması alınmasa (məs. Firestore kvota xətası) yayım geri alınır,
       ürək çıxılmayıbsa "geri qaytarma" da edilmir.
-   3) Oyunçunun şəkli üzərinə başqa hədiyyə düşəndə öpüşlər tədricən solur.
+   3) Oyunçunun şəkli üzərinə başqa hədiyyə (pomidor, gül, çiyələk, meymun,
+      qurbağa, begemot və s.) düşəndə öpüşlər tədricən solur.
    4) Çoxlu öpüş atılanda hamısı qalır, ən əvvəl atılandan başlayaraq solur.
    ===================================================================== */
 import { rtdb, fsdb } from "../../core/firebase.js";
@@ -41,14 +42,16 @@ const CFG = {
   ROT_SON: 89,
   MAKS_QALAN: 5,
   SOLMA_GECIKME: 14000,
-  SOLMA_MS: 2000,
+  SOLMA_MS: 2500,
   DIGER_QONMA_MS: 4870,
   QONMA_KENAR: 0.16,
-  Z: 99999
+  Z: 99999,
+  SOLDURMAYANLAR: ["klip", "mahni", "musiqi", "ses", "mesaj", "gizli"]
 };
 
 const EN_HUNDUR = 613 / 802;
 const yigimYol = `masalar/${MASA_NOMRESI}/yigim`;
+const yapisanYol = `masalar/${MASA_NOMRESI}/hediyyeYapisan`;
 const opusYol = `masalar/${MASA_NOMRESI}/opus`;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -194,20 +197,21 @@ function solsun(s) {
     if (s.__solur) return;
     s.__solur = true;
     s.style.transition = "opacity " + CFG.SOLMA_MS + "ms linear";
-    s.style.opacity = "0";
-    setTimeout(() => { if (s.parentNode) s.parentNode.removeChild(s); }, CFG.SOLMA_MS + 60);
+    requestAnimationFrame(() => { s.style.opacity = "0"; });
+    setTimeout(() => { if (s.parentNode) s.parentNode.removeChild(s); }, CFG.SOLMA_MS + 80);
   }, CFG.SOLMA_GECIKME);
 }
 
 // gözləmədən, tədricən solsun
-function solsunDerhal(s) {
-  if (s.__solur) return;
+function solsunDerhal(s, ms) {
+  if (!s || s.__solur) return;
   s.__solur = true;
   if (s.__solma) clearTimeout(s.__solma);
   s.__solma = 1;
-  s.style.transition = "opacity " + CFG.SOLMA_MS + "ms linear";
-  s.style.opacity = "0";
-  setTimeout(() => { if (s.parentNode) s.parentNode.removeChild(s); }, CFG.SOLMA_MS + 60);
+  const sure = ms || CFG.SOLMA_MS;
+  s.style.transition = "opacity " + sure + "ms linear";
+  requestAnimationFrame(() => { s.style.opacity = "0"; });
+  setTimeout(() => { if (s.parentNode) s.parentNode.removeChild(s); }, sure + 80);
 }
 
 // limit (MAKS_QALAN) aşanda ən əvvəl atılan 1-ci öpüşdən başlayaraq tədricən soldur
@@ -228,16 +232,16 @@ function enKohneOpusuSoldur(sUid) {
 function solsunUid(uid) {
   if (uid == null) return;
   const sUid = String(uid).replace(/"/g, "");
-  const list = document.querySelectorAll('.opus-stk[data-opus-uid="' + sUid + '"]');
+  const list = document.querySelectorAll('.opus-stk[data-opus-uid="' + sUid + '"], .opus-ucan[data-opus-uid="' + sUid + '"]');
   let novbe = 0;
   list.forEach((s) => {
     if (s.__solur) return;
-    setTimeout(() => solsunDerhal(s), novbe * 350);
+    setTimeout(() => solsunDerhal(s, 3000), novbe * 350);
     novbe++;
   });
 }
 
-function qon(to, uid, pos) {
+function qon(to, uid, pos, evvelkiSolur) {
   const sUid = uid != null ? String(uid) : "";
   const hedefEl = sUid ? (avatarTap(sUid) || fotoOf(to)) : fotoOf(to);
   if (!hedefEl) return;
@@ -263,29 +267,32 @@ function qon(to, uid, pos) {
 
   izlemeyeElaveEt(s, sUid || null, hedefEl, pos);
 
-  // Hər öpüş öz ömrü bitəndə tədricən solsun, çoxlu atılanda ən əvvəlki 1-ci solsun
-  solsun(s);
+  if (evvelkiSolur) {
+    solsunDerhal(s, 3000);
+  } else {
+    // Hər öpüş öz ömrü bitəndə tədricən solsun, çoxlu atılanda ən əvvəlki 1-ci solsun
+    solsun(s);
+    if (sUid) enKohneOpusuSoldur(sUid);
+  }
+
   if (sUid) {
-    enKohneOpusuSoldur(sUid);
-    // Şəkildəki başqa növ hədiyyələri (pomidor, gül və s.) tədricən soldur
-    if (window.SekilHediyyeSolsun) {
-      document.querySelectorAll('[data-yapisan-uid="' + sUid + '"]:not(.opus-stk)').forEach((el, idx) => {
-        if (el.__solur) return;
-        el.__solur = true;
-        setTimeout(() => {
-          el.style.transition = "opacity 2.5s linear";
-          el.style.opacity = "0";
-          setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2560);
-        }, idx * 350);
-      });
-    }
+    // Şəkildəki başqa növ hədiyyələri (pomidor, gül, çiyələk, meymun, qurbağa, begemot və s.) tədricən soldur
+    document.querySelectorAll('[data-yapisan-uid="' + sUid + '"]:not(.opus-stk)').forEach((el, idx) => {
+      if (el.__solur) return;
+      el.__solur = true;
+      setTimeout(() => {
+        el.style.transition = "opacity 3.5s linear";
+        requestAnimationFrame(() => { el.style.opacity = "0"; });
+        setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 3580);
+      }, idx * 350);
+    });
   }
 }
 
 function temizleUid(uid) {
   if (uid == null) return;
   const sUid = String(uid);
-  document.querySelectorAll('.opus-stk[data-opus-uid="' + sUid + '"]').forEach((s) => {
+  document.querySelectorAll('.opus-stk[data-opus-uid="' + sUid + '"], .opus-ucan[data-opus-uid="' + sUid + '"]').forEach((s) => {
     if (s.__solma) clearTimeout(s.__solma);
     if (s.parentNode) s.parentNode.removeChild(s);
   });
@@ -311,6 +318,8 @@ function at(o) {
   const fly = document.createElement("img");
   fly.src = CFG.img;
   fly.draggable = false;
+  fly.className = "opus-ucan";
+  if (uid) fly.dataset.opusUid = uid;
   fly.style.cssText =
     "position:fixed;left:0;top:0;pointer-events:none;user-select:none;will-change:transform,opacity;z-index:" + CFG.Z + ";";
   document.body.appendChild(fly);
@@ -326,9 +335,10 @@ function at(o) {
     if (dayandi) return;
     dayandi = true;
     cancelAnimationFrame(raf);
+    const solurmu = !!fly.__solur;
     if (fly.parentNode) fly.parentNode.removeChild(fly);
     const sonEl = getHedefEl();
-    if (qonsun && sonEl) qon(sonEl, uid, pos);
+    if (qonsun && sonEl) qon(sonEl, uid, pos, solurmu);
   }
 
   function kadr(now) {
@@ -352,7 +362,7 @@ function at(o) {
 
     fly.style.width = w + "px";
     fly.style.height = h + "px";
-    fly.style.opacity = lerp(CFG.GIRIS_OPASITE, 1, g);
+    if (!fly.__solur) fly.style.opacity = lerp(CFG.GIRIS_OPASITE, 1, g);
     fly.style.transform =
       "translate3d(" + (x - w / 2) + "px," + (y - h / 2) + "px,0) rotate(" + lerp(CFG.ROT_BAS, CFG.ROT_SON, u) +
       "deg) scale(" + lerp(CFG.GIRIS_OLCU, 1, g) + ")";
@@ -368,6 +378,7 @@ function at(o) {
 // ---------- Firebase: hamıya göstər ----------
 const seenIds = new Set();
 const seenDiger = new Set();
+let ilkYapisanOxundu = false;
 
 function yerGozle(uid, cb, n) {
   const to = avatarTap(uid);
@@ -380,8 +391,8 @@ function yigimIsle(snap) {
   if (!v || !v.tip) return;
 
   // Başqa hədiyyə (pomidor, tac və s.) atılıb → öpüşlər düşəndən sonra tədricən solsun
-  if (v.tip !== "opus") {
-    const key = uid + ":" + v.tip + ":" + (v.id || v.t || "");
+  if (v.tip !== "opus" && CFG.SOLDURMAYANLAR.indexOf(v.tip) < 0) {
+    const key = "yigim:" + uid + ":" + v.tip + ":" + (v.id || v.t || "");
     if (seenDiger.has(key)) return;
     seenDiger.add(key);
     const dAge = Math.max(0, Date.now() + offset - (Number(v.t) || Date.now()));
@@ -389,6 +400,7 @@ function yigimIsle(snap) {
     return;
   }
 
+  if (v.tip !== "opus") return;
   if (!v.id) return;
   if (seenIds.has(v.id)) return;
   seenIds.add(v.id);
@@ -402,7 +414,7 @@ function yigimIsle(snap) {
       const from = avatarTap(v.from) || to;
       at({ from, to, uid, x: pos.x, y: pos.y, gec: age });
     } else {
-      qon(to, uid, pos);
+      qon(to, uid, pos, false);
     }
   });
 }
@@ -415,12 +427,67 @@ if (!window.__opusYigimDinleyici) {
   onChildRemoved(yigimRef, (snap) => {
     temizleUid(snap.key);
   });
+
+  // gül, çiyələk, meymun, qurbağa, begamot kimi hediyyeYapisan yoluna yazan hədiyyələri də dinlə
+  onValue(ref(rtdb, yapisanYol), (snap) => {
+    const data = snap.val() || {};
+    Object.keys(data).forEach((uid) => {
+      const uNode = data[uid] || {};
+      Object.keys(uNode).forEach((tip) => {
+        if (tip === "opus" || CFG.SOLDURMAYANLAR.indexOf(tip) >= 0) return;
+        const tNode = uNode[tip];
+        if (!tNode || typeof tNode !== "object") return;
+        const acarlar = tNode.vaxt ? ["tek_" + tNode.vaxt] : Object.keys(tNode);
+        acarlar.forEach((k) => {
+          const ac = "yap:" + uid + ":" + tip + ":" + k;
+          if (seenDiger.has(ac)) return;
+          seenDiger.add(ac);
+          if (!ilkYapisanOxundu) return;
+          const obj = tNode.vaxt ? tNode : tNode[k];
+          const yasMs = (obj && typeof obj.vaxt === "number") ? Math.max(0, Date.now() + offset - obj.vaxt) : 0;
+          if (yasMs < 6000) {
+            setTimeout(() => solsunUid(uid), Math.max(0, CFG.DIGER_QONMA_MS - yasMs));
+          }
+        });
+      });
+    });
+    ilkYapisanOxundu = true;
+  });
 }
 
 // Başqa hədiyyə faylları düşəndə bu event-i və ya SekilHediyyeQondu-nu çağıra bilər
 window.addEventListener("hediyyeQondu", (e) => {
   if (e.detail && e.detail.uid != null) solsunUid(e.detail.uid);
 });
+
+// Katalogdakı digər şəkil-üstü hədiyyələr göndəriləndə də öpüşlər tədricən solsun
+function solduranHediyyedir(h) {
+  if (!h || h.id === "opus") return false;
+  if (CFG.SOLDURMAYANLAR.indexOf(h.id) >= 0) return false;
+  return h.sekilUstu !== false;
+}
+
+function digeriniSar(h) {
+  if (!h || h.__opusSarilmis || typeof h.gonder !== "function") return h;
+  if (!solduranHediyyedir(h)) return h;
+  const orig = h.gonder;
+  h.gonder = function (hedefOyuncu) {
+    if (hedefOyuncu && hedefOyuncu.uid != null) {
+      const u = String(hedefOyuncu.uid);
+      setTimeout(() => solsunUid(u), 800);
+    }
+    return orig.apply(this, arguments);
+  };
+  h.__opusSarilmis = true;
+  return h;
+}
+
+function hamisiniSar() {
+  (window.HediyyelerBaza || []).forEach(digeriniSar);
+  if (window.Hediyyeler && typeof window.Hediyyeler === "object") {
+    Object.keys(window.Hediyyeler).forEach((k) => digeriniSar(window.Hediyyeler[k]));
+  }
+}
 
 // ---------- ürək çıxma ----------
 async function urekCix(docId, miqdar) {
@@ -520,5 +587,30 @@ function temizle(to) {
 window.HediyyeOpus = { at, gonder, temizle, rastgele, solsun: solsunUid, CFG };
 
 const kart = { id: "opus", ad: CFG.ad, sekil: CFG.img, qiymet: CFG.qiymet, sira: CFG.sira, gonder };
-if (typeof window.HediyyeElaveEt === "function") window.HediyyeElaveEt(kart);
-else (window.HediyyelerBaza = window.HediyyelerBaza || []).push(kart);
+
+function qeydiyyat() {
+  hamisiniSar();
+  if (typeof window.HediyyeElaveEt !== "function") return false;
+  const origElave = window.HediyyeElaveEt;
+  if (!origElave.__opusSarilmis) {
+    const yeni = function (h) {
+      digeriniSar(h);
+      return origElave.apply(this, arguments);
+    };
+    yeni.__opusSarilmis = true;
+    window.HediyyeElaveEt = yeni;
+  }
+  window.HediyyeElaveEt(kart);
+  return true;
+}
+
+if (!qeydiyyat()) {
+  (window.HediyyelerBaza = window.HediyyelerBaza || []).push(kart);
+  let cehd = 0;
+  const iv = setInterval(() => {
+    hamisiniSar();
+    if (typeof window.HediyyeElaveEt === "function" || ++cehd > 50) clearInterval(iv);
+  }, 200);
+}
+setTimeout(hamisiniSar, 800);
+setTimeout(hamisiniSar, 2500);
