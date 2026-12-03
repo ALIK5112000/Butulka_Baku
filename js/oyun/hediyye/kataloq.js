@@ -17,7 +17,7 @@ export const HEDIYYE_KATALOQ = [
     id: 'koktel',
     ad: 'Kokteyl',
     zona: 'kenar_alt',
-    effekt: 'dolma', // uçuş boyu şüşənin içi dolur
+    effekt: 'dolma',
     qiymet: 2,
     urekBonus: 1,
     sira: 3,
@@ -142,6 +142,18 @@ export const HEDIYYE_KATALOQ = [
     sekil: 'images/hediyye/pinqvin.png',
     sesAt: 'sesler/pinqvin.mp3',
     sesDus: 'sesler/pinqvin_dusme.mp3'
+  },
+  {
+    id: 'ciyelek',
+    ad: 'Çiyələk',
+    zona: 'sekil_ustu',
+    tip: 'firlanan',
+    qiymet: 1,
+    sira: 10,
+    olcu: 0.345,
+    sekil: 'images/hediyye/ciyelek.png',
+    sesAt: 'sesler/ciyelek.mp3',
+    sesDus: 'sesler/ciyelek_dusme.mp3'
   },
   {
     id: 'opus',
