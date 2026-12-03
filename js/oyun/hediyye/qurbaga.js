@@ -1,5 +1,5 @@
 /*!
- * qurbaga.js — "Qurbağa" hədiyyəsi (fırlanma meymun.js kimi, solma çiyelek.js kimi)
+ * qurbaga.js — "Qurbağa" hədiyyəsi (videodakı orijinal oyunun hərəkəti ilə 1:1)
  *
  * Fayl yerləşməsi:
  *   images/hediyye/qurbaga.png   (arxa fonsuz şəkil)
@@ -11,16 +11,27 @@
  *   Qurbaga.send(avatarElement, { from: gondericiAvatarElement });
  *   Qurbaga.clear(avatarElement);
  *
- * Nə edir:
- *   • Qurbağa göndərənin fotosundan alanın fotosuna tullana-tullana gəlir, təsadüfi yerə qonur
- *   • Hər atılanda təsadüfi SON BUCAQ (0..360°) seçilir: dik vəziyyətdən başlayıb saat əqrəbi istiqamətində
- *     fırlana-fırlana məhz həmin bucağa gəlib oturur (fırlanma easeOutQuad əyrisi ilə, yavaşlayaraq)
+ * Videodan ölçülmüş hərəkət (hər atışda eynidir):
+ *   • Qurbağa göndərənin fotosunda (eninin 0.475, hündürlüyünün 0.58 nöqtəsində) bir anda çıxır,
+ *     0.81 ölçüdən 1.0-a 0.22 san.-də böyüyür
+ *   • Tullanmır, qövs çəkmir: alanın fotosundakı təsadüfi yerə DÜZ XƏTLƏ süzülür.
+ *     Uçuş cəmi 4.95 san. çəkir, sürət əvvəldə böyükdür, sonra yavaş-yavaş azalır
+ *     (irəliləmə = 1 - (1 - t/4.95)^2.4)
+ *   • Fırlanma: dik vəziyyətdən (0°) başlayıb saat əqrəbi istiqamətində, yolun irəliləməsi ilə
+ *     eyni əyri üzrə hər atışda təsadüfi SON BUCAĞA (0..360°) qədər dönür
+ *   • Uçuş ölçüsü fotonun eninin 0.44-ü, 3.4 → 4.7 san. arasında 0.32-yə kiçilir
+ *     və qonandan sonra bu ölçüdə sakit dayanır (yırğalanma / əzilmə YOXDUR)
+ *   • Qonma səsi uçuşun sonunda (atışdan 4.95 san. sonra) çalınır
  *   • Masadakı bütün oyunçulara Firebase ilə canlı görünür (yer, ölçü və bucaq hamıda eynidir)
  *   • Oyunçu ortaya (.orta) çıxanda da, yerinə qayıdanda da qurbağa onun fotosunu izləyir
  *   • Oyunçu yer dəyişəndə və ya masadan çıxanda hamıda silinir
  *   • Çoxlu atılanda hamısı qalır, sonuncu qonandan 12 san. sonra tək-tək solur (ən əvvəl atılan birinci);
  *     SONUNCU atılan isə başqa hədiyyə atılana qədər qalır
  *   • Şəkil üzərinə düşən başqa hədiyyə (opus, pomidor, gül, çiyələk, meymun və s.) atılanda qurbağalar tədricən solur
+ *
+ * İstəyə bağlı: videodakı kimi ayaqları tərpənən (üzmə) kadrlar əlavə etmək üçün
+ *   Qurbaga.config.ucusKadrlar = ['images/hediyye/qurbaga_1.png', 'images/hediyye/qurbaga_2.png', ...];
+ *   Kadrlar uçuş boyu 1.45 san.-lik dövrlə dəyişir, kiçilmə başlayanda isə qurbaga.png-yə keçir.
  */
 (function (global) {
   'use strict';
@@ -33,12 +44,29 @@
     ses: 'sesler/qurbaga.mp3',            // göndərmə səsi (hədiyyə çıxanda)
     sesDus: 'sesler/qurbaga_dusme.mp3',   // düşmə səsi (qurbağa yerinə qonanda)
     volume: 1,            // 0..1
-    sizeMin: 0.38,        // qurbağanın eni / avatarın eni (minimum)
-    sizeMax: 0.55,        // qurbağanın eni / avatarın eni (maksimum)
+    sizeMin: 0.32,        // qonmuş qurbağanın eni / avatarın eni (videoda hamısı eyni: 0.32)
+    sizeMax: 0.32,        // (müxtəlif ölçü istəsən sizeMin / sizeMax fərqli yaz)
     stayMs: 0,            // 0 = silinənə qədər qalır, >0 = bu qədər ms sonra solub gedir
     zIndex: 99999,        // uçuş zamanı
     landZIndex: 45,       // qonandan sonra
     aspect: 0.925,        // şəkil yüklənənə qədər hündürlük/en nisbəti
+
+    // ---- Videodan ölçülmüş hərəkət ----
+    ucusMs: 4950,           // atışdan qonmağa qədər cəmi müddət (qonma səsi də bu anda çalınır)
+    yavaslama: 2.4,         // irəliləmə = 1 - (1 - t/ucusMs)^yavaslama  (böyük = sonda daha çox yavaşlayır)
+    baslangicX: 0.475,      // göndərənin fotosunda çıxma nöqtəsi (eninə nisbətən)
+    baslangicY: 0.58,       // göndərənin fotosunda çıxma nöqtəsi (hündürlüyünə nisbətən)
+    yedekBaslangicX: 1.78,  // göndərən tapılmasa: alanın fotosuna nisbətən çıxma nöqtəsi
+    yedekBaslangicY: 0.58,
+    baslangicOlcu: 0.81,    // çıxan anda uçuş ölçüsünün neçə hissəsi
+    dogmaMs: 220,           // 0.81 → 1.0 böyümə müddəti
+    ucusOran: 1.375,        // uçuş eni / qonmuş eni  (0.44 / 0.32)
+    kicilmeBaslaMs: 3400,   // kiçilmənin başlanğıcı
+    kicilmeMs: 1300,        // kiçilmə müddəti (1.0 → 1/ucusOran)
+
+    // İstəyə bağlı üzmə kadrları (boşdursa qurbaga.png istifadə olunur)
+    ucusKadrlar: [],
+    ucusKadrMs: 1450,       // üzmə dövrünün müddəti
 
     sonAciMin: 0, sonAciMax: 360,    // hər atılanda təsadüfi son bucaq (tam çevrə)
 
@@ -66,8 +94,13 @@
   function rand(a, b) { return a + Math.random() * (b - a); }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
-  function easeOutQuad(t) { return 1 - (1 - t) * (1 - t); }
   function now() { return (global.performance && performance.now) ? performance.now() : Date.now(); }
+
+  // Uçuşun irəliləməsi (0..1): əvvəldə sürətli, sonda yavaş-yavaş dayanır (videodan ölçülüb)
+  function irelileme(ms) {
+    var tau = clamp(ms / CFG.ucusMs, 0, 1);
+    return 1 - Math.pow(1 - tau, CFG.yavaslama);
+  }
 
   function resolve(target) {
     if (!target) return null;
@@ -80,13 +113,22 @@
    *  Şəkil və səs
    * ------------------------------------------------------------------ */
   var preImg = null;
+  var kadrEn = {};   // üzmə kadrlarının hündürlük/en nisbəti
   function preloadImage() {
-    if (preImg) return;
-    preImg = new Image();
-    preImg.onload = function () {
-      if (preImg.naturalWidth) CFG.aspect = preImg.naturalHeight / preImg.naturalWidth;
-    };
-    preImg.src = CFG.img;
+    if (!preImg) {
+      preImg = new Image();
+      preImg.onload = function () {
+        if (preImg.naturalWidth) CFG.aspect = preImg.naturalHeight / preImg.naturalWidth;
+      };
+      preImg.src = CFG.img;
+    }
+    (CFG.ucusKadrlar || []).forEach(function (src) {
+      if (kadrEn[src] !== undefined) return;
+      kadrEn[src] = 0;
+      var im = new Image();
+      im.onload = function () { if (im.naturalWidth) kadrEn[src] = im.naturalHeight / im.naturalWidth; };
+      im.src = src;
+    });
   }
   preloadImage();
 
@@ -268,44 +310,8 @@
   }
 
   /* ------------------------------------------------------------------ *
-   *  Hərəkət planı
-   *  Koordinatlar avatarın ölçüsünə nisbətdədir: (0,0) sol-üst, (1,1) sağ-alt.
-   * ------------------------------------------------------------------ */
-  function planHops(x0, y0, x1, y1) {
-    var dx = x1 - x0, dy = y1 - y0;
-    var dist = Math.sqrt(dx * dx + dy * dy);
-    var n = clamp(Math.round(dist / 0.9), 2, 5);
-    var nx = -dy / (dist || 1), ny = dx / (dist || 1);
-    var segs = [], px = x0, py = y0;
-    for (var i = 1; i <= n; i++) {
-      var k = i / n;
-      var tx = lerp(x0, x1, k), ty = lerp(y0, y1, k);
-      if (i < n) {
-        var j = rand(-0.18, 0.18);
-        tx += nx * j; ty += ny * j;
-      }
-      segs.push({
-        type: 'hop', x0: px, y0: py, x1: tx, y1: ty,
-        h: rand(0.35, 0.6) * (i === n ? 1.1 : 1), d: rand(330, 430)
-      });
-      px = tx; py = ty;
-    }
-    return segs;
-  }
-
-  function planDrop(x1, y1) {
-    var sx = x1 + rand(-0.5, 0.5);
-    var segs = [{
-      type: 'drop', x0: sx, y0: -1.6, x1: x1, y1: y1, h: 0, d: rand(380, 460)
-    }];
-    var bx = x1 + rand(-0.12, 0.12), by = clamp(y1 + rand(-0.06, 0.06), 0.05, 0.95);
-    segs.push({ type: 'hop', x0: x1, y0: y1, x1: bx, y1: by, h: rand(0.3, 0.45), d: rand(260, 330) });
-    segs.push({ type: 'hop', x0: bx, y0: by, x1: x1, y1: y1, h: rand(0.12, 0.2), d: rand(200, 260) });
-    return segs;
-  }
-
-  /* ------------------------------------------------------------------ *
    *  Bir qurbağa yaratmaq
+   *  Koordinatlar alanın avatarının ölçüsünə nisbətdədir: (0,0) sol-üst, (1,1) sağ-alt.
    *  opts: uid, from, rx, ry, w, aci, baslangic (ms), oturmus, mute, volume, stayMs
    * ------------------------------------------------------------------ */
   function spawn(target, opts, delay) {
@@ -318,18 +324,16 @@
     var wFrac = (opts.w != null) ? opts.w : rand(CFG.sizeMin, CFG.sizeMax);
     var sonAci = (opts.aci != null) ? opts.aci : rand(CFG.sonAciMin, CFG.sonAciMax);
 
-    var segs;
+    // çıxma nöqtəsi: göndərənin fotosunda (videodakı kimi 0.475 / 0.58)
+    var x0, y0;
     if (from && from !== target) {
       var fr = from.getBoundingClientRect();
-      var sx = ((fr.left + fr.width / 2) - r.left) / r.width;
-      var sy = ((fr.top + fr.height / 2) - r.top) / r.height;
-      segs = planHops(sx, sy, fx, fy);
+      x0 = ((fr.left + fr.width * CFG.baslangicX) - r.left) / r.width;
+      y0 = ((fr.top + fr.height * CFG.baslangicY) - r.top) / r.height;
     } else {
-      segs = planDrop(fx, fy);
+      x0 = CFG.yedekBaslangicX;
+      y0 = CFG.yedekBaslangicY;
     }
-
-    var total = 0;
-    for (var i = 0; i < segs.length; i++) { segs[i].t0 = total; total += segs[i].d; }
 
     var el = document.createElement('img');
     el.src = CFG.img;
@@ -340,18 +344,20 @@
       'user-select:none;-webkit-user-drag:none;transform-origin:50% 50%;';
     getLayer().appendChild(el);
 
+    var total = CFG.ucusMs;
     var t = now();
     var f = {
       el: el, target: target, uid: opts.uid ? String(opts.uid) : null,
-      segs: segs, total: total,
+      total: total,
       start: opts.oturmus ? (t - total - 1) : (t + (delay || 0) - (opts.baslangic || 0)),
       wFrac: wFrac,
       sonAci: sonAci,
-      phase: rand(0, 6.28),
+      x0: x0, y0: y0,
       fx: fx, fy: fy,
       stayMs: opts.stayMs != null ? opts.stayMs : CFG.stayMs,
       mute: !!opts.mute || !!opts.oturmus, volume: opts.volume,
       oturmus: !!opts.oturmus,
+      kadr: -1, aspect: 0,
       dying: 0, dyingMs: 350, landed: false
     };
     frogs.push(f);
@@ -374,74 +380,64 @@
     if (!tgt || (f.uid && !gorunur(tgt))) { el.style.visibility = 'hidden'; return; }
     el.style.visibility = 'visible';
 
-    var r = tgt.getBoundingClientRect();
-    var w = r.width * f.wFrac;
-    var h = w * CFG.aspect;
-
-    var x, y, ang, sx = 1, sy = 1, opacity = 1;
-
-    if (el_t < f.total) {
-      // ---- uçuş mərhələsi ----
-      var s = f.segs[f.segs.length - 1];
-      for (var i = 0; i < f.segs.length; i++) {
-        if (el_t < f.segs[i].t0 + f.segs[i].d) { s = f.segs[i]; break; }
-      }
-      var u = clamp((el_t - s.t0) / s.d, 0, 1);
-      var uy = u;
-      if (s.type === 'drop') uy = u * u;           // sərbəst düşmə (təcil)
-      x = lerp(s.x0, s.x1, u);
-      y = lerp(s.y0, s.y1, uy);
-      if (s.type === 'hop') y -= s.h * 4 * u * (1 - u);   // qövs
-
-      // fırlanma bütün yolla eyni əyri ilə: 0° (dik) → sonAci (saat əqrəbi istiqamətində)
-      var prog = el_t / f.total;
-      ang = f.sonAci * easeOutQuad(prog);
-
-      if (s.type === 'hop') {
-        var st = Math.sin(Math.PI * u);
-        sy = 1 + 0.10 * st; sx = 1 - 0.06 * st;           // havada uzanma
-      }
-      // yerə dəyəndən sonrakı əzilmə (əvvəlki seqmentin sonu)
-      var since = el_t - s.t0;
-      if (s.t0 > 0 && since < 220) {
-        var q = Math.exp(-since / 70) * Math.cos(since / 38);
-        sy *= 1 - 0.22 * q; sx *= 1 + 0.18 * q;
-      }
-      opacity = clamp(el_t / 90, 0, 1);
-    } else {
-      // ---- qonub, yerində dayanır (bucaq dəqiq sonAci) ----
-      if (!f.landed) {
-        f.landed = true;
-        f.landT = f.oturmus ? t - 2000 : t;
-        getLandLayer().appendChild(el);                  // qonanda aşağı qata keçir
-        if (!f.mute) playSound(f.volume, CFG.sesDus);    // düşmə səsi
-        if (f.uid && !f.dying) solmaPlanla(f.uid);
-        if (f.stayMs > 0) f.dieAt = t + f.stayMs;
-      }
-      var lt = t - f.landT;
-      x = f.fx; y = f.fy;
-      ang = f.sonAci;
-      var sq = Math.exp(-lt / 70) * Math.cos(lt / 38);    // son əzilmə
-      sy = 1 - 0.22 * sq + 0.015 * Math.sin(t / 480 + f.phase);
-      sx = 1 + 0.18 * sq - 0.010 * Math.sin(t / 480 + f.phase);
-      if (f.dieAt && t > f.dieAt) fadeOut(f);
+    // ---- qonma anı (uçuş bitdi) ----
+    if (el_t >= f.total && !f.landed) {
+      f.landed = true;
+      getLandLayer().appendChild(el);                  // qonanda aşağı qata keçir
+      if (!f.mute) playSound(f.volume, CFG.sesDus);    // düşmə səsi
+      if (f.uid && !f.dying) solmaPlanla(f.uid);
+      if (f.stayMs > 0) f.dieAt = t + f.stayMs;
     }
 
+    // ---- üzmə kadrları (istəyə bağlı): uçuşda kadrlar, kiçilmə başlayanda qurbaga.png ----
+    var kadrlar = CFG.ucusKadrlar;
+    if (kadrlar && kadrlar.length && el_t < CFG.kicilmeBaslaMs) {
+      var ki = Math.floor((el_t % CFG.ucusKadrMs) / CFG.ucusKadrMs * kadrlar.length);
+      if (f.kadr !== ki) {
+        f.kadr = ki;
+        el.src = kadrlar[ki];
+        f.aspect = kadrEn[kadrlar[ki]] || 0;
+      }
+    } else if (f.kadr !== -1) {
+      f.kadr = -1;
+      el.src = CFG.img;
+      f.aspect = 0;
+    }
+
+    var r = tgt.getBoundingClientRect();
+
+    // ---- yer: göndərəndən düz xətlə, sonda yavaşlayaraq ----
+    var u = irelileme(el_t);
+    var x = lerp(f.x0, f.fx, u);
+    var y = lerp(f.y0, f.fy, u);
+
+    // ---- fırlanma: 0° (dik) → sonAci, saat əqrəbi istiqamətində, yolla eyni əyri ilə ----
+    var ang = f.sonAci * u;
+
+    // ---- ölçü: 0.81 → 1.0 böyüyür, sonda qonma ölçüsünə (1/ucusOran) kiçilir ----
+    var sc = lerp(CFG.baslangicOlcu, 1, clamp(el_t / CFG.dogmaMs, 0, 1));
+    var k = clamp((el_t - CFG.kicilmeBaslaMs) / CFG.kicilmeMs, 0, 1);
+    k = k * k * (3 - 2 * k);
+    sc *= lerp(1, 1 / CFG.ucusOran, k);
+
+    var w = r.width * f.wFrac * CFG.ucusOran * sc;
+    var h = w * (f.aspect || CFG.aspect);
+
+    var opacity = 1;
+    if (f.dieAt && t > f.dieAt) fadeOut(f);
     if (f.dying) {
-      var k = (t - f.dying) / f.dyingMs;               // xətti solma
-      opacity *= 1 - clamp(k, 0, 1);
+      var fk = (t - f.dying) / f.dyingMs;               // xətti solma
+      opacity *= 1 - clamp(fk, 0, 1);
     }
 
     var px = r.left + x * r.width;
     var py = r.top + y * r.height;
-    var oy = h * 0.1;                                   // əzilmə fotonun alt hissəsindən
     el.style.width = w + 'px';
     el.style.height = h + 'px';
     el.style.opacity = opacity;
     el.style.transform =
       'translate3d(' + (px - w / 2) + 'px,' + (py - h / 2) + 'px,0) ' +
-      'rotate(' + ang + 'deg) ' +
-      'translate(0,' + oy + 'px) scale(' + sx + ',' + sy + ') translate(0,' + (-oy) + 'px)';
+      'rotate(' + ang + 'deg)';
   }
 
   /* ------------------------------------------------------------------ *
@@ -555,7 +551,7 @@
 
     var p = { rx: g.rx, ry: g.ry, w: g.w, aci: g.aci };
     if (son && yas >= CFG.omurSaniye) p.oturmus = true;
-    else if (yas >= 3) p.oturmus = true;          // uçuş çoxdan bitib
+    else if (yas * 1000 >= CFG.ucusMs) p.oturmus = true;   // uçuş çoxdan bitib
     else p.baslangic = yas * 1000;
 
     lokalGoster(uidStr, g.kimden || uidStr, p);
