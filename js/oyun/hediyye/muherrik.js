@@ -1,4 +1,4 @@
-/* js/oyun/hediyye/muherrik.js — Vahid Hədiyyə Mühərriki (3 Müstəqil Zona) */
+/* js/oyun/hediyye/muherrik.js — Vahid Hədiyyə Mühərriki (3 Müstəqil Zona + Dolma Effekti) */
 import { rtdb, fsdb } from '../../core/firebase.js';
 import { MASA_NOMRESI } from '../../core/config.js';
 import { cariOyuncu, toast } from '../yardimci.js';
@@ -646,7 +646,7 @@ const SekilUstu = (() => {
   return { oynat, solsun, temizleUid };
 })();
 
-/* ==================== ZONA 3: KƏNAR ALT / İÇKİLƏR (Kokteyl, Piva və s.) ==================== */
+/* ==================== ZONA 3: KƏNAR ALT / İÇKİLƏR (Kokteyl, Viski və s.) ==================== */
 // Öz-özünə HEÇ VAXT solmur. Yalnız həmin zonaya yeni içki gələndə əvvəlki solur.
 const KenarAlt = (() => {
   const qalan = {};
@@ -671,14 +671,30 @@ const KenarAlt = (() => {
     const now = performance.now();
     (qalan[alanUid] || []).forEach((sp) => { if (sp.sol0 === null) sp.sol0 = now; });
 
+    const dolmaVar = cfg.effekt === 'dolma' && !!cfg.bosSekil;
+
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;visibility:hidden;';
+
     const img = document.createElement('img');
     img.src = cfg.ucanSekil || cfg.sekil;
     img.alt = '';
     img.draggable = false;
-    img.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;object-fit:contain;visibility:hidden;';
-    document.body.appendChild(img);
+    img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;';
 
-    const sp = { el: img, sol0: null, urek: null, olu: false };
+    let bosImg = null;
+    if (dolmaVar) {
+      bosImg = document.createElement('img');
+      bosImg.src = cfg.bosSekil;
+      bosImg.alt = '';
+      bosImg.draggable = false;
+      bosImg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;';
+      wrap.appendChild(bosImg);
+    }
+    wrap.appendChild(img);
+    document.body.appendChild(wrap);
+
+    const sp = { el: wrap, sol0: null, urek: null, olu: false };
     (qalan[alanUid] = qalan[alanUid] || []).push(sp);
 
     const baslangicMs = opts.oturmus ? 6000 : (opts.baslangic || 0) * 1000;
@@ -687,14 +703,14 @@ const KenarAlt = (() => {
     let t0 = null, enmeOldu = opts.oturmus || false;
     const bitir = () => {
       sp.olu = true;
-      if (img.parentNode) img.parentNode.removeChild(img);
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
       if (sp.urek && sp.urek.el.parentNode) sp.urek.el.parentNode.removeChild(sp.urek.el);
       const l = qalan[alanUid];
       if (l) { const ix = l.indexOf(sp); if (ix >= 0) l.splice(ix, 1); }
     };
 
     const kadr = (ts) => {
-      if (sp.olu || !img.isConnected) return bitir();
+      if (sp.olu || !wrap.isConnected) return bitir();
       if (t0 === null) t0 = ts - baslangicMs;
       const ms = ts - t0;
 
@@ -709,7 +725,7 @@ const KenarAlt = (() => {
 
       const a = avatarTap(alanUid);
       if (!a || !gorunur(a)) {
-        img.style.visibility = 'hidden';
+        wrap.style.visibility = 'hidden';
         if (sp.urek) sp.urek.el.style.visibility = 'hidden';
         return requestAnimationFrame(kadr);
       }
@@ -727,11 +743,19 @@ const KenarAlt = (() => {
       const w = bit.w * lerp(0.43, 0.36, k);
       const h = w / (519 / 730);
 
-      img.style.width = w + 'px';
-      img.style.height = h + 'px';
-      img.style.opacity = alpha;
-      img.style.visibility = 'visible';
-      img.style.transform = `translate(${cx - w / 2}px,${cy - h / 2}px)`;
+      // Dolma effekti: uçuşun 35%-dən 100%-nə qədər aşağıdan yuxarıya dolur
+      if (dolmaVar) {
+        const dolma = clamp((s - 0.35) / 0.65, 0, 1);
+        const ustKesik = Math.round((1 - dolma) * 100);
+        img.style.clipPath = ustKesik > 0 ? `inset(${ustKesik}% 0 0 0)` : 'none';
+        if (bosImg) bosImg.style.opacity = ustKesik > 0 ? '1' : '0';
+      }
+
+      wrap.style.width = w + 'px';
+      wrap.style.height = h + 'px';
+      wrap.style.opacity = alpha;
+      wrap.style.visibility = 'visible';
+      wrap.style.transform = `translate(${cx - w / 2}px,${cy - h / 2}px)`;
 
       if (!enmeOldu && ms >= 4900) {
         enmeOldu = true;
@@ -864,7 +888,7 @@ onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
       }
     }
 
-    // 2. Kənar-alt (Kokteyl, Piva) — daimi qalır, yalnız yenisi gələndə solur
+    // 2. Kənar-alt (Kokteyl, Viski) — daimi qalır, yalnız yenisi gələndə solur
     if (uNode.kenarAlt && uNode.kenarAlt.vaxt) {
       const ka = uNode.kenarAlt;
       const cfg = KATALOG_MAP[ka.id];
