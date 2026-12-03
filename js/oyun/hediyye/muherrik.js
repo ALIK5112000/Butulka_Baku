@@ -1,4 +1,4 @@
-/* js/oyun/hediyye/muherrik.js — Vahid Hədiyyə Mühərriki (Düzəldilmiş) */
+/* js/oyun/hediyye/muherrik.js — Vahid Hədiyyə Mühərriki (Tam Versiya) */
 import { rtdb, fsdb } from '../../core/firebase.js';
 import { MASA_NOMRESI } from '../../core/config.js';
 import { cariOyuncu, toast } from '../yardimci.js';
@@ -8,7 +8,7 @@ import {
   runTransaction as rtTransaction, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 import {
-  doc, getDoc, runTransaction as fsTransaction, updateDoc, increment, collection, query, where, getDocs
+  doc, getDoc, runTransaction as fsTransaction, increment, collection, query, where, getDocs
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const YAPISAN_YOL = `masalar/${MASA_NOMRESI}/hediyyeYapisan`;
@@ -660,12 +660,11 @@ const KenarAlt = (() => {
     '<path d="M16 28C16 28 2 18.5 2 9.5C2 5 5.4 2 9.2 2C12 2 14.6 3.6 16 6C17.4 3.6 20 2 22.8 2C26.6 2 30 5 30 9.5C30 18.5 16 28 16 28Z" fill="url(#kuG)"/>' +
     '<ellipse cx="9.5" cy="8" rx="3" ry="2" fill="#fff" opacity=".35"/></svg>';
 
-  // Şəkildəki kimi: sağ/sol kənara söykənir, ayağı aşağı xəttən azca aşağı çıxır
+  // Həmişə oyunçunun sağ-aşağı küncünə düşür
   const noqte = (el, ox, oy) => {
     const r = el.getBoundingClientRect();
     const cx = r.left + r.width / 2;
-    const d = cx < innerWidth / 2 ? 1 : -1;
-    return { x: cx + d * ox * r.width, y: r.top + r.height / 2 + oy * r.height, w: r.width };
+    return { x: cx + ox * r.width, y: r.top + r.height / 2 + oy * r.height, w: r.width };
   };
 
   function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
@@ -717,7 +716,6 @@ const KenarAlt = (() => {
       }
       yoxT0 = null;
 
-      // Düzəldilmiş mövqe: badə sağ-aşağı küncün kənarında, ayağı avatarın alt kənarından çıxır
       const bit = noqte(a, 0.44, 0.25);
       const g = avatarTap(kimdenUid);
       const bas = (g && gorunur(g)) ? noqte(g, 0.16, -0.30) : { x: innerWidth / 2, y: innerHeight * 0.65, w: bit.w };
@@ -792,14 +790,12 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
       if (dayandi) return;
       const paketId = Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 6);
 
-      // Baş-üstü və Kənar-alt üçün ürək balansını çıx + alana bonusu yaz
       if (!lokal && cfg.zona !== 'sekil_ustu') {
         const ok = await urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0);
         if (!ok) { dayandi = true; return; }
       }
 
       if (cfg.zona === 'bas_ustu') {
-        // Eyni oyunçunun əvvəlki bas_ustu açarlarını təmizlə, yenisini qeyd et ki 2 dəfə oynamasın
         goruldu.forEach((k) => { if (k.startsWith(`bas_${alanUid}_`)) goruldu.delete(k); });
         goruldu.add(`bas_${alanUid}_${paketId}`);
         BasUstu.oynat(cfg, gonderenUid, alanUid);
@@ -817,13 +813,14 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
           setTimeout(() => remove(ref(rtdb, yol)).catch(() => {}), 7000);
         }
       } else if (cfg.tip === 'opus') {
-        // Öpüş: yigim yolundan yayımlanır və opus sayğacı artır
         goruldu.add(`opus_${paketId}`);
-        const p = SekilUstu.oynat(cfg, gonderenUid, alanUid) || {};
+        const rx = rnd(0.16, 0.84);
+        const ry = rnd(0.16, 0.84);
+        SekilUstu.oynat(cfg, gonderenUid, alanUid, { rx, ry });
         if (!lokal) {
           set(ref(rtdb, `${YIGIM_YOL}/${alanUid}`), {
             tip: 'opus', id: paketId, from: gonderenUid || '',
-            x: p.rx, y: p.ry, t: serverTimestamp(), say: 1
+            x: rx, y: ry, t: serverTimestamp(), say: 1
           }).catch(() => {});
           setTimeout(() => {
             if (document.querySelector(`.yer.dolu[data-uid="${alanUid}"]`)) {
@@ -832,7 +829,6 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
           }, 4870);
         }
       } else {
-        // Digər Şəkil-üstü hədiyyələr (Gül, Pomidor, Meymun, Begemot, Ördək, Qurbağa, Pinqvin, Topaz, Çiyələk)
         goruldu.add(`${alanUid}_${cfg.id}_${paketId}`);
         const p = SekilUstu.oynat(cfg, gonderenUid, alanUid) || {};
         if (!lokal) {
@@ -849,7 +845,6 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
 }
 
 /* -------------------- Canlı Dinləyicilər -------------------- */
-// 1. Öpüş (yigim yolu)
 const yigimIsle = (snap) => {
   const uid = snap.key, v = snap.val();
   if (!v || !v.tip) return;
@@ -865,6 +860,7 @@ const yigimIsle = (snap) => {
   const cfg = KATALOG_MAP.opus;
   if (!cfg) return;
   const yas = Math.max(0, (serverVaxt() - (Number(v.t) || serverVaxt())) / 1000);
+  if (yas > 14) return;
   SekilUstu.oynat(cfg, v.from, uid, {
     rx: Number(v.x), ry: Number(v.y), oturmus: yas >= 5.5, baslangic: yas
   });
@@ -878,7 +874,6 @@ onChildRemoved(yigimRef, (snap) => {
   SekilUstu.temizleUid(snap.key, 'opus');
 });
 
-// 2. Baş-üstü (Tac, Papaq) və Şəkil-üstü hədiyyələr
 let ilkOxuma = false;
 onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
   const data = snap.val() || {};
@@ -940,7 +935,6 @@ onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
   ilkOxuma = true;
 });
 
-// 3. Kənar-alt / İçkilər (Kokteyl, Piva)
 onValue(ref(rtdb, UCAN_YOL), (snap) => {
   const data = snap.val() || {};
   Object.keys(data).forEach((uid) => {
