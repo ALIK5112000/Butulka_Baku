@@ -11,7 +11,6 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const YAPISAN_YOL = `masalar/${MASA_NOMRESI}/hediyyeYapisan`;
-const UCAN_YOL    = `masalar/${MASA_NOMRESI}/hediyyeUcan`;
 const OPUS_YOL    = `masalar/${MASA_NOMRESI}/opus`;
 const SOLDURMAYANLAR = new Set(['klip', 'mahni', 'musiqi', 'ses', 'mesaj', 'gizli']);
 
@@ -208,7 +207,6 @@ async function urekEmeliyyat(gonderenUid, alanUid, cixan, gelen) {
 }
 
 /* ==================== ZONA 1: BAŞ ÜSTÜ (Tac, Papaq və s.) ==================== */
-// Yalnız öz zonasındakı yeni hədiyyə (Tac -> Papaq) gələndə əvvəlkini soldurur.
 const BasUstu = (() => {
   const REF_W = 1080, AV_REF = 180;
   const KF = [
@@ -404,7 +402,6 @@ const BasUstu = (() => {
 })();
 
 /* ==================== ZONA 2: ŞƏKİL ÜSTÜ (Öpüş, Gül, Pomidor, Çiyələk və s.) ==================== */
-// Yalnız öz zonasındakı fərqli növ hədiyyə gələndə əvvəlki növ solur. Tac və Kokteylə toxunmur.
 const SekilUstu = (() => {
   const qonmuslar = [];
   let izleRaf = 0;
@@ -568,10 +565,8 @@ const SekilUstu = (() => {
           if (solurmu) {
             tekSoldur(yer, 3.0);
           } else {
-            // Yalnız başqa növ şəkil-üstü hədiyyələr solsun (öz növü qalsın)
             solsun(alanUid, { istisnaTip: cfg.id, saniye: 3.0 });
             if (tip === 'opus') {
-              // Öpüşdə max 5 qalır, 14 san sonra tədricən solur (ən sonuncu qalır)
               solmaPlanla(alanUid, 'opus');
               const hamisi = [...document.querySelectorAll(`[data-yapisan-uid="${alanUid}"][data-hediyye-id="opus"]`)]
                 .filter((e) => !e.__solur).sort((a, b) => (a.__no || 0) - (b.__no || 0));
@@ -652,7 +647,7 @@ const SekilUstu = (() => {
 })();
 
 /* ==================== ZONA 3: KƏNAR ALT / İÇKİLƏR (Kokteyl, Piva və s.) ==================== */
-// Yalnız yeni kənar-alt hədiyyə gələndə əvvəlkini soldurur. Şəkil-üstü və Baş-üstünə toxunmur.
+// Öz-özünə HEÇ VAXT solmur. Yalnız həmin zonaya yeni içki gələndə əvvəlki solur.
 const KenarAlt = (() => {
   const qalan = {};
   const UREK_SVG =
@@ -662,7 +657,6 @@ const KenarAlt = (() => {
     '<path d="M16 28C16 28 2 18.5 2 9.5C2 5 5.4 2 9.2 2C12 2 14.6 3.6 16 6C17.4 3.6 20 2 22.8 2C26.6 2 30 5 30 9.5C30 18.5 16 28 16 28Z" fill="url(#kuG)"/>' +
     '<ellipse cx="9.5" cy="8" rx="3" ry="2" fill="#fff" opacity=".35"/></svg>';
 
-  // Sənin atdığın 2-ci şəkildəki kimi: mərkəzi sağ kənar xəttin üzərində, ayağı alt xətdən aşağı çıxır
   const noqte = (el, ox, oy) => {
     const r = el.getBoundingClientRect();
     const cx = r.left + r.width / 2;
@@ -673,7 +667,7 @@ const KenarAlt = (() => {
     const alanUid = String(kimeUid);
     if (!avatarTap(alanUid)) return;
 
-    // Yalnız eyni oyunçuda əvvəlki içki varsa 1 san ərzində solsun
+    // Yalnız eyni zonaya yeni hədiyyə atılanda köhnə 1 san ərzində solsun
     const now = performance.now();
     (qalan[alanUid] || []).forEach((sp) => { if (sp.sol0 === null) sp.sol0 = now; });
 
@@ -684,14 +678,15 @@ const KenarAlt = (() => {
     img.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;object-fit:contain;visibility:hidden;';
     document.body.appendChild(img);
 
-    const sp = { el: img, sol0: null, urek: null };
+    const sp = { el: img, sol0: null, urek: null, olu: false };
     (qalan[alanUid] = qalan[alanUid] || []).push(sp);
 
-    const baslangicMs = (opts.baslangic || 0) * 1000;
-    if (baslangicMs < 500) sesCal(cfg.sesAt);
+    const baslangicMs = opts.oturmus ? 6000 : (opts.baslangic || 0) * 1000;
+    if (baslangicMs < 500 && !opts.oturmus) sesCal(cfg.sesAt);
 
-    let t0 = null, enmeOldu = false, yoxT0 = null;
+    let t0 = null, enmeOldu = opts.oturmus || false;
     const bitir = () => {
+      sp.olu = true;
       if (img.parentNode) img.parentNode.removeChild(img);
       if (sp.urek && sp.urek.el.parentNode) sp.urek.el.parentNode.removeChild(sp.urek.el);
       const l = qalan[alanUid];
@@ -699,10 +694,12 @@ const KenarAlt = (() => {
     };
 
     const kadr = (ts) => {
+      if (sp.olu || !img.isConnected) return bitir();
       if (t0 === null) t0 = ts - baslangicMs;
       const ms = ts - t0;
-      if (!img.isConnected) return bitir();
-      if (sp.sol0 === null && ms > 34900) sp.sol0 = ts;
+
+      // Oyunçu masadan çıxıbsa təmizlə
+      if (!document.querySelector(`.yer.dolu[data-uid="${alanUid}"]`)) return bitir();
 
       let alpha = 1;
       if (sp.sol0 !== null) {
@@ -714,12 +711,9 @@ const KenarAlt = (() => {
       if (!a || !gorunur(a)) {
         img.style.visibility = 'hidden';
         if (sp.urek) sp.urek.el.style.visibility = 'hidden';
-        if (ms > 4900) { if (yoxT0 === null) yoxT0 = ts; if (ts - yoxT0 > 1500) return bitir(); }
         return requestAnimationFrame(kadr);
       }
-      yoxT0 = null;
 
-      // Dəqiq ölçü (2-ci şəkil): badə sağ kənarda dayanır, içəri az girir, ayağı aşağı çıxır
       const bit = noqte(a, 0.56, 0.27);
       const g = avatarTap(kimdenUid);
       const bas = (g && gorunur(g)) ? noqte(g, 0.16, -0.30) : { x: innerWidth / 2, y: innerHeight * 0.65, w: bit.w };
@@ -772,7 +766,13 @@ const KenarAlt = (() => {
     requestAnimationFrame(kadr);
   }
 
-  return { oynat };
+  function temizleUid(uid) {
+    const l = qalan[String(uid)];
+    if (!l) return;
+    l.forEach((sp) => { sp.olu = true; });
+  }
+
+  return { oynat, temizleUid };
 })();
 
 /* ==================== FIREBASE SİNXRONU VƏ GÖNDƏRMƏ ==================== */
@@ -809,15 +809,15 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
           }).catch(() => {});
         }
       } else if (cfg.zona === 'kenar_alt') {
-        goruldu.add(`ucan_${alanUid}_${cfg.id}_${paketId}`);
+        goruldu.forEach((k) => { if (k.startsWith(`kenar_${alanUid}_`)) goruldu.delete(k); });
+        goruldu.add(`kenar_${alanUid}_${paketId}`);
         KenarAlt.oynat(cfg, gonderenUid, alanUid);
         if (!lokal) {
-          const yol = `${UCAN_YOL}/${alanUid}/${cfg.id}/${paketId}`;
-          set(ref(rtdb, yol), { id: cfg.id, kimden: gonderenUid || '', vaxt: serverTimestamp() }).catch(() => {});
-          setTimeout(() => remove(ref(rtdb, yol)).catch(() => {}), 7000);
+          set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/kenarAlt`), {
+            id: cfg.id, paketId, kimden: gonderenUid || '', vaxt: serverTimestamp()
+          }).catch(() => {});
         }
       } else {
-        // Bütün Şəkil-üstü hədiyyələr (Öpüş, Gül, Pomidor, Meymun, Begemot, Ördək, Qurbağa, Pinqvin, Topaz, Çiyələk)
         goruldu.add(`${alanUid}_${cfg.id}_${paketId}`);
         const p = SekilUstu.oynat(cfg, gonderenUid, alanUid) || {};
         if (!lokal) {
@@ -841,11 +841,12 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
   return Promise.resolve();
 }
 
-/* -------------------- Canlı Dinləyicilər -------------------- */
+/* -------------------- Canlı Dinləyici -------------------- */
 let ilkOxuma = false;
 onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
   const data = snap.val() || {};
   const aktivBasUstu = new Set();
+  const aktivKenarAlt = new Set();
 
   Object.keys(data).forEach((uid) => {
     const uNode = data[uid] || {};
@@ -863,9 +864,22 @@ onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
       }
     }
 
-    // 2. Şəkil-üstü (Öpüş, Gül, Pomidor, Çiyələk və s.)
+    // 2. Kənar-alt (Kokteyl, Piva) — daimi qalır, yalnız yenisi gələndə solur
+    if (uNode.kenarAlt && uNode.kenarAlt.vaxt) {
+      const ka = uNode.kenarAlt;
+      const cfg = KATALOG_MAP[ka.id];
+      const ac = `kenar_${uid}_${ka.paketId || ka.vaxt}`;
+      aktivKenarAlt.add(uid);
+      if (cfg && !goruldu.has(ac)) {
+        goruldu.add(ac);
+        const yas = Math.max(0, (serverVaxt() - ka.vaxt) / 1000);
+        KenarAlt.oynat(cfg, ka.kimden, uid, yas >= 5.2 ? { oturmus: true } : { baslangic: yas });
+      }
+    }
+
+    // 3. Şəkil-üstü (Öpüş, Gül, Pomidor, Çiyələk və s.)
     Object.keys(uNode).forEach((tip) => {
-      if (tip === 'basUstu' || SOLDURMAYANLAR.has(tip)) return;
+      if (tip === 'basUstu' || tip === 'kenarAlt' || SOLDURMAYANLAR.has(tip)) return;
       const cfg = KATALOG_MAP[tip];
       const tNode = uNode[tip];
       if (!cfg || !tNode || typeof tNode !== 'object') return;
@@ -900,36 +914,19 @@ onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
     if (ac.startsWith('bas_')) {
       const uid = ac.split('_')[1];
       if (!aktivBasUstu.has(uid)) { goruldu.delete(ac); BasUstu.temizleUid(uid); }
+    } else if (ac.startsWith('kenar_')) {
+      const uid = ac.split('_')[1];
+      if (!aktivKenarAlt.has(uid)) { goruldu.delete(ac); KenarAlt.temizleUid(uid); }
     }
   });
   ilkOxuma = true;
-});
-
-// 3. Kənar-alt / İçkilər (Kokteyl, Piva)
-onValue(ref(rtdb, UCAN_YOL), (snap) => {
-  const data = snap.val() || {};
-  Object.keys(data).forEach((uid) => {
-    const uNode = data[uid] || {};
-    Object.keys(uNode).forEach((tip) => {
-      const cfg = KATALOG_MAP[tip];
-      const tNode = uNode[tip];
-      if (!cfg || !tNode) return;
-      Object.keys(tNode).forEach((paketId) => {
-        const g = tNode[paketId];
-        const ac = `ucan_${uid}_${tip}_${paketId}`;
-        if (!g || !g.vaxt || goruldu.has(ac)) return;
-        goruldu.add(ac);
-        const yas = Math.max(0, (serverVaxt() - g.vaxt) / 1000);
-        if (yas < 6) KenarAlt.oynat(cfg, g.kimden, uid, { baslangic: yas });
-      });
-    });
-  });
 });
 
 window.addEventListener('oyuncuYerDeyisdi', (e) => {
   if (e.detail && e.detail.uid && !e.detail.qorundu) {
     SekilUstu.temizleUid(e.detail.uid);
     BasUstu.temizleUid(e.detail.uid);
+    KenarAlt.temizleUid(e.detail.uid);
   }
 });
 
