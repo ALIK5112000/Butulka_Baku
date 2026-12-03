@@ -28,7 +28,7 @@
     qiymet: 1,
     sira: 4,
     sekil: 'images/hediyye/piva_pencere.png',   // HƏDİYYƏ PƏNCƏRƏSİ
-    sekiller: ['images/hediyye/piva.png'],      // UÇAN (dolu kuzə)
+    sekiller: ['images/hediyye/pive_transparent.png'],      // UÇAN (dolu kuzə)
     sesAt: 'sesler/piva_getme.mp3',             // uçuş səsi (atılan anda)
     sesDus: 'sesler/piva_dusme.mp3',            // düşmə səsi (enən anda)
 
