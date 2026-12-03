@@ -28,7 +28,6 @@
         window.SekilHediyyeSolsun(uid, saniye || 2.5, el);
     };
 
-    // Öz UID-imizi tapmaq üçün yardımçı
     function menimUidTap() {
         try {
             const c = JSON.parse(localStorage.getItem('currentUser'));
@@ -38,7 +37,7 @@
         }
     }
 
-    // Yeni hədiyyə fayllarının (opus.js, tac.js və s.) özünü qeydiyyatdan keçirməsi
+    // Yeni hədiyyələrin (həm xüsusi faylların, həm də kataloq/mühərrikin) qeydiyyatı
     window.HediyyeElaveEt = function (hediyyeObyekti) {
         const movcudIndex = window.HediyyelerBaza.findIndex(h => h.id === hediyyeObyekti.id);
         if (movcudIndex > -1) {
@@ -51,23 +50,15 @@
         }
     };
 
-    // Bütün hədiyyə fayllarını avtomatik yüklə (HTML-ə əl vurmağa ehtiyac qalmır)
+    // Yalnız xüsusi sistem faylları + mərkəzi mühərrik yüklənir (artıq ayrı-ayrı 20 fayla ehtiyac yoxdur)
     const HEDIYYE_FAYLLARI = [
         "./klip.js",
         "./mahni.js",
         "./opus.js",
-        "./tac.js",
         "./gul.js",
         "./topaz.js",
         "./pomidor.js",
-        "./meymun.js",
-        "./begamot.js",
-        "./ordek.js",
-        "./pinqvin.js",
-        "./ciyelek.js",
-        "./qurbaga.js",
-        "./koktel.js",
-        "./piva.js"
+        "./muherrik.js"
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
         import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
@@ -317,7 +308,6 @@
         });
     }
 
-    // Klip və Mahnı həmişə 1-ci sırada (ən əvvəldə), qalanları öz sırasına görə
     function siraOnceliyi(h) {
         if (!h || !h.id) return 999;
         const id = String(h.id).toLowerCase();
@@ -357,7 +347,6 @@
                 </div>
             `;
             item.addEventListener('click', (e) => {
-                // Klik yuxarı qalxıb başqa dinləyicilərə (bonus və s.) çatmasın
                 e.stopPropagation();
                 if (!window.SecilmisHediyyeOyuncu) return;
                 if (typeof hediyye.gonder === 'function') {
@@ -411,7 +400,7 @@
     };
 
     let sonToxunusVaxti = 0;
-    let ilkToxunusVaxti = 0;   // hədiyyə pəncərəsini açan son (1-ci) toxunuşun vaxtı
+    let ilkToxunusVaxti = 0;
 
     function profilKoruyucu() {
         const P = window.ProfilKart;
@@ -447,7 +436,6 @@
 
             const menimUid = menimUidTap();
 
-            // 1. ÖZ ŞƏKLİNƏ TOXUNDUQDA:
             if (menimUid && String(toxunulanUid) === String(menimUid)) {
                 if (pencereAciqdir) window.HediyyePenceresiBagla();
 
@@ -465,19 +453,16 @@
                 return;
             }
 
-            // 2. BAŞQASININ ŞƏKLİNƏ TOXUNDUQDA:
             if (smaylAciqdirmi() && window.SmaylPanel && typeof window.SmaylPanel.bagla === 'function') {
                 window.SmaylPanel.bagla();
             }
 
-            // 2-ci toxunuş (hədiyyə pəncərəsi həmin oyunçu üçün açıqdır) -> profil kartı
             if (pencereAciqdir && window.SecilmisHediyyeOyuncu && String(window.SecilmisHediyyeOyuncu.uid) === String(toxunulanUid)) {
                 window.HediyyePenceresiBagla();
                 profilKartiniAc(toxunulanUid);
                 return;
             }
 
-            // 1-ci toxunuş -> hədiyyə pəncərəsi
             const oyuncuMelumat = yerEl._oyuncu || {
                 uid: toxunulanUid,
                 ad: yerEl.querySelector('.ad')?.textContent || 'Oyunçu'
@@ -488,7 +473,6 @@
             return;
         }
 
-        // 3. MASADA BOŞ YERƏ TOXUNDUQDA:
         if (pencereAciqdir) {
             const icinde = e.target.closest('#hediyye-alt-pencere') ||
                            e.target.closest('#hediyye-ust-bar') ||
