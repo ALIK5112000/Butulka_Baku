@@ -4,30 +4,6 @@
     window.HediyyelerBaza = window.HediyyelerBaza || [];
     window.SecilmisHediyyeOyuncu = null;
 
-    // Şəkil üzərinə yapışan bütün hədiyyələrin (pomidor, öpüş və s.) bir-birini tədricən soldurması üçün ümumi sistem
-    window.SekilHediyyeSolsun = function (uid, saniye, istisnaEl) {
-        if (!uid) return;
-        saniye = saniye || 2.5;
-        const list = document.querySelectorAll('[data-yapisan-uid="' + String(uid) + '"]');
-        for (let i = 0; i < list.length; i++) {
-            const el = list[i];
-            if (istisnaEl && el === istisnaEl) continue;
-            if (el.__solur) continue;
-            el.__solur = true;
-            el.style.transition = 'opacity ' + saniye + 's linear';
-            el.style.opacity = '0';
-            setTimeout(() => {
-                if (el.parentNode) el.parentNode.removeChild(el);
-            }, saniye * 1000 + 60);
-        }
-    };
-
-    window.SekilHediyyeQondu = function (uid, el, saniye) {
-        if (!uid || !el) return;
-        el.setAttribute('data-yapisan-uid', String(uid));
-        window.SekilHediyyeSolsun(uid, saniye || 2.5, el);
-    };
-
     function menimUidTap() {
         try {
             const c = JSON.parse(localStorage.getItem('currentUser'));
@@ -50,14 +26,10 @@
         }
     };
 
-    // Yalnız xüsusi sistem faylları + mərkəzi mühərrik yüklənir (artıq ayrı-ayrı 20 fayla ehtiyac yoxdur)
+    // Yalnız xüsusi sistem faylları + mərkəzi mühərrik yüklənir
     const HEDIYYE_FAYLLARI = [
         "./klip.js",
         "./mahni.js",
-        "./opus.js",
-        "./gul.js",
-        "./topaz.js",
-        "./pomidor.js",
         "./muherrik.js"
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
