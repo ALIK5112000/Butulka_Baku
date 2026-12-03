@@ -1,484 +1,961 @@
-// js/oyun/hediyye/muherrik.js
-import './kataloq.js';
+/* js/oyun/hediyye/muherrik.js — Vahid Hədiyyə Mühərriki */
+import { rtdb, fsdb } from '../../core/firebase.js';
+import { MASA_NOMRESI } from '../../core/config.js';
+import { cariOyuncu, toast } from '../yardimci.js';
+import { HEDIYYE_KATALOQ } from './kataloq.js';
+import {
+  ref, set, remove, onValue, runTransaction as rtTransaction, serverTimestamp
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+import {
+  doc, runTransaction as fsTransaction, updateDoc, increment
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
-(function () {
-  'use strict';
+const YAPISAN_YOL = `masalar/${MASA_NOMRESI}/hediyyeYapisan`;
+const UCAN_YOL    = `masalar/${MASA_NOMRESI}/hediyyeUcan`;
+const OPUS_YOL    = `masalar/${MASA_NOMRESI}/opus`;
+const SOLDURMAYANLAR = new Set(['klip', 'mahni', 'musiqi', 'ses', 'mesaj', 'gizli']);
 
-  const ZONA_AYARLARI = {
-    papaqlar: {
-      sabitX: 0.20, sabitY: 0.14, // Sol yuxarı künc
-      defaultOlcu: 0.46,
-      ucusSaniye: 4.5,
-      kalmaSaniye: 18,
-      omurSaniye: 45,
-      tekQalsin: true // Yeni papaq/tac gələndə köhnəsi solur
-    },
-    ickiler: {
-      sabitX: 0.82, sabitY: 0.84, // Sağ aşağı künc
-      defaultOlcu: 0.42,
-      ucusSaniye: 4.5,
-      kalmaSaniye: 18,
-      omurSaniye: 45,
-      tekQalsin: true // Yeni içki gələndə köhnəsi solur
-    },
-    sekil_ustu: {
-      minX: 0.20, maxX: 0.80,
-      minY: 0.20, maxY: 0.80,
-      defaultOlcu: 0.35,
-      ucusSaniye: 4.9,
-      kalmaSaniye: 12,
-      omurSaniye: 30,
-      tekQalsin: false // 12 san sonra sonuncusu qalır
-    }
-  };
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp  = (a, b, t) => a + (b - a) * t;
+const rnd   = (a, b) => a + Math.random() * (b - a);
 
-  let db = null;
-  let serverOfset = 0;
-  const goruldu = {};
-  const qonmuslar = [];
-  let izleRaf = 0;
-  const gozleyenYazilar = [];
-  const solmaPlanlari = {};
-  let ilkBazaOxundu = false;
-  let atilmaSayi = 0;
+let serverOfset = 0;
+let atilmaSayi = 0;
+const serverVaxt = () => Date.now() + serverOfset;
+onValue(ref(rtdb, '.info/serverTimeOffset'), (s) => { serverOfset = Number(s.val()) || 0; });
 
-  function serverVaxt() { return Date.now() + serverOfset; }
-  function easeOutQuad(t) { return 1 - (1 - t) * (1 - t); }
-  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-  function rnd(a, b) { return a + Math.random() * (b - a); }
-
-  function sesCal(src) {
-    if (!src) return;
+/* ==================== SƏS VƏ ŞƏKİL KEŞİ ==================== */
+const sesKes = {};
+function sesCal(src, gecikmeMs = 0) {
+  if (!src) return 0;
+  return setTimeout(() => {
     try {
-      const a = new Audio(src);
-      a.volume = 1;
-      const p = a.play();
+      const a = sesKes[src] || (sesKes[src] = new Audio(src));
+      const c = a.cloneNode();
+      c.volume = 1;
+      const p = c.play();
       if (p && p.catch) p.catch(() => {});
     } catch (e) {}
-  }
+  }, Math.max(0, gecikmeMs));
+}
 
-  function menimUid() {
+const olcuKesh = {};
+function sekilOlcu(src, cb) {
+  if (!src) return cb({ nw: 100, nh: 100, gx: 0.5, gy: 0.5, dolu: 0.62 });
+  let m = olcuKesh[src];
+  if (m && m.hazir) return cb(m);
+  if (m) { m.gozle.push(cb); return; }
+  m = olcuKesh[src] = { hazir: false, gozle: [cb] };
+
+  const bitir = (nw, nh, gx, gy, dolu) => {
+    Object.assign(m, { nw, nh, gx, gy, dolu, hazir: true });
+    const q = m.gozle; m.gozle = [];
+    q.forEach((fn) => { try { fn(m); } catch (e) {} });
+  };
+
+  const im = new Image();
+  im.onload = () => {
+    const nw = im.naturalWidth || 100, nh = im.naturalHeight || 100;
+    let gx = 0.5, gy = 0.5, dolu = 0.62;
     try {
-      const c = JSON.parse(localStorage.getItem('currentUser'));
-      return c && c.docId ? String(c.docId) : null;
-    } catch (e) { return null; }
-  }
-
-  function fotoOf(el) {
-    if (!el) return null;
-    if (el.classList && el.classList.contains('foto')) return el;
-    return el.querySelector('.foto') || el;
-  }
-
-  function gorunur(el) {
-    if (!el || el.isConnected === false) return false;
-    const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4) return false;
-    if (r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return false;
-    let p = el, n = 0;
-    while (p && n++ < 8) {
-      const cs = window.getComputedStyle(p);
-      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) return false;
-      p = p.parentElement;
-    }
-    return true;
-  }
-
-  function sekilUrl(el) {
-    if (!el) return '';
-    if (el.tagName === 'IMG') return el.currentSrc || el.src || '';
-    const b = (el.style && el.style.backgroundImage) || window.getComputedStyle(el).backgroundImage || '';
-    const m = /url\((['"]?)(.*?)\1\)/.exec(b);
-    return m ? m[2] : '';
-  }
-
-  function eyniSekil(a, b) {
-    if (!a || !b) return false;
-    if (a === b) return true;
-    if (a.length < 8 || b.length < 8) return false;
-    return a.slice(-b.length) === b || b.slice(-a.length) === a;
-  }
-
-  function avatarTap(uid) {
-    if (!uid) return null;
-    const s = String(uid).replace(/"/g, '');
-
-    const ortaList = document.querySelectorAll('.orta[data-uid="' + s + '"]');
-    for (let i = ortaList.length - 1; i >= 0; i--) {
-      const ofoto = fotoOf(ortaList[i]);
-      if (gorunur(ofoto)) return ofoto;
-    }
-
-    const yerEl = document.querySelector('.yer.dolu[data-uid="' + s + '"]');
-    if (yerEl) {
-      const yerSekil = sekilUrl(fotoOf(yerEl));
-      if (yerSekil) {
-        const butunOrta = document.querySelectorAll('#masa .orta');
-        for (let j = butunOrta.length - 1; j >= 0; j--) {
-          const mf = fotoOf(butunOrta[j]);
-          if (gorunur(mf) && eyniSekil(sekilUrl(mf), yerSekil)) return mf;
+      const sc = Math.min(1, 160 / Math.max(nw, nh));
+      const cw = Math.max(1, Math.round(nw * sc)), ch = Math.max(1, Math.round(nh * sc));
+      const cv = document.createElement('canvas');
+      cv.width = cw; cv.height = ch;
+      const cx = cv.getContext('2d');
+      cx.drawImage(im, 0, 0, cw, ch);
+      const px = cx.getImageData(0, 0, cw, ch).data;
+      let n = 0, sx = 0, sy = 0;
+      for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) {
+          if (px[(y * cw + x) * 4 + 3] >= 90) { n++; sx += x + 0.5; sy += y + 0.5; }
         }
       }
-    }
+      if (n > 20) { gx = sx / n / cw; gy = sy / n / ch; dolu = n / (cw * ch); }
+    } catch (e) {}
+    bitir(nw, nh, gx, gy, dolu);
+  };
+  im.onerror = () => bitir(100, 100, 0.5, 0.5, 0.62);
+  im.src = src;
+}
 
-    const yerList = document.querySelectorAll('.yer[data-uid="' + s + '"]');
-    for (let k = yerList.length - 1; k >= 0; k--) {
-      const yf = fotoOf(yerList[k]);
-      if (gorunur(yf)) return yf;
-    }
+/* ==================== AVATAR TAPMA ==================== */
+function fotoOf(el) {
+  if (!el) return null;
+  if (el.classList && el.classList.contains('foto')) return el;
+  return el.querySelector('.foto') || el;
+}
 
-    return yerEl ? fotoOf(yerEl) : null;
+function gorunur(el) {
+  if (!el || el.isConnected === false) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width < 4 || r.height < 4) return false;
+  if (r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return false;
+  let p = el, n = 0;
+  while (p && n++ < 8) {
+    const cs = getComputedStyle(p);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) return false;
+    p = p.parentElement;
+  }
+  return true;
+}
+
+function sekilUrl(el) {
+  if (!el) return '';
+  if (el.tagName === 'IMG') return el.currentSrc || el.src || '';
+  const b = (el.style && el.style.backgroundImage) || getComputedStyle(el).backgroundImage || '';
+  const m = /url\((['"]?)(.*?)\1\)/.exec(b);
+  return m ? m[2] : '';
+}
+
+function eyniSekil(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length < 8 || b.length < 8) return false;
+  return a.slice(-b.length) === b || b.slice(-a.length) === a;
+}
+
+function avatarTap(uid) {
+  if (uid == null) return null;
+  const s = String(uid).replace(/"/g, '');
+
+  const ortaList = document.querySelectorAll(`.orta[data-uid="${s}"]`);
+  for (let i = ortaList.length - 1; i >= 0; i--) {
+    const f = fotoOf(ortaList[i]);
+    if (gorunur(f)) return f;
   }
 
-  function merkez(el) {
-    const r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, r: r };
+  const yerEl = document.querySelector(`.yer.dolu[data-uid="${s}"]`);
+  if (yerEl) {
+    const yerSekil = sekilUrl(fotoOf(yerEl));
+    if (yerSekil) {
+      const butunOrta = document.querySelectorAll('#masa .orta');
+      for (let j = butunOrta.length - 1; j >= 0; j--) {
+        const mf = fotoOf(butunOrta[j]);
+        if (gorunur(mf) && eyniSekil(sekilUrl(mf), yerSekil)) return mf;
+      }
+    }
   }
+
+  const yerList = document.querySelectorAll(`.yer[data-uid="${s}"]`);
+  for (let k = yerList.length - 1; k >= 0; k--) {
+    const yf = fotoOf(yerList[k]);
+    if (gorunur(yf)) return yf;
+  }
+
+  return yerEl ? fotoOf(yerEl) : null;
+}
+
+const merkez = (el) => {
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, r };
+};
+
+/* ==================== ÜRƏK (FIRESTORE) ƏMƏLİYYATLARI ==================== */
+function menimUid() {
+  try {
+    const me = typeof cariOyuncu === 'function' ? cariOyuncu() : null;
+    if (me && me.docId) return String(me.docId);
+    const c = JSON.parse(localStorage.getItem('currentUser'));
+    return c && c.docId ? String(c.docId) : null;
+  } catch (e) { return null; }
+}
+
+async function urekEmeliyyat(gonderenUid, alanUid, cixan, gelen) {
+  if (!cixan && !gelen) return true;
+  if (!gonderenUid) { toast('İstifadəçi tapılmadı'); return false; }
+
+  const sRef = doc(fsdb, 'users', String(gonderenUid));
+  const aRef = doc(fsdb, 'users', String(alanUid));
+  const ozune = String(gonderenUid) === String(alanUid);
+
+  try {
+    await fsTransaction(fsdb, async (tx) => {
+      const sSnap = await tx.get(sRef);
+      if (!sSnap.exists()) throw new Error('GONDEREN_YOX');
+      const balans = Number((sSnap.data() || {}).hearts) || 0;
+      if (balans < cixan) throw new Error('YETERSIZ');
+
+      if (ozune) {
+        tx.update(sRef, { hearts: increment((gelen || 0) - cixan) });
+        return;
+      }
+      const aSnap = gelen ? await tx.get(aRef) : null;
+      tx.update(sRef, { hearts: increment(-cixan) });
+      if (aSnap && aSnap.exists() && gelen > 0) {
+        tx.update(aRef, { hearts: increment(gelen) });
+      }
+    });
+    return true;
+  } catch (e) {
+    if (e && e.message === 'YETERSIZ') toast('Kifayət qədər ürəyiniz yoxdur');
+    else toast('Göndərilmədi: ' + ((e && (e.code || e.message)) || 'xəta'));
+    return false;
+  }
+}
+
+async function urekQaytar(uid, miqdar) {
+  if (!uid || !miqdar) return;
+  try { await updateDoc(doc(fsdb, 'users', String(uid)), { hearts: increment(miqdar) }); } catch (e) {}
+}
+
+/* ==================== ZONA 1: BAŞ ÜSTÜ (Tac, Papaq və s.) ==================== */
+const BasUstu = (() => {
+  const REF_W = 1080, AV_REF = 180;
+  const KF = [
+    [0.00, 0.0000, 104, -1.8], [0.25, 0.0921, 128, -5.8], [0.50, 0.1922, 129, -10.0],
+    [0.75, 0.2795, 129, -13.8], [1.00, 0.3684, 129, -18.1], [1.25, 0.4460, 129, -21.3],
+    [1.50, 0.5137, 130, -23.6], [1.75, 0.5817, 129, -26.7], [2.00, 0.6447, 130, -28.7],
+    [2.25, 0.7054, 129, -31.8], [2.50, 0.7569, 129, -35.4], [2.75, 0.8037, 129, -38.2],
+    [3.00, 0.8376, 129, -39.5], [3.25, 0.8758, 128, -40.8], [3.50, 0.9085, 126, -41.5],
+    [3.75, 0.9366, 117, -42.1], [4.00, 0.9582, 111, -44.0], [4.25, 0.9757, 105, -45.0],
+    [4.50, 0.9876, 102, -47.2], [4.75, 0.9952, 99, -45.6], [4.95, 1.0000, 98, -45]
+  ];
+  const RENGLER = ['#ffff4d', '#a8ffd0', '#ffc2d9', '#d6ff4d', '#7dffe0'];
+  const imgKesh = {};
+  let canvas = null, ctx = null, dpr = 1, raf = 0, last = 0;
+  const aktiv = [];
+
+  function qurCanvas() {
+    if (canvas) return;
+    canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:9990';
+    document.body.appendChild(canvas);
+    ctx = canvas.getContext('2d');
+    const olcu = () => { dpr = devicePixelRatio || 1; canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; };
+    olcu();
+    addEventListener('resize', olcu);
+  }
+
+  function sekilAl(src) {
+    if (!imgKesh[src]) {
+      const im = new Image();
+      im.onload = () => { im._ok = true; };
+      im.src = src;
+      imgKesh[src] = im;
+    }
+    return imgKesh[src];
+  }
+
+  function numune(t) {
+    if (t <= KF[0][0]) return KF[0];
+    for (let i = 1; i < KF.length; i++) {
+      if (t <= KF[i][0]) {
+        const a = KF[i - 1], b = KF[i], u = (t - a[0]) / (b[0] - a[0]);
+        return [t, lerp(a[1], b[1], u), lerp(a[2], b[2], u), lerp(a[3], b[3], u)];
+      }
+    }
+    return KF[KF.length - 1];
+  }
+
+  function ulduzCiz(x, y, r, rot, reng, alpha) {
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = alpha;
+    ctx.fillStyle = reng;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4, rr = i % 2 === 0 ? r : r * 0.38;
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function dogur(h, x, y, k, min, max, omur, yay) {
+    h.ulduzlar.push({
+      x: x + rnd(-yay, yay), y: y + rnd(-yay, yay), t: 0, omur: omur * rnd(0.8, 1.15),
+      r: rnd(min, max) * k * 0.5, rot: rnd(0, 6.28), sp: rnd(-2, 2),
+      c: RENGLER[(Math.random() * RENGLER.length) | 0]
+    });
+  }
+
+  function ciz(h, dt) {
+    const k = h.k, t = h.t, T = 4.95;
+    const minAv = AV_REF * k * 0.65;
+    const kimeEl = avatarTap(h.uid);
+
+    if (kimeEl && gorunur(kimeEl)) {
+      if (h.kimeEl !== kimeEl) { h.kimeEl = kimeEl; h.snap = true; }
+      const br = kimeEl.getBoundingClientRect();
+      if (br.width >= minAv) {
+        h.av = br.width;
+        h.ex = br.left + (h.cfg.ofsetX ?? -0.021) * h.av;
+        h.ey = br.top  + (h.cfg.ofsetY ?? -0.018) * h.av;
+        h.yok = 0;
+      }
+    } else if (!document.querySelector(`.yer.dolu[data-uid="${h.uid}"]`)) {
+      h.yok += dt;
+      if (h.yok > 1) { h.olu = true; return; }
+    }
+
+    if (!h.s1 && t >= 0.20) { h.s1 = true; sesCal(h.cfg.sesAt); }
+    if (!h.s2 && t >= 5.10) { h.s2 = true; sesCal(h.cfg.sesDus); }
+
+    let x, y, w, rot, alpha = 1;
+    const qeyd = t < T ? numune(t) : null;
+    const bitisOlcu = h.cfg.bitisOlcu ?? 0.469;
+    const bitisBucaq = h.cfg.bitisBucaq ?? -45;
+
+    if (qeyd) {
+      x = lerp(h.sx, h.ex, qeyd[1]);
+      y = lerp(h.sy, h.ey, qeyd[1]);
+      w = qeyd[2] * k * lerp(1, (bitisOlcu * h.av) / (KF[KF.length - 1][2] * k), qeyd[1]);
+      rot = lerp(qeyd[3], bitisBucaq, qeyd[1] * qeyd[1]);
+      h.emitAcc += dt * 30;
+      while (h.emitAcc >= 1) { h.emitAcc--; dogur(h, x, y, k, 14, 34, 1.2, 2 * k); }
+    } else {
+      const q = t - T;
+      if (h.px == null || h.snap) { h.px = h.ex; h.py = h.ey; h.tx = h.ex; h.ty = h.ey; h.gl = 0; h.snap = false; }
+      if (Math.hypot(h.ex - h.tx, h.ey - h.ty) > h.av) h.gl = 0.3;
+      h.tx = h.ex; h.ty = h.ey;
+      if (h.gl > 0) {
+        h.gl -= dt;
+        const f = 1 - Math.exp(-dt * 16);
+        h.px += (h.ex - h.px) * f; h.py += (h.ey - h.py) * f;
+      } else { h.px = h.ex; h.py = h.ey; }
+      x = h.px; y = h.py;
+      w = bitisOlcu * h.av; rot = bitisBucaq;
+
+      if (q < 0.75) {
+        h.burstAcc += dt * 70;
+        while (h.burstAcc >= 1) { h.burstAcc--; dogur(h, x, y, k, 30, 60, 0.55, 40 * k); }
+      }
+      if (h.fadeBaslat != null && t > h.fadeBaslat) {
+        alpha = Math.max(0, 1 - (t - h.fadeBaslat) / 1.0);
+      }
+      if (alpha <= 0 && !h.ulduzlar.length) { h.olu = true; return; }
+    }
+
+    for (let i = h.ulduzlar.length - 1; i >= 0; i--) {
+      const s = h.ulduzlar[i]; s.t += dt;
+      if (s.t >= s.omur) { h.ulduzlar.splice(i, 1); continue; }
+      const fs = 1 - s.t / s.omur;
+      ulduzCiz(s.x, s.y, s.r * Math.pow(fs, 0.8), s.rot + s.t * s.sp, s.c, Math.min(1, fs * 1.6));
+    }
+
+    const im = sekilAl(h.cfg.ucanSekil || h.cfg.sekil);
+    if (im._ok && alpha > 0) {
+      const hh = w * im.height / im.width;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y); ctx.rotate(rot * Math.PI / 180);
+      ctx.drawImage(im, -w / 2, -hh / 2, w, hh);
+      ctx.restore();
+    }
+  }
+
+  function dongu(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (let i = aktiv.length - 1; i >= 0; i--) {
+      aktiv[i].t += dt;
+      ciz(aktiv[i], dt);
+      if (aktiv[i].olu) aktiv.splice(i, 1);
+    }
+    raf = aktiv.length ? requestAnimationFrame(dongu) : 0;
+    if (!raf) ctx.clearRect(0, 0, innerWidth, innerHeight);
+  }
+
+  function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
+    qurCanvas();
+    sekilAl(cfg.ucanSekil || cfg.sekil);
+    const k = innerWidth / REF_W;
+    const aEl = avatarTap(kimdenUid);
+    const bEl = avatarTap(kimeUid);
+    const a = aEl ? aEl.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight * 0.6, width: 0, height: 0 };
+    const b = bEl ? bEl.getBoundingClientRect() : { left: 0, top: 0, width: AV_REF * k, height: AV_REF * k };
+    const aw = b.width >= AV_REF * k * 0.65 ? b.width : AV_REF * k;
+    const t0 = opts.oturmus ? 5.8 : (opts.baslangic || 0);
+
+    // Eyni oyunçudakı köhnə baş-üstü hədiyyə (tac, papaq və s.) yeni gələndə solur
+    aktiv.forEach((o) => {
+      if (o.uid === String(kimeUid) && o.fadeBaslat == null) {
+        o.fadeBaslat = Math.max(o.t, 4.95) + 0.4;
+      }
+    });
+
+    aktiv.push({
+      cfg, uid: String(kimeUid), k, av: aw,
+      sx: a.left + a.width / 2 - 15 * k,
+      sy: a.top + a.height / 2 - 14 * k,
+      ex: b.left + (cfg.ofsetX ?? -0.021) * aw,
+      ey: b.top  + (cfg.ofsetY ?? -0.018) * aw,
+      t: t0, ulduzlar: [], emitAcc: 0, burstAcc: 0,
+      s1: t0 > 0.20, s2: t0 > 5.10,
+      fadeBaslat: null, olu: false, yok: 0, px: null, py: null, kimeEl: null, snap: true
+    });
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(dongu); }
+  }
+
+  function temizleUid(uid) {
+    aktiv.forEach((o) => { if (o.uid === String(uid)) o.olu = true; });
+  }
+
+  return { oynat, temizleUid };
+})();
+
+/* ==================== ZONA 2: ŞƏKİL ÜSTÜ (Gül, Pomidor, Öpüş və s.) ==================== */
+const SekilUstu = (() => {
+  const qonmuslar = [];
+  let izleRaf = 0;
+  const solmaPlanlari = {};
+  const sonSekilIdx = {};
+  const fillKesh = {};
 
   function izleDongu() {
     for (let i = qonmuslar.length - 1; i >= 0; i--) {
-      const item = qonmuslar[i];
-      if (!item.el || !item.el.isConnected) {
-        qonmuslar.splice(i, 1);
-        continue;
-      }
-      const hedefEl = avatarTap(item.uid);
-      if (!hedefEl || !gorunur(hedefEl)) {
-        item.el.style.visibility = 'hidden';
-        continue;
-      }
+      const it = qonmuslar[i];
+      if (!it.el || !it.el.isConnected) { qonmuslar.splice(i, 1); continue; }
+      const hedefEl = avatarTap(it.uid);
+      if (!hedefEl || !gorunur(hedefEl)) { it.el.style.visibility = 'hidden'; continue; }
       const r = hedefEl.getBoundingClientRect();
-      const son = r.width * item.olcu * 0.92;
-      item.el.style.visibility = 'visible';
-      item.el.style.width = son + 'px';
-      item.el.style.height = son + 'px';
-      item.el.style.left = (r.left + r.width * item.rx) + 'px';
-      item.el.style.top = (r.top + r.height * item.ry) + 'px';
+      it.el.style.visibility = 'visible';
+      it.yerlestir(r, r.left + r.width * it.rx, r.top + r.height * it.ry);
     }
-    if (qonmuslar.length > 0) {
-      izleRaf = requestAnimationFrame(izleDongu);
-    } else {
-      izleRaf = 0;
-    }
+    izleRaf = qonmuslar.length ? requestAnimationFrame(izleDongu) : 0;
   }
 
-  function izlemeyeElaveEt(el, uid, rx, ry, olcu) {
-    qonmuslar.push({ el, uid: String(uid), rx, ry, olcu });
+  function izleElaveEt(el, uid, rx, ry, yerlestir) {
+    qonmuslar.push({ el, uid: String(uid), rx, ry, yerlestir });
     if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
   }
 
-  function tekSoldur(el, saniye) {
+  function tekSoldur(el, saniye = 1.8) {
     if (!el || el.__solur) return;
     el.__solur = true;
-    saniye = saniye || 1.8;
     el.style.opacity = '1';
-    el.style.transition = 'opacity ' + saniye + 's linear';
+    el.style.transition = `opacity ${saniye}s linear`;
     void el.offsetWidth;
     requestAnimationFrame(() => { el.style.opacity = '0'; });
     setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, saniye * 1000 + 80);
   }
 
-  // Yalnız eyni zonadakı hədiyyələri soldurur (papaq içkiyə toxunmur)
-  function zonaSolsun(uid, zona, saniye, sonuSaxla) {
-    if (!uid) return;
+  // Bütün şəkil-üstü hədiyyələr (və ya tək bir tip) üçün solma
+  function solsun(uid, opts = {}) {
     const s = String(uid);
-    const planAcar = s + '_' + zona;
-    if (solmaPlanlari[planAcar]) { clearTimeout(solmaPlanlari[planAcar]); delete solmaPlanlari[planAcar]; }
+    const { istisnaTip = null, yalnizTip = null, saniye = 1.8, sonuSaxla = false } = opts;
+    if (!yalnizTip && solmaPlanlari[s]) { clearTimeout(solmaPlanlari[s]); delete solmaPlanlari[s]; }
 
-    const list = document.querySelectorAll(`[data-kat-uid="${s}"][data-kat-zona="${zona}"]`);
+    const list = document.querySelectorAll(`[data-yapisan-uid="${s}"]`);
     const aktiv = [];
-    for (let i = 0; i < list.length; i++) {
-      if (!list[i].__solur && !list[i].__solacaq) aktiv.push(list[i]);
-    }
+    list.forEach((el) => {
+      if (el.__solur || el.__solacaq) return;
+      const tip = el.dataset.hediyyeId;
+      if (istisnaTip && tip === istisnaTip) return;
+      if (yalnizTip && tip !== yalnizTip) return;
+      aktiv.push(el);
+    });
+
     aktiv.sort((a, b) => (a.__no || 0) - (b.__no || 0));
     if (sonuSaxla && aktiv.length) aktiv.pop();
     if (!aktiv.length) return;
 
-    aktiv.forEach((el, idx) => {
-      if (el.dataset.ucur === '1') {
-        el.__solacaq = true;
-      } else {
-        setTimeout(() => tekSoldur(el, saniye || 1.8), idx * 150);
-      }
+    const qonan = [];
+    aktiv.forEach((el) => {
+      if (el.__ucur) el.__solacaq = true; // uçanı havada kəsmirik, qonandan sonra solacaq
+      else qonan.push(el);
+    });
+    if (!qonan.length) return;
+
+    const addim = clamp(4000 / Math.max(1, qonan.length), 90, 350);
+    qonan.forEach((el, idx) => setTimeout(() => tekSoldur(el, saniye), idx * addim));
+  }
+
+  function solmaPlanla(uid, tip) {
+    const s = String(uid);
+    const key = `${s}_${tip}`;
+    if (solmaPlanlari[key]) clearTimeout(solmaPlanlari[key]);
+    solmaPlanlari[key] = setTimeout(() => {
+      delete solmaPlanlari[key];
+      solsun(s, { yalnizTip: tip, saniye: 1.8, sonuSaxla: true });
+    }, 12000);
+  }
+
+  function temizleUid(uid, tip = null) {
+    const s = String(uid);
+    document.querySelectorAll(`[data-yapisan-uid="${s}"]`).forEach((el) => {
+      if (tip && el.dataset.hediyyeId !== tip) return;
+      if (el.__ucur) { el.__solacaq = true; return; }
+      if (el.parentNode) el.parentNode.removeChild(el);
     });
   }
 
-  function solmaPlanla(uid, zona, kalmaSaniye) {
-    const s = String(uid);
-    const planAcar = s + '_' + zona;
-    if (solmaPlanlari[planAcar]) clearTimeout(solmaPlanlari[planAcar]);
-    solmaPlanlari[planAcar] = setTimeout(() => {
-      delete solmaPlanlari[planAcar];
-      zonaSolsun(s, zona, 1.8, true);
-    }, kalmaSaniye * 1000);
+  function sekilSec(cfg, idx) {
+    const list = cfg.sekiller && cfg.sekiller.length ? cfg.sekiller : [cfg.ucanSekil || cfg.sekil];
+    if (idx != null && list[idx]) return { src: list[idx], idx };
+    if (list.length === 1) return { src: list[0], idx: 0 };
+    let i;
+    do { i = Math.floor(Math.random() * list.length); } while (i === sonSekilIdx[cfg.id]);
+    sonSekilIdx[cfg.id] = i;
+    return { src: list[i], idx: i };
   }
 
-  function hediyyeUcur(cfg, gonderen, alan, opts) {
-    return new Promise((resolve) => {
-      opts = opts || {};
-      const zAyar = ZONA_AYARLARI[cfg.zona] || ZONA_AYARLARI.sekil_ustu;
-      const alanUid = (typeof alan === 'string') ? alan : null;
-      let alanSon = (typeof alan === 'string') ? avatarTap(alan) : fotoOf(alan);
-      const gonderenEl = (typeof gonderen === 'string') ? avatarTap(gonderen) : fotoOf(gonderen);
+  function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
+    const alanUid = String(kimeUid);
+    const ilkHedef = avatarTap(alanUid);
+    if (!ilkHedef) return;
 
-      if (!alanSon) return resolve();
+    const no = ++atilmaSayi;
+    const tip = cfg.tip || 'firlanan';
+    const sec = sekilSec(cfg, opts.sekil);
+    const ucanSrc = sec.src;
+    const qonmusSrc = cfg.ezikSekil || ucanSrc;
 
-      const no = ++atilmaSayi;
-      const g = gonderenEl ? merkez(gonderenEl) : { x: innerWidth / 2, y: innerHeight * 0.65, w: 60, h: 60 };
+    const kenar = tip === 'opus' ? 0.16 : (tip === 'duz' ? 0.18 : 0.04);
+    const rx = opts.rx != null ? opts.rx : rnd(kenar, 1 - kenar);
+    const ry = opts.ry != null ? opts.ry : rnd(tip === 'firlanan' ? 0.08 : kenar, tip === 'firlanan' ? 0.94 : 1 - kenar);
+    const sonAci = opts.aci != null ? opts.aci : (tip === 'opus' ? 89 : (tip === 'duz' ? 0 : rnd(0, 360)));
+    const basAci = tip === 'opus' ? 7 : 0;
 
-      function alanHazirki() {
-        if (alanUid) {
-          const t = avatarTap(alanUid);
-          if (t) alanSon = t;
-        }
-        return alanSon;
-      }
+    const ucusMs = ((cfg.ucusSaniye || (tip === 'opus' ? 4.87 : tip === 'duz' ? 4.9 : 5.1)) * 1000);
+    const ucusUstu = cfg.ucusUstu || 2;
+    const baslangicMs = (opts.baslangic || 0) * 1000;
 
-      const a0 = merkez(alanSon);
-      const olcu = cfg.olcu || zAyar.defaultOlcu;
-      const boyuk = (a0.w || 80) * olcu;
+    sekilOlcu(ucanSrc, (mUcan) => {
+      sekilOlcu(qonmusSrc, (mQon) => {
+        const gEl = avatarTap(kimdenUid);
+        const g = gEl ? merkez(gEl) : { x: innerWidth * 0.85, y: innerHeight * 0.4, w: 60, h: 60 };
 
-      // Koordinat: papaq və içki sabit küncə, şəkil-üstü isə mərkəz ətrafına
-      const rx = (opts.rx != null) ? opts.rx : (zAyar.sabitX != null ? zAyar.sabitX : rnd(zAyar.minX, zAyar.maxX));
-      const ry = (opts.ry != null) ? opts.ry : (zAyar.sabitY != null ? zAyar.sabitY : rnd(zAyar.minY, zAyar.maxY));
-
-      function hedef() {
-        const a = merkez(alanHazirki());
-        return { x: a.r.left + a.w * rx, y: a.r.top + a.h * ry, a };
-      }
-
-      // Papaq və içkilər üst-üstə qalaqlanmasın deyə eyni zonadakı köhnəni soldur
-      if (alanUid && zAyar.tekQalsin && !opts.oturmus) {
-        zonaSolsun(alanUid, cfg.zona, 1.0, false);
-      }
-
-      function qon(sessiz, evvelkiSolur) {
-        const h = hedef();
-        const son = (h.a.w || 80) * olcu * 0.92;
-        const yer = document.createElement('img');
-        yer.__no = no;
-        if (alanUid) {
-          yer.setAttribute('data-kat-uid', alanUid);
-          yer.setAttribute('data-kat-zona', cfg.zona);
-          if (cfg.zona === 'sekil_ustu') yer.setAttribute('data-yapisan-uid', alanUid);
-        }
-        yer.src = cfg.sekil;
-        yer.alt = '';
-        yer.draggable = false;
-        // Papaq və içki şəklin üstündə daha yuxarı z-index-də dursun
-        const zIdx = cfg.zona === 'sekil_ustu' ? 45 : 48;
-        yer.style.cssText =
-          `position:fixed;pointer-events:none;z-index:${zIdx};object-fit:contain;` +
-          `width:${son}px;height:${son}px;left:${h.x}px;top:${h.y}px;` +
-          `transform:translate(-50%,-50%);opacity:1;`;
-        document.body.appendChild(yer);
-
-        if (alanUid) {
-          izlemeyeElaveEt(yer, alanUid, rx, ry, olcu);
-          if (evvelkiSolur) {
-            tekSoldur(yer, 2.5);
+        const olcuYerlestir = (el, m, fotoEn, X, Y, aci, olcek, sahe) => {
+          if (tip === 'duz' || tip === 'opus') {
+            const w = fotoEn * olcek;
+            el.style.width = w + 'px';
+            el.style.height = 'auto';
+            el.style.left = X + 'px';
+            el.style.top = Y + 'px';
+            el.style.transform = `translate(-50%,-50%) rotate(${aci}deg)`;
           } else {
-            solmaPlanla(alanUid, cfg.zona, zAyar.kalmaSaniye);
+            const k = Math.sqrt(sahe * fotoEn * fotoEn / (m.dolu * m.nw * m.nh));
+            const w = m.nw * k, h = m.nh * k;
+            const gx = m.gx * w, gy = m.gy * h;
+            el.style.width = w + 'px';
+            el.style.height = h + 'px';
+            el.style.transformOrigin = `${gx}px ${gy}px`;
+            el.style.transform = `translate(${X - gx}px,${Y - gy}px) rotate(${aci}deg) scale(${olcek})`;
           }
+        };
+
+        const qon = (solurmu) => {
+          const hEl = avatarTap(alanUid) || ilkHedef;
+          const r = hEl.getBoundingClientRect();
+          const yer = document.createElement('img');
+          yer.src = qonmusSrc;
+          yer.alt = '';
+          yer.draggable = false;
+          yer.__no = no;
+          yer.dataset.hediyyeId = cfg.id;
+          yer.setAttribute('data-yapisan-uid', alanUid);
+          yer.style.cssText =
+            `position:fixed;left:0;top:0;pointer-events:none;z-index:${tip === 'opus' ? 55 : 45};` +
+            `max-width:none;max-height:none;margin:0;opacity:1;`;
+
+          const ezikCarp = cfg.ezikOlcek || 1;
+          const qonSahe = 0.122 * ezikCarp * ezikCarp;
+          const qonOlcek = tip === 'opus' ? 0.307 : (tip === 'duz' ? (cfg.olcu || 0.33) * 0.90 : (cfg.ezikSekil ? 1 : (cfg.sonOlcek || 0.70)));
+
+          const pozisyon = (rect, X, Y) => olcuYerlestir(yer, mQon, rect.width, X, Y, sonAci, qonOlcek, qonSahe);
+          pozisyon(r, r.left + r.width * rx, r.top + r.height * ry);
+          document.body.appendChild(yer);
+
+          izleElaveEt(yer, alanUid, rx, ry, pozisyon);
+
+          if (solurmu) {
+            tekSoldur(yer, 3.0);
+          } else {
+            // Digər növ şəkil-üstü hədiyyələri tədricən soldur
+            solsun(alanUid, { istisnaTip: cfg.id, saniye: 3.0 });
+            if (tip === 'opus') {
+              // Öpüşdə max 5 qalır, 14 san sonra solur
+              setTimeout(() => tekSoldur(yer, 2.5), 14000);
+              const hamisi = [...document.querySelectorAll(`[data-yapisan-uid="${alanUid}"][data-hediyye-id="opus"]`)]
+                .filter((e) => !e.__solur).sort((a, b) => (a.__no || 0) - (b.__no || 0));
+              while (hamisi.length > 5) tekSoldur(hamisi.shift(), 2.5);
+            } else {
+              solmaPlanla(alanUid, cfg.id);
+            }
+          }
+        };
+
+        if (opts.oturmus) return qon(false);
+
+        const img = document.createElement('img');
+        img.src = ucanSrc;
+        img.alt = '';
+        img.draggable = false;
+        img.__no = no;
+        img.__ucur = true;
+        img.dataset.hediyyeId = cfg.id;
+        img.setAttribute('data-yapisan-uid', alanUid);
+        img.style.cssText =
+          'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;will-change:transform,opacity;' +
+          'max-width:none;max-height:none;margin:0;opacity:1;';
+        document.body.appendChild(img);
+
+        const sesGecikmeAt = tip === 'opus' ? 480 : (tip === 'firlanan' ? 280 : 0);
+        const sesGecikmeDus = tip === 'opus' ? ucusMs + 300 : ucusMs + 130;
+        if (!opts.sessiz) {
+          if (baslangicMs <= sesGecikmeAt + 300) sesCal(cfg.sesAt, sesGecikmeAt - baslangicMs);
+          if (baslangicMs <= sesGecikmeDus + 300) sesCal(cfg.sesDus, sesGecikmeDus - baslangicMs);
         }
-        if (!sessiz) sesCal(cfg.sesDus);
-        resolve();
+
+        let t0 = null;
+        const kadr = (ts) => {
+          if (t0 === null) t0 = ts - baslangicMs;
+          const ms = ts - t0;
+          const tau = clamp(ms / ucusMs, 0, 1);
+          const p = 1 - Math.pow(1 - tau, ucusUstu);
+
+          const hEl = avatarTap(alanUid) || ilkHedef;
+          const hr = hEl.getBoundingClientRect();
+          const hx = hr.left + hr.width * rx;
+          const hy = hr.top + hr.height * ry;
+          const x = lerp(g.x, hx, p);
+          const y = lerp(g.y, hy, p);
+
+          let sc;
+          if (tip === 'opus') {
+            const k = clamp((tau - 0.67) / 0.29, 0, 1);
+            sc = lerp(0.42, 0.307, k);
+          } else if (tip === 'duz') {
+            const k = clamp((tau - 0.65) / 0.27, 0, 1);
+            sc = (cfg.olcu || 0.33) * (1 - 0.10 * k);
+          } else {
+            const pop = 0.62 + 0.38 * (1 - Math.pow(1 - clamp(ms / 850, 0, 1), 2));
+            const k = clamp((p - 0.88) / 0.12, 0, 1);
+            sc = pop * (1 - (1 - (cfg.sonOlcek || 0.70)) * k);
+          }
+
+          olcuYerlestir(img, mUcan, hr.width, x, y, lerp(basAci, sonAci, tip === 'opus' ? tau : p), sc, 0.122);
+
+          if (tau < 1) {
+            requestAnimationFrame(kadr);
+          } else {
+            const solurmu = !!img.__solacaq;
+            if (img.parentNode) img.parentNode.removeChild(img);
+            qon(solurmu);
+          }
+        };
+        requestAnimationFrame(kadr);
+      });
+    });
+
+    return { rx, ry, aci: sonAci, sekil: sec.idx };
+  }
+
+  return { oynat, solsun, temizleUid };
+})();
+
+/* ==================== ZONA 3: KƏNAR ALT / İÇKİLƏR (Kokteyl, Piva və s.) ==================== */
+const KenarAlt = (() => {
+  const qalan = {};
+  const UREK_SVG =
+    '<svg viewBox="0 0 32 29" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">' +
+    '<defs><linearGradient id="kuG" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#ffa95a"/><stop offset="1" stop-color="#f1650c"/></linearGradient></defs>' +
+    '<path d="M16 28C16 28 2 18.5 2 9.5C2 5 5.4 2 9.2 2C12 2 14.6 3.6 16 6C17.4 3.6 20 2 22.8 2C26.6 2 30 5 30 9.5C30 18.5 16 28 16 28Z" fill="url(#kuG)"/>' +
+    '<ellipse cx="9.5" cy="8" rx="3" ry="2" fill="#fff" opacity=".35"/></svg>';
+
+  const noqte = (el, ox, oy) => {
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const d = cx < innerWidth / 2 ? 1 : -1;
+    return { x: cx + d * ox * r.width, y: r.top + r.height / 2 + oy * r.height, w: r.width };
+  };
+
+  function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
+    const alanUid = String(kimeUid);
+    if (!avatarTap(alanUid)) return;
+
+    // Eyni oyunçuya yeni içki atılanda köhnələr 1 san ərzində solur
+    const now = performance.now();
+    (qalan[alanUid] || []).forEach((sp) => { if (sp.sol0 === null) sp.sol0 = now; });
+
+    const img = document.createElement('img');
+    img.src = cfg.ucanSekil || cfg.sekil;
+    img.alt = '';
+    img.draggable = false;
+    img.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;object-fit:contain;visibility:hidden;';
+    document.body.appendChild(img);
+
+    const sp = { el: img, sol0: null, urek: null };
+    (qalan[alanUid] = qalan[alanUid] || []).push(sp);
+
+    const baslangicMs = (opts.baslangic || 0) * 1000;
+    if (baslangicMs < 500) sesCal(cfg.sesAt);
+
+    let t0 = null, enmeOldu = false, yoxT0 = null;
+    const bitir = () => {
+      if (img.parentNode) img.parentNode.removeChild(img);
+      if (sp.urek && sp.urek.el.parentNode) sp.urek.el.parentNode.removeChild(sp.urek.el);
+      const l = qalan[alanUid];
+      if (l) { const ix = l.indexOf(sp); if (ix >= 0) l.splice(ix, 1); }
+    };
+
+    const kadr = (ts) => {
+      if (t0 === null) t0 = ts - baslangicMs;
+      const ms = ts - t0;
+      if (!img.isConnected) return bitir();
+      if (sp.sol0 === null && ms > 34900) sp.sol0 = ts;
+
+      let alpha = 1;
+      if (sp.sol0 !== null) {
+        alpha = clamp(1 - (ts - sp.sol0) / 1000, 0, 1);
+        if (alpha <= 0) return bitir();
       }
 
-      if (opts.oturmus) {
-        qon(true, false);
-        return;
+      const a = avatarTap(alanUid);
+      if (!a || !gorunur(a)) {
+        img.style.visibility = 'hidden';
+        if (sp.urek) sp.urek.el.style.visibility = 'hidden';
+        if (ms > 4900) { if (yoxT0 === null) yoxT0 = ts; if (ts - yoxT0 > 1500) return bitir(); }
+        return requestAnimationFrame(kadr);
+      }
+      yoxT0 = null;
+
+      const bit = noqte(a, 0.59, 0.26);
+      const g = avatarTap(kimdenUid);
+      const bas = (g && gorunur(g)) ? noqte(g, 0.16, -0.30) : { x: innerWidth / 2, y: innerHeight * 0.65, w: bit.w };
+
+      const s = clamp(ms / 4600, 0, 1);
+      const p = Math.sin(s * Math.PI / 2);
+      const cx = lerp(bas.x, bit.x, p);
+      const cy = lerp(bas.y, bit.y, p);
+
+      const k = clamp((s - 0.6) / 0.4, 0, 1);
+      const w = bit.w * lerp(0.435, 0.348, k);
+      const h = w / (519 / 730);
+
+      img.style.width = w + 'px';
+      img.style.height = h + 'px';
+      img.style.opacity = alpha;
+      img.style.visibility = 'visible';
+      img.style.transform = `translate(${cx - w / 2}px,${cy - h / 2}px)`;
+
+      if (!enmeOldu && ms >= 4900) {
+        enmeOldu = true;
+        sesCal(cfg.sesDus);
+        if ((cfg.urekBonus || 0) > 0) {
+          const he = document.createElement('div');
+          he.innerHTML = UREK_SVG;
+          he.style.cssText = 'position:fixed;left:0;top:0;z-index:100000;pointer-events:none;';
+          document.body.appendChild(he);
+          sp.urek = { el: he, t0: ts };
+        }
       }
 
-      const img = document.createElement('img');
-      img.__no = no;
-      img.dataset.ucur = '1';
-      if (alanUid) {
-        img.setAttribute('data-kat-uid', alanUid);
-        img.setAttribute('data-kat-zona', cfg.zona);
-      }
-      img.src = cfg.sekil;
-      img.alt = '';
-      img.draggable = false;
-      img.style.cssText =
-        `position:fixed;left:0;top:0;z-index:99999;pointer-events:none;` +
-        `width:${boyuk}px;height:${boyuk}px;object-fit:contain;` +
-        `will-change:transform;opacity:1;transform:translate(${g.x - boyuk / 2}px,${g.y - boyuk / 2}px);`;
-      document.body.appendChild(img);
-
-      sesCal(cfg.sesAt);
-
-      let t0 = null;
-      const dur = (cfg.ucusSaniye || zAyar.ucusSaniye) * 1000;
-      const baslangicMs = (opts.baslangic || 0) * 1000;
-
-      function kadr(ts) {
-        if (t0 === null) t0 = ts - baslangicMs;
-        const ms = ts - t0;
-        const p = clamp(ms / dur, 0, 1);
-        const e = easeOutQuad(p);
-        const h = hedef();
-
-        const cx = g.x + (h.x - g.x) * e;
-        const cy = g.y + (h.y - g.y) * e;
-        const scale = 1 - 0.08 * clamp((p - 0.65) / 0.35, 0, 1);
-
-        img.style.transform = `translate(${cx - boyuk / 2}px,${cy - boyuk / 2}px) scale(${scale})`;
-
-        if (p < 1) {
-          requestAnimationFrame(kadr);
+      if (sp.urek) {
+        const q = clamp((ts - sp.urek.t0) / 900, 0, 1);
+        if (q >= 1) {
+          if (sp.urek.el.parentNode) sp.urek.el.parentNode.removeChild(sp.urek.el);
+          sp.urek = null;
         } else {
-          const solurmu = !!img.__solacaq;
-          if (img.parentNode) img.parentNode.removeChild(img);
-          qon(false, solurmu);
+          const uw = bit.w * 0.168;
+          const uy = bit.y - 0.21 * bit.w - 0.30 * bit.w * Math.sin(q * Math.PI / 2);
+          const ue = sp.urek.el;
+          ue.style.width = uw + 'px';
+          ue.style.height = (uw * 29 / 32) + 'px';
+          ue.style.opacity = (q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6) * alpha;
+          ue.style.visibility = 'visible';
+          ue.style.transform = `translate(${bit.x - uw / 2}px,${uy - uw * 29 / 64}px)`;
         }
       }
       requestAnimationFrame(kadr);
-    });
+    };
+    requestAnimationFrame(kadr);
   }
 
-  // ---------------- Firebase Sinxronizasiya ----------------
-  function yaz(hediyyeId, alanUid, gonderenUid, p, paketId) {
-    const uidStr = String(alanUid);
-    goruldu[uidStr + '_' + hediyyeId + '_' + paketId] = true;
+  return { oynat };
+})();
 
-    if (!db) {
-      gozleyenYazilar.push({ hediyyeId, alanUid: uidStr, gonderenUid, p, paketId });
-      return;
+/* ==================== FIREBASE SİNXRONU VƏ GÖNDƏRMƏ ==================== */
+const goruldu = new Set();
+const KATALOG_MAP = Object.fromEntries(HEDIYYE_KATALOQ.map((h) => [h.id, h]));
+
+function gonder(cfg, hedefOyuncu, opts = {}) {
+  const alanUid = hedefOyuncu && hedefOyuncu.uid ? String(hedefOyuncu.uid) : null;
+  if (!alanUid) return Promise.resolve();
+  const gonderenUid = opts.kimdenUid != null ? String(opts.kimdenUid) : menimUid();
+  if (cfg.tip === 'opus' && alanUid === gonderenUid) return Promise.resolve();
+
+  const say = opts.say || 1;
+  const lokal = !!opts.yalnizLokal;
+  let dayandi = false;
+
+  for (let i = 0; i < say; i++) {
+    setTimeout(async () => {
+      if (dayandi) return;
+      const paketId = Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 6);
+
+      // Baş-üstü (Tac, Papaq) və Kənar-alt (Kokteyl) üçün ürək balansını yoxla və çıx
+      if (!lokal && cfg.zona !== 'sekil_ustu') {
+        const ok = await urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0);
+        if (!ok) { dayandi = true; return; }
+      }
+
+      if (cfg.zona === 'bas_ustu') {
+        BasUstu.oynat(cfg, gonderenUid, alanUid);
+        if (!lokal) {
+          set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/basUstu`), {
+            id: cfg.id, kimden: gonderenUid || '', vaxt: serverTimestamp()
+          }).catch(() => {});
+        }
+      } else if (cfg.zona === 'kenar_alt') {
+        KenarAlt.oynat(cfg, gonderenUid, alanUid);
+        if (!lokal) {
+          const yol = `${UCAN_YOL}/${alanUid}/${cfg.id}/${paketId}`;
+          set(ref(rtdb, yol), { id: cfg.id, kimden: gonderenUid || '', vaxt: serverTimestamp() }).catch(() => {});
+          setTimeout(() => remove(ref(rtdb, yol)).catch(() => {}), 7000);
+        }
+      } else {
+        // Şəkil üstü (Gül, Pomidor, Öpüş, Meymun, Begemot, Ördək, Qurbağa, Pinqvin, Topaz)
+        const p = SekilUstu.oynat(cfg, gonderenUid, alanUid) || {};
+        if (!lokal) {
+          goruldu.add(`${alanUid}_${cfg.id}_${paketId}`);
+          set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/${cfg.id}/${paketId}`), {
+            id: paketId, kimden: gonderenUid || '',
+            sekil: p.sekil || 0, rx: p.rx, ry: p.ry, aci: p.aci,
+            vaxt: serverTimestamp()
+          }).catch(() => {});
+
+          if (cfg.tip === 'opus') {
+            setTimeout(() => {
+              if (document.querySelector(`.yer.dolu[data-uid="${alanUid}"]`)) {
+                rtTransaction(ref(rtdb, `${OPUS_YOL}/${alanUid}`), (v) => (Number(v) || 0) + 1, { applyLocally: false }).catch(() => {});
+              }
+            }, 4870);
+          }
+        }
+      }
+    }, i * 380);
+  }
+  return Promise.resolve();
+}
+
+/* -------------------- Canlı Dinləyici (Masadakı bütün oyunçular üçün) -------------------- */
+let ilkOxuma = false;
+onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
+  const data = snap.val() || {};
+  const aktivBasUstu = new Set();
+
+  Object.keys(data).forEach((uid) => {
+    const uNode = data[uid] || {};
+
+    // 1. Baş üstü (Tac, Papaq)
+    if (uNode.basUstu && uNode.basUstu.vaxt) {
+      const b = uNode.basUstu;
+      const cfg = KATALOG_MAP[b.id];
+      const ac = `bas_${uid}_${b.id}_${b.vaxt}`;
+      aktivBasUstu.add(uid);
+      if (cfg && !goruldu.has(ac)) {
+        goruldu.add(ac);
+        const yas = Math.max(0, (serverVaxt() - b.vaxt) / 1000);
+        BasUstu.oynat(cfg, b.kimden, uid, yas >= 5.2 ? { oturmus: true } : { baslangic: yas });
+      }
     }
 
-    const itemRef = db.ref(db.rtdb, `${db.yol}/${uidStr}/${hediyyeId}/${paketId}`);
-    db.set(itemRef, {
-      id: paketId,
-      kimden: gonderenUid ? String(gonderenUid) : '',
-      rx: p.rx,
-      ry: p.ry,
-      vaxt: db.serverTimestamp()
-    }).catch((e) => console.warn('Hədiyyə bazaya yazılmadı:', e));
-  }
+    // 2. Şəkil üstü (bütün tiplər)
+    Object.keys(uNode).forEach((tip) => {
+      if (tip === 'basUstu' || SOLDURMAYANLAR.has(tip)) return;
+      const cfg = KATALOG_MAP[tip];
+      const tNode = uNode[tip];
+      if (!cfg || !tNode || typeof tNode !== 'object') return;
 
-  function bazadanGoster(cfg, uid, paketId, g, deneme, son) {
-    deneme = deneme || 0;
-    const uidStr = String(uid);
-    const kime = avatarTap(uidStr);
-    if (!kime) {
-      if (deneme < 25) setTimeout(() => bazadanGoster(cfg, uidStr, paketId, g, deneme + 1, son), 300);
-      return;
-    }
+      const paketIdler = Object.keys(tNode).sort();
+      const sonId = paketIdler[paketIdler.length - 1];
+      paketIdler.forEach((paketId) => {
+        const g = tNode[paketId];
+        if (!g || !g.vaxt) return;
+        const ac = `${uid}_${tip}_${paketId}`;
+        const yas = Math.max(0, (serverVaxt() - g.vaxt) / 1000);
 
-    const zAyar = ZONA_AYARLARI[cfg.zona] || ZONA_AYARLARI.sekil_ustu;
-    const yas = typeof g.vaxt === 'number' ? Math.max(0, (serverVaxt() - g.vaxt) / 1000) : 0;
-    if (yas >= zAyar.omurSaniye && !son) return;
+        if (paketId !== sonId && yas > 30) {
+          remove(ref(rtdb, `${YAPISAN_YOL}/${uid}/${tip}/${paketId}`)).catch(() => {});
+          return;
+        }
+        if (goruldu.has(ac)) return;
+        goruldu.add(ac);
 
-    const opt = { rx: g.rx, ry: g.ry };
-    if (son && yas >= zAyar.omurSaniye) opt.oturmus = true;
-    else if (yas >= zAyar.ucusSaniye + 0.5) opt.oturmus = true;
-    else opt.baslangic = yas;
-
-    hediyyeUcur(cfg, g.kimden || uidStr, uidStr, opt);
-  }
-
-  function dinle(kataloqMap) {
-    db.onValue(db.ref(db.rtdb, '.info/serverTimeOffset'), (s) => { serverOfset = s.val() || 0; });
-    db.onValue(db.ref(db.rtdb, db.yol), (snap) => {
-      const data = snap.val() || {};
-
-      Object.keys(data).forEach((uid) => {
-        const uNode = data[uid] || {};
-
-        Object.keys(uNode).forEach((hediyyeId) => {
-          const cfg = kataloqMap[hediyyeId];
-          if (!cfg) return; // köhnə ayrıca fayllara (gul, opus, pomidor) toxunmur
-
-          const node = uNode[hediyyeId];
-          if (!node || typeof node !== 'object') return;
-
-          const zAyar = ZONA_AYARLARI[cfg.zona] || ZONA_AYARLARI.sekil_ustu;
-          const paketIdler = Object.keys(node).sort();
-          const sonId = paketIdler[paketIdler.length - 1];
-
-          paketIdler.forEach((paketId) => {
-            const g = node[paketId];
-            if (!g || !g.vaxt) return;
-            const acar = `${uid}_${hediyyeId}_${paketId}`;
-
-            if (paketId !== sonId && typeof g.vaxt === 'number' &&
-                (serverVaxt() - g.vaxt) / 1000 > zAyar.omurSaniye) {
-              db.remove(db.ref(db.rtdb, `${db.yol}/${uid}/${hediyyeId}/${paketId}`)).catch(() => {});
-              return;
-            }
-
-            if (goruldu[acar]) return;
-            goruldu[acar] = true;
-            bazadanGoster(cfg, uid, paketId, g, 0, paketId === sonId);
-          });
+        if (ilkOxuma && yas < 6) {
+          SekilUstu.solsun(uid, { istisnaTip: tip, saniye: 3.0 });
+        }
+        SekilUstu.oynat(cfg, g.kimden, uid, {
+          sekil: g.sekil, rx: g.rx, ry: g.ry, aci: g.aci,
+          oturmus: yas >= 5.5, baslangic: yas
         });
       });
-
-      ilkBazaOxundu = true;
     });
-  }
+  });
 
-  // ---------------- Kataloqdakı Bütün Hədiyyələri Oyuna Qeyd Et ----------------
-  function baslat() {
-    const siyahi = window.HEDIYYE_KATALOQ || [];
-    const kataloqMap = {};
+  // Masadan çıxan oyunçunun baş-üstü tacı/papağı silinsin
+  goruldu.forEach((ac) => {
+    if (ac.startsWith('bas_')) {
+      const uid = ac.split('_')[1];
+      if (!aktivBasUstu.has(uid)) { goruldu.delete(ac); BasUstu.temizleUid(uid); }
+    }
+  });
+  ilkOxuma = true;
+});
 
-    siyahi.forEach((cfg) => {
-      kataloqMap[cfg.id] = cfg;
-      const im = new Image();
-      im.src = cfg.sekil;
-
-      const zAyar = ZONA_AYARLARI[cfg.zona] || ZONA_AYARLARI.sekil_ustu;
-
-      cfg.sekilUstu = (cfg.zona === 'sekil_ustu');
-      cfg.gonder = function (hedefOyuncu, opts) {
-        const uid = hedefOyuncu && hedefOyuncu.uid ? String(hedefOyuncu.uid) : null;
-        if (!uid) return Promise.resolve();
-        const say = (opts && opts.say) || 1;
-        const gonderenUid = (opts && opts.kimdenUid != null) ? opts.kimdenUid : menimUid();
-
-        for (let i = 0; i < say; i++) {
-          setTimeout(() => {
-            const p = {
-              rx: zAyar.sabitX != null ? zAyar.sabitX : rnd(zAyar.minX, zAyar.maxX),
-              ry: zAyar.sabitY != null ? zAyar.sabitY : rnd(zAyar.minY, zAyar.maxY)
-            };
-            const paketId = `${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`;
-            if (!(opts && opts.yalnizLokal)) yaz(cfg.id, uid, gonderenUid, p, paketId);
-            hediyyeUcur(cfg, gonderenUid || uid, uid, p);
-          }, i * 400);
-        }
-        return Promise.resolve();
-      };
-
-      if (typeof window.HediyyeElaveEt === 'function') {
-        window.HediyyeElaveEt(cfg);
-      }
+onValue(ref(rtdb, UCAN_YOL), (snap) => {
+  const data = snap.val() || {};
+  Object.keys(data).forEach((uid) => {
+    const uNode = data[uid] || {};
+    Object.keys(uNode).forEach((tip) => {
+      const cfg = KATALOG_MAP[tip];
+      const tNode = uNode[tip];
+      if (!cfg || !tNode) return;
+      Object.keys(tNode).forEach((paketId) => {
+        const g = tNode[paketId];
+        const ac = `ucan_${uid}_${tip}_${paketId}`;
+        if (!g || !g.vaxt || goruldu.has(ac)) return;
+        goruldu.add(ac);
+        const yas = Math.max(0, (serverVaxt() - g.vaxt) / 1000);
+        if (yas < 6) KenarAlt.oynat(cfg, g.kimden, uid, { baslangic: yas });
+      });
     });
+  });
+});
 
-    Promise.all([
-      import('../../core/firebase.js'),
-      import('../../core/config.js'),
-      import('https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js')
-    ]).then((m) => {
-      db = {
-        rtdb: m[0].rtdb,
-        ref: m[2].ref,
-        set: m[2].set,
-        remove: m[2].remove,
-        onValue: m[2].onValue,
-        serverTimestamp: m[2].serverTimestamp,
-        yol: `masalar/${m[1].MASA_NOMRESI}/hediyyeYapisan`
-      };
-      dinle(kataloqMap);
-
-      while (gozleyenYazilar.length > 0) {
-        const item = gozleyenYazilar.shift();
-        yaz(item.hediyyeId, item.alanUid, item.gonderenUid, item.p, item.paketId);
-      }
-    }).catch((e) => console.warn('Mühərrik Firebase xətası:', e));
+// Oyunçu həqiqətən yer dəyişəndə yapışanları təmizlə
+window.addEventListener('oyuncuYerDeyisdi', (e) => {
+  if (e.detail && e.detail.uid && !e.detail.qorundu) {
+    SekilUstu.temizleUid(e.detail.uid);
+    BasUstu.temizleUid(e.detail.uid);
   }
+});
 
-  baslat();
-})();
+/* ==================== PƏNCƏRƏYƏ QEYDİYYAT ==================== */
+function hamsiniQeydiyyatEt() {
+  HEDIYYE_KATALOQ.forEach((cfg) => {
+    const obyekt = {
+      id: cfg.id,
+      ad: cfg.ad,
+      qiymet: cfg.qiymet,
+      sira: cfg.sira,
+      sekil: cfg.sekil,
+      sekilUstu: cfg.zona === 'sekil_ustu',
+      gonder: (oyuncu, opts) => gonder(cfg, oyuncu, opts)
+    };
+    window.HEDIYYELER = window.HEDIYYELER || {};
+    window.HEDIYYELER[cfg.id] = obyekt;
+    if (typeof window.HediyyeElaveEt === 'function') {
+      window.HediyyeElaveEt(obyekt);
+    } else {
+      (window.HediyyelerBaza = window.HediyyelerBaza || []).push(obyekt);
+    }
+  });
+}
+
+if (typeof window.HediyyeElaveEt === 'function') {
+  hamsiniQeydiyyatEt();
+} else {
+  hamsiniQeydiyyatEt();
+  let cehd = 0;
+  const iv = setInterval(() => {
+    if (typeof window.HediyyeElaveEt === 'function') {
+      HEDIYYE_KATALOQ.forEach((cfg) => window.HediyyeElaveEt(window.HEDIYYELER[cfg.id]));
+      clearInterval(iv);
+    } else if (++cehd > 50) clearInterval(iv);
+  }, 200);
+}
