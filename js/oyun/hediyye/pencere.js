@@ -65,7 +65,8 @@
         "./ordek.js",
         "./pinqvin.js",
         "./ciyelek.js",
-        "./qurbaga.js"
+        "./qurbaga.js",
+        "./koktel.js"
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
         import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
