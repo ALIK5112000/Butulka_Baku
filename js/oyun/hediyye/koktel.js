@@ -18,7 +18,7 @@
     ad: 'Kokteyl',
     baha: 2,
     qiymet: 2,
-    sira: 19,
+    sira: 3,                                      // siyahıda başa yaxın (sonda olsa aşağı sürüşdürmək lazım olur)
     sekil: 'images/hediyye/koktel_pencere.png',   // HƏDİYYƏ PƏNCƏRƏSİ (999+ ilə)
     sekiller: ['images/hediyye/koktel.png'],      // UÇAN (999+ siz)
     sesAt: 'sesler/koktel_dusme.mp3',
@@ -54,7 +54,18 @@
   function toplamMs() { return (KOKTEL.uçuşSaniye + KOKTEL.qalmaSaniye + KOKTEL.solmaSaniye) * 1000; }
 
   // şəkilləri əvvəlcədən yüklə
-  [KOKTEL.sekil].concat(KOKTEL.sekiller).forEach(function (s) { var im = new Image(); im.src = s; });
+  KOKTEL.sekiller.forEach(function (s) { var im = new Image(); im.src = s; });
+
+  // pəncərə şəkli tapılmasa (fayl adı/qovluq səhvi), uçan şəklə keç ki, boş qalmasın
+  (function () {
+    var test = new Image();
+    test.onerror = function () {
+      console.warn('Kokteyl: pəncərə şəkli tapılmadı:', KOKTEL.sekil, '→ koktel.png istifadə olunur');
+      KOKTEL.sekil = KOKTEL.sekiller[0];
+      if (typeof window.HediyyeElaveEt === 'function') window.HediyyeElaveEt(KOKTEL);
+    };
+    test.src = KOKTEL.sekil;
+  })();
 
   function sesCal(src) {
     if (!src) return;
