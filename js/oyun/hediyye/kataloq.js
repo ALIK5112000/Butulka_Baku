@@ -12,7 +12,7 @@ export const HEDIYYE_KATALOQ = [
     sesDus: 'sesler/tac_dusme.mp3'
   },
 
-  // ==================== 2. KƏNAR ALT / İÇKİLƏR (Kokteyl, Viski və s.) ====================
+  // ==================== 2. KƏNAR ALT / İÇKİLƏR (Kokteyl, Viski, Çay və s.) ====================
   {
     id: 'koktel',
     ad: 'Kokteyl',
@@ -39,6 +39,19 @@ export const HEDIYYE_KATALOQ = [
     ucanSekil: 'images/hediyye/viski.png',
     sesAt: 'sesler/viski_ucus.mp3',
     sesDus: 'sesler/viski_dusme.mp3'
+  },
+  {
+    id: 'cay',
+    ad: 'Çay',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 5,
+    sekil: 'images/hediyye/Cay.png',
+    ucanSekil: 'images/hediyye/Cay.png',
+    sesAt: 'sesler/cay.mp3',
+    sesDus: 'sesler/cay_dusme.mp3'
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
