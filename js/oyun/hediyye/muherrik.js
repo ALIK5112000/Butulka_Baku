@@ -20,8 +20,17 @@ const rnd   = (a, b) => a + Math.random() * (b - a);
 
 let serverOfset = 0;
 let atilmaSayi = 0;
+let paketSaygaci = 0;
 const serverVaxt = () => Date.now() + serverOfset;
 onValue(ref(rtdb, '.info/serverTimeOffset'), (s) => { serverOfset = Number(s.val()) || 0; });
+
+function yeniPaketId(onEk = '') {
+  paketSaygaci = (paketSaygaci + 1) % 1000000;
+  const vaxt = Date.now().toString(36);
+  const say = paketSaygaci.toString(36).padStart(4, '0');
+  const rndStr = Math.random().toString(36).slice(2, 7);
+  return `${onEk}${vaxt}_${say}_${rndStr}`;
+}
 
 /* ==================== SƏS VƏ ŞƏKİL KEŞİ ==================== */
 const sesKes = {};
@@ -165,7 +174,7 @@ const merkez = (el) => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, r };
 };
 
-/* ==================== ÜRƏK (FIRESTORE) ƏMƏLİYYATLARI ==================== */
+/* ==================== ÜRƏK (FIRESTORE) ƏMƏLİYYATLARI (NÖVBƏLİ) ==================== */
 function menimUid() {
   try {
     const me = typeof cariOyuncu === 'function' ? cariOyuncu() : null;
@@ -175,50 +184,70 @@ function menimUid() {
   } catch (e) { return null; }
 }
 
+const userDocKesh = new Map();
 async function userDocTap(uid) {
   const s = String(uid);
+  if (userDocKesh.has(s)) return userDocKesh.get(s);
+
   const birbasa = doc(fsdb, 'users', s);
   const snap = await getDoc(birbasa);
-  if (snap.exists()) return birbasa;
+  if (snap.exists()) {
+    userDocKesh.set(s, birbasa);
+    return birbasa;
+  }
   const q1 = await getDocs(query(collection(fsdb, 'users'), where('uid', '==', s)));
-  if (!q1.empty) return q1.docs[0].ref;
+  if (!q1.empty) {
+    userDocKesh.set(s, q1.docs[0].ref);
+    return q1.docs[0].ref;
+  }
   if (!isNaN(Number(s))) {
     const q2 = await getDocs(query(collection(fsdb, 'users'), where('uid', '==', Number(s))));
-    if (!q2.empty) return q2.docs[0].ref;
+    if (!q2.empty) {
+      userDocKesh.set(s, q2.docs[0].ref);
+      return q2.docs[0].ref;
+    }
   }
+  userDocKesh.set(s, birbasa);
   return birbasa;
 }
 
-async function urekEmeliyyat(gonderenUid, alanUid, cixan, gelen) {
-  if (!cixan && !gelen) return true;
-  if (!gonderenUid) { toast('İstifadəçi tapılmadı'); return false; }
+let urekNovbe = Promise.resolve();
+function urekEmeliyyat(gonderenUid, alanUid, cixan, gelen) {
+  if (!cixan && !gelen) return Promise.resolve(true);
+  if (!gonderenUid) { toast('İstifadəçi tapılmadı'); return Promise.resolve(false); }
 
-  const sRef = await userDocTap(gonderenUid);
-  const aRef = gelen > 0 ? await userDocTap(alanUid) : null;
-  const ozune = sRef.id === (aRef && aRef.id);
+  const is = async () => {
+    const sRef = await userDocTap(gonderenUid);
+    const aRef = gelen > 0 ? await userDocTap(alanUid) : null;
+    const ozune = sRef.id === (aRef && aRef.id);
 
-  try {
-    await fsTransaction(fsdb, async (tx) => {
-      const sSnap = await tx.get(sRef);
-      if (!sSnap.exists()) throw new Error('GONDEREN_YOX');
-      const balans = Number((sSnap.data() || {}).hearts) || 0;
-      if (balans < cixan) throw new Error('YETERSIZ');
+    try {
+      await fsTransaction(fsdb, async (tx) => {
+        const sSnap = await tx.get(sRef);
+        if (!sSnap.exists()) throw new Error('GONDEREN_YOX');
+        const balans = Number((sSnap.data() || {}).hearts) || 0;
+        if (balans < cixan) throw new Error('YETERSIZ');
 
-      if (ozune) {
-        tx.update(sRef, { hearts: increment((gelen || 0) - cixan) });
-        return;
-      }
-      tx.update(sRef, { hearts: increment(-cixan) });
-      if (aRef && gelen > 0) {
-        tx.update(aRef, { hearts: increment(gelen) });
-      }
-    });
-    return true;
-  } catch (e) {
-    if (e && e.message === 'YETERSIZ') toast('Kifayət qədər ürəyiniz yoxdur');
-    else toast('Göndərilmədi: ' + ((e && (e.code || e.message)) || 'xəta'));
-    return false;
-  }
+        if (ozune) {
+          tx.update(sRef, { hearts: increment((gelen || 0) - cixan) });
+          return;
+        }
+        tx.update(sRef, { hearts: increment(-cixan) });
+        if (aRef && gelen > 0) {
+          tx.update(aRef, { hearts: increment(gelen) });
+        }
+      });
+      return true;
+    } catch (e) {
+      if (e && e.message === 'YETERSIZ') toast('Kifayət qədər ürəyiniz yoxdur');
+      else toast('Göndərilmədi: ' + ((e && (e.code || e.message)) || 'xəta'));
+      return false;
+    }
+  };
+
+  const netice = urekNovbe.then(is, is);
+  urekNovbe = netice.catch(() => false);
+  return netice;
 }
 
 /* ==================== ZONA 1: BAŞ ÜSTÜ (Tac, Papaq və s.) ==================== */
@@ -307,7 +336,7 @@ const BasUstu = (() => {
       }
     } else if (!document.querySelector(`.yer.dolu[data-uid="${h.uid}"]`)) {
       h.yok += dt;
-      if (h.yok > 1) { h.olu = true; return; }
+      if (h.yok > 1.2) { h.olu = true; return; }
     }
 
     if (!h.s1 && t >= 0.20) { h.s1 = true; sesCal(h.cfg.sesAt); }
@@ -343,7 +372,7 @@ const BasUstu = (() => {
         while (h.burstAcc >= 1) { h.burstAcc--; dogur(h, x, y, k, 30, 60, 0.55, 40 * k); }
       }
       if (h.fadeBaslat != null && t > h.fadeBaslat) {
-        alpha = Math.max(0, 1 - (t - h.fadeBaslat) / 1.0);
+        alpha = Math.max(0, 1 - (t - h.fadeBaslat) / 0.9);
       }
       if (alpha <= 0 && !h.ulduzlar.length) { h.olu = true; return; }
     }
@@ -367,7 +396,7 @@ const BasUstu = (() => {
   }
 
   function dongu(now) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     for (let i = aktiv.length - 1; i >= 0; i--) {
@@ -392,7 +421,7 @@ const BasUstu = (() => {
 
     aktiv.forEach((o) => {
       if (o.uid === String(kimeUid) && o.fadeBaslat == null) {
-        o.fadeBaslat = Math.max(o.t, 4.95) + 0.4;
+        o.fadeBaslat = Math.max(o.t, 4.95) + 0.35;
       }
     });
 
@@ -453,12 +482,12 @@ const SekilUstu = (() => {
 
   function solsun(uid, opts = {}) {
     const s = String(uid);
-    const { istisnaTip = null, yalnizTip = null, saniye = 1.8, sonuSaxla = false } = opts;
+    const { istisnaTip = null, yalnizTip = null, saniye = 1.8, sonuSaxla = false, istisnaEl = null } = opts;
 
     const list = document.querySelectorAll(`[data-yapisan-uid="${s}"]`);
     const aktiv = [];
     list.forEach((el) => {
-      if (el.__solur || el.__solacaq) return;
+      if (el === istisnaEl || el.__solur || el.__solacaq) return;
       const tip = el.dataset.hediyyeId;
       if (istisnaTip && tip === istisnaTip) return;
       if (yalnizTip && tip !== yalnizTip) return;
@@ -510,8 +539,7 @@ const SekilUstu = (() => {
 
   function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
     const alanUid = String(kimeUid);
-    const ilkHedef = avatarTap(alanUid);
-    if (!ilkHedef) return null;
+    const ilkHedef = avatarTap(alanUid) || document.body;
 
     const no = ++atilmaSayi;
     const tip = cfg.tip || 'firlanan';
@@ -529,11 +557,11 @@ const SekilUstu = (() => {
     const ucusUstu = cfg.ucusUstu || 2;
     const baslangicMs = (opts.baslangic || 0) * 1000;
 
+    const gElAnlik = avatarTap(kimdenUid);
+    const sabitBaslangic = gElAnlik ? merkez(gElAnlik) : { x: innerWidth * 0.85, y: innerHeight * 0.4, w: 60, h: 60 };
+
     sekilOlcu(ucanSrc, (mUcan) => {
       sekilOlcu(qonmusSrc, (mQon) => {
-        const gEl = avatarTap(kimdenUid);
-        const g = gEl ? merkez(gEl) : { x: innerWidth * 0.85, y: innerHeight * 0.4, w: 60, h: 60 };
-
         const olcuYerlestir = (el, m, fotoEn, X, Y, aci, olcek, sahe) => {
           if (tip === 'duz' || tip === 'opus') {
             const w = fotoEn * olcek;
@@ -554,7 +582,8 @@ const SekilUstu = (() => {
         };
 
         const qon = (solurmu) => {
-          const hEl = avatarTap(alanUid) || ilkHedef;
+          const hEl = avatarTap(alanUid);
+          if (!hEl || !gorunur(hEl)) return;
           const r = hEl.getBoundingClientRect();
           const yer = document.createElement('img');
           yer.src = qonmusSrc;
@@ -580,7 +609,7 @@ const SekilUstu = (() => {
           if (solurmu) {
             tekSoldur(yer, 3.0);
           } else {
-            solsun(alanUid, { istisnaTip: cfg.id, saniye: 3.0 });
+            solsun(alanUid, { istisnaTip: cfg.id, saniye: 3.0, istisnaEl: yer });
             if (tip === 'opus') {
               solmaPlanla(alanUid, 'opus');
               const hamisi = [...document.querySelectorAll(`[data-yapisan-uid="${alanUid}"][data-hediyye-id="opus"]`)]
@@ -615,18 +644,33 @@ const SekilUstu = (() => {
         }
 
         let t0 = null;
+        let sonHr = ilkHedef && ilkHedef.getBoundingClientRect ? ilkHedef.getBoundingClientRect() : null;
+
         const kadr = (ts) => {
+          if (!img.isConnected) return;
           if (t0 === null) t0 = ts - baslangicMs;
           const ms = ts - t0;
           const tau = clamp(ms / ucusMs, 0, 1);
           const p = 1 - Math.pow(1 - tau, ucusUstu);
 
-          const hEl = avatarTap(alanUid) || ilkHedef;
-          const hr = hEl.getBoundingClientRect();
-          const hx = hr.left + hr.width * rx;
-          const hy = hr.top + hr.height * ry;
-          const x = lerp(g.x, hx, p);
-          const y = lerp(g.y, hy, p);
+          const hEl = avatarTap(alanUid);
+          if (hEl && gorunur(hEl)) {
+            sonHr = hEl.getBoundingClientRect();
+            img.style.visibility = 'visible';
+          } else if (!sonHr) {
+            img.style.visibility = 'hidden';
+          }
+
+          if (!sonHr) {
+            if (tau < 1) return requestAnimationFrame(kadr);
+            if (img.parentNode) img.parentNode.removeChild(img);
+            return;
+          }
+
+          const hx = sonHr.left + sonHr.width * rx;
+          const hy = sonHr.top + sonHr.height * ry;
+          const x = lerp(sabitBaslangic.x, hx, p);
+          const y = lerp(sabitBaslangic.y, hy, p);
 
           let sc;
           if (tip === 'opus') {
@@ -641,7 +685,7 @@ const SekilUstu = (() => {
             sc = pop * (1 - (1 - (cfg.sonOlcek || 0.70)) * k);
           }
 
-          olcuYerlestir(img, mUcan, hr.width, x, y, lerp(basAci, sonAci, tip === 'opus' ? tau : p), sc, 0.122);
+          olcuYerlestir(img, mUcan, sonHr.width, x, y, lerp(basAci, sonAci, tip === 'opus' ? tau : p), sc, 0.122);
 
           if (tau < 1) {
             requestAnimationFrame(kadr);
@@ -662,7 +706,6 @@ const SekilUstu = (() => {
 })();
 
 /* ==================== ZONA 3: KƏNAR ALT / İÇKİLƏR (Kokteyl, Viski, Süd, Şərab, Kofe, Çay) ==================== */
-// Öz-özünə HEÇ VAXT solmur. Yalnız həmin zonaya yeni içki gələndə əvvəlki solur.
 const KenarAlt = (() => {
   const qalan = {};
   const UREK_SVG =
@@ -680,11 +723,13 @@ const KenarAlt = (() => {
 
   function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
     const alanUid = String(kimeUid);
-    if (!avatarTap(alanUid)) return;
+    const ilkHedef = avatarTap(alanUid);
+    if (!ilkHedef) return;
 
-    // Yalnız eyni zonaya yeni hədiyyə atılanda köhnə 1 san ərzində solsun
     const now = performance.now();
-    (qalan[alanUid] || []).forEach((sp) => { if (sp.sol0 === null) sp.sol0 = now; });
+    (qalan[alanUid] || []).forEach((sp) => {
+      if (sp !== yeniSp && sp.sol0 === null) sp.sol0 = now;
+    });
 
     const dolmaVar = cfg.effekt === 'dolma' && !!cfg.bosSekil;
     const ucanSrc = cfg.ucanSekil || cfg.sekil;
@@ -710,47 +755,57 @@ const KenarAlt = (() => {
     wrap.appendChild(img);
     document.body.appendChild(wrap);
 
-    const sp = { el: wrap, sol0: null, urek: null, olu: false };
-    (qalan[alanUid] = qalan[alanUid] || []).push(sp);
+    const yeniSp = { el: wrap, sol0: null, urek: null, olu: false };
+    (qalan[alanUid] || []).forEach((sp) => {
+      if (sp.sol0 === null) sp.sol0 = now;
+    });
+    (qalan[alanUid] = qalan[alanUid] || []).push(yeniSp);
+
+    const g = avatarTap(kimdenUid);
+    const sabitBas = (g && gorunur(g)) ? noqte(g, 0.16, -0.30) : { x: innerWidth / 2, y: innerHeight * 0.65 };
 
     const baslangicMs = opts.oturmus ? 6000 : (opts.baslangic || 0) * 1000;
     if (baslangicMs < 500 && !opts.oturmus) sesCal(cfg.sesAt);
 
     let t0 = null, enmeOldu = opts.oturmus || false;
+    let sonAr = gorunur(ilkHedef) ? ilkHedef.getBoundingClientRect() : null;
+
     const bitir = () => {
-      sp.olu = true;
+      yeniSp.olu = true;
       if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
-      if (sp.urek && sp.urek.el.parentNode) sp.urek.el.parentNode.removeChild(sp.urek.el);
+      if (yeniSp.urek && yeniSp.urek.el.parentNode) yeniSp.urek.el.parentNode.removeChild(yeniSp.urek.el);
       const l = qalan[alanUid];
-      if (l) { const ix = l.indexOf(sp); if (ix >= 0) l.splice(ix, 1); }
+      if (l) { const ix = l.indexOf(yeniSp); if (ix >= 0) l.splice(ix, 1); }
     };
 
     sekilOlcu(ucanSrc, () => {});
 
     const kadr = (ts) => {
-      if (sp.olu || !wrap.isConnected) return bitir();
+      if (yeniSp.olu || !wrap.isConnected) return bitir();
       if (t0 === null) t0 = ts - baslangicMs;
       const ms = ts - t0;
 
-      // Oyunçu masadan çıxıbsa təmizlə
-      if (!document.querySelector(`.yer.dolu[data-uid="${alanUid}"]`)) return bitir();
+      if (!document.querySelector(`.yer.dolu[data-uid="${alanUid}"]`) && !document.querySelector(`.orta[data-uid="${alanUid}"]`)) {
+        return bitir();
+      }
 
       let alpha = 1;
-      if (sp.sol0 !== null) {
-        alpha = clamp(1 - (ts - sp.sol0) / 1000, 0, 1);
+      if (yeniSp.sol0 !== null) {
+        alpha = clamp(1 - (ts - yeniSp.sol0) / 1000, 0, 1);
         if (alpha <= 0) return bitir();
       }
 
       const a = avatarTap(alanUid);
-      if (!a || !gorunur(a)) {
+      if (a && gorunur(a)) {
+        sonAr = a.getBoundingClientRect();
+      } else if (!sonAr) {
         wrap.style.visibility = 'hidden';
-        if (sp.urek) sp.urek.el.style.visibility = 'hidden';
+        if (yeniSp.urek) yeniSp.urek.el.style.visibility = 'hidden';
         return requestAnimationFrame(kadr);
       }
 
-      const ar = a.getBoundingClientRect();
-      const avW = ar.width;
-      const avH = ar.height;
+      const avW = sonAr.width;
+      const avH = sonAr.height;
 
       const m = olcuKesh[ucanSrc];
       const nisbet = (m && m.hazir && m.nw && m.nh)
@@ -760,13 +815,10 @@ const KenarAlt = (() => {
       const gorunenW = (m && m.hazir && m.bw) ? m.bw : 0.72;
       const altBosluq = (m && m.hazir) ? (1 - m.maxY) : 0.05;
 
-      // Şəkillərdən birəbir ölçülən standart boy:
-      // Süd stəkanı = 0.62, Şərab = 0.71, Kofe = 0.55 (kataloqda boy verilməyibsə 0.62)
       const hedefBoy = cfg.boy || 0.62;
       let h = (avH * hedefBoy) / gorunenH;
       let w = h * nisbet;
 
-      // Çox enli obyektlər (məsələn çay nəlbəkisi) avatarın yanından həddən artıq daşmasın
       if (w * gorunenW > avW * 0.56) {
         w = (avW * 0.56) / gorunenW;
         h = w / nisbet;
@@ -779,19 +831,13 @@ const KenarAlt = (() => {
       w *= miqyas;
       h *= miqyas;
 
-      // Bitiş nöqtəsi: içkinin görünən alt kənarı avatarın aşağı kənarı ilə düz eyni xətdə (bottom = ar.bottom + 0.01*avH),
-      // mərkəzi isə avatarın sağ kənarında (ar.left + avW * 1.07) dayanır.
-      const sonX = ar.left + avW * (cfg.ofsetX ?? 1.07);
-      const sonAltY = ar.bottom + avH * (cfg.ofsetY ?? 0.015);
+      const sonX = sonAr.left + avW * (cfg.ofsetX ?? 1.07);
+      const sonAltY = sonAr.bottom + avH * (cfg.ofsetY ?? 0.015);
       const sonY = sonAltY - h * (1 - altBosluq) + h / 2;
 
-      const g = avatarTap(kimdenUid);
-      const bas = (g && gorunur(g)) ? noqte(g, 0.16, -0.30) : { x: innerWidth / 2, y: innerHeight * 0.65 };
+      const cx = lerp(sabitBas.x, sonX, p);
+      const cy = lerp(sabitBas.y, sonY, p);
 
-      const cx = lerp(bas.x, sonX, p);
-      const cy = lerp(bas.y, sonY, p);
-
-      // Dolma effekti: yalnız içkinin görünən hissəsi üzrə aşağıdan yuxarıya dolur
       if (dolmaVar) {
         const dolma = clamp((s - 0.30) / 0.70, 0, 1);
         const y0 = (m && m.hazir) ? m.minY : 0.06;
@@ -816,19 +862,19 @@ const KenarAlt = (() => {
           he.innerHTML = UREK_SVG;
           he.style.cssText = 'position:fixed;left:0;top:0;z-index:100000;pointer-events:none;';
           document.body.appendChild(he);
-          sp.urek = { el: he, t0: ts };
+          yeniSp.urek = { el: he, t0: ts };
         }
       }
 
-      if (sp.urek) {
-        const q = clamp((ts - sp.urek.t0) / 900, 0, 1);
+      if (yeniSp.urek) {
+        const q = clamp((ts - yeniSp.urek.t0) / 900, 0, 1);
         if (q >= 1) {
-          if (sp.urek.el.parentNode) sp.urek.el.parentNode.removeChild(sp.urek.el);
-          sp.urek = null;
+          if (yeniSp.urek.el.parentNode) yeniSp.urek.el.parentNode.removeChild(yeniSp.urek.el);
+          yeniSp.urek = null;
         } else {
           const uw = avW * 0.18;
           const uy = (sonY - h * 0.35) - 0.30 * avW * Math.sin(q * Math.PI / 2);
-          const ue = sp.urek.el;
+          const ue = yeniSp.urek.el;
           ue.style.width = uw + 'px';
           ue.style.height = (uw * 29 / 32) + 'px';
           ue.style.opacity = (q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6) * alpha;
@@ -867,28 +913,49 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
   for (let i = 0; i < say; i++) {
     const isheSal = () => {
       if (dayandi) return;
-      const paketId = Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 6);
 
       if (cfg.zona === 'bas_ustu') {
-        goruldu.forEach((k) => { if (k.startsWith(`bas_${alanUid}_`)) goruldu.delete(k); });
-        goruldu.add(`bas_${alanUid}_${paketId}`);
+        const paketId = yeniPaketId('b_');
+        const ac = `bas_${alanUid}_${paketId}`;
+        goruldu.add(ac);
         BasUstu.oynat(cfg, gonderenUid, alanUid);
         if (!lokal) {
           set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/basUstu`), {
             id: cfg.id, paketId, kimden: gonderenUid || '', vaxt: serverTimestamp()
           }).catch(() => {});
         }
+        if (!lokal) {
+          urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
+            if (!ok) {
+              dayandi = true;
+              BasUstu.temizleUid(alanUid);
+              remove(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/basUstu`)).catch(() => {});
+            }
+          });
+        }
       } else if (cfg.zona === 'kenar_alt') {
-        goruldu.forEach((k) => { if (k.startsWith(`kenar_${alanUid}_`)) goruldu.delete(k); });
-        goruldu.add(`kenar_${alanUid}_${paketId}`);
+        const paketId = yeniPaketId('k_');
+        const ac = `kenar_${alanUid}_${paketId}`;
+        goruldu.add(ac);
         KenarAlt.oynat(cfg, gonderenUid, alanUid);
         if (!lokal) {
           set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/kenarAlt`), {
             id: cfg.id, paketId, kimden: gonderenUid || '', vaxt: serverTimestamp()
           }).catch(() => {});
         }
+        if (!lokal) {
+          urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
+            if (!ok) {
+              dayandi = true;
+              KenarAlt.temizleUid(alanUid);
+              remove(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/kenarAlt`)).catch(() => {});
+            }
+          });
+        }
       } else {
-        goruldu.add(`${alanUid}_${cfg.id}_${paketId}`);
+        const paketId = yeniPaketId('s_');
+        const ac = `${alanUid}_${cfg.id}_${paketId}`;
+        goruldu.add(ac);
         const p = SekilUstu.oynat(cfg, gonderenUid, alanUid) || {};
         if (!lokal) {
           set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/${cfg.id}/${paketId}`), {
@@ -906,25 +973,10 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
           }
         }
       }
-
-      if (!lokal && cfg.zona !== 'sekil_ustu') {
-        urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
-          if (!ok) {
-            dayandi = true;
-            if (cfg.zona === 'bas_ustu') {
-              BasUstu.temizleUid(alanUid);
-              remove(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/basUstu`)).catch(() => {});
-            } else if (cfg.zona === 'kenar_alt') {
-              KenarAlt.temizleUid(alanUid);
-              remove(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/kenarAlt`)).catch(() => {});
-            }
-          }
-        });
-      }
     };
 
     if (i === 0) isheSal();
-    else setTimeout(isheSal, i * 380);
+    else setTimeout(isheSal, i * 240);
   }
   return Promise.resolve();
 }
