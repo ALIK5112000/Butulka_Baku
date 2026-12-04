@@ -814,15 +814,11 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
   let dayandi = false;
 
   for (let i = 0; i < say; i++) {
-    setTimeout(async () => {
+    const isheSal = () => {
       if (dayandi) return;
       const paketId = Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 6);
 
-      if (!lokal && cfg.zona !== 'sekil_ustu') {
-        const ok = await urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0);
-        if (!ok) { dayandi = true; return; }
-      }
-
+      // 1. Dərhal animasiyanı başlat və RTDB-yə göndər (0 gecikmə)
       if (cfg.zona === 'bas_ustu') {
         goruldu.forEach((k) => { if (k.startsWith(`bas_${alanUid}_`)) goruldu.delete(k); });
         goruldu.add(`bas_${alanUid}_${paketId}`);
@@ -860,7 +856,26 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
           }
         }
       }
-    }, i * 380);
+
+      // 2. Arxa planda ürək əməliyyatını icra et; uğursuz olarsa geri al
+      if (!lokal && cfg.zona !== 'sekil_ustu') {
+        urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
+          if (!ok) {
+            dayandi = true;
+            if (cfg.zona === 'bas_ustu') {
+              BasUstu.temizleUid(alanUid);
+              remove(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/basUstu`)).catch(() => {});
+            } else if (cfg.zona === 'kenar_alt') {
+              KenarAlt.temizleUid(alanUid);
+              remove(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/kenarAlt`)).catch(() => {});
+            }
+          }
+        });
+      }
+    };
+
+    if (i === 0) isheSal();
+    else setTimeout(isheSal, i * 380);
   }
   return Promise.resolve();
 }
