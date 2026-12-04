@@ -54,7 +54,6 @@
                 const bw = maxX - minX + 1;
                 const bh = maxY - minY + 1;
 
-                // Kənarlarda 6%-dən çox boşluq varsa kəsib böyüt
                 if (bw < nw * 0.94 || bh < nh * 0.94) {
                     const out = document.createElement('canvas');
                     out.width = bw;
@@ -71,7 +70,49 @@
         im.src = src;
     }
 
-    // Yeni hədiyyələrin (həm xüsusi faylların, həm də kataloq/mühərrikin) qeydiyyatı
+    // Hər barmaq (pointerId) üçün aktiv basılı saxlama vəziyyəti
+    const aktivBarmaqlar = new Map();
+    const DAVAMLI_GECIKME_MS = 260;
+    const DAVAMLI_ARALIQ_MS = 240;
+
+    function birHediyyeGonder(hediyye) {
+        if (!hediyye || !window.SecilmisHediyyeOyuncu) return;
+        if (typeof hediyye.gonder === 'function') {
+            hediyye.gonder(window.SecilmisHediyyeOyuncu, {
+                say: 1,
+                rejim: 'auto'
+            });
+        }
+    }
+
+    function barmaqTemizle(pointerId, tetikleKlik = false) {
+        const state = aktivBarmaqlar.get(pointerId);
+        if (!state) return;
+        aktivBarmaqlar.delete(pointerId);
+
+        if (state.baslangicTimer) {
+            clearTimeout(state.baslangicTimer);
+            state.baslangicTimer = null;
+        }
+        if (state.tekrarTimer) {
+            clearInterval(state.tekrarTimer);
+            state.tekrarTimer = null;
+        }
+        if (state.itemEl) {
+            state.itemEl.classList.remove('basili-aktiv');
+        }
+
+        if (tetikleKlik && !state.davamliBasladi && state.hediyye) {
+            birHediyyeGonder(state.hediyye);
+        }
+    }
+
+    function butunBarmaqlariTemizle() {
+        const ids = Array.from(aktivBarmaqlar.keys());
+        ids.forEach((id) => barmaqTemizle(id, false));
+    }
+
+    // Yeni hədiyyələrin qeydiyyatı
     window.HediyyeElaveEt = function (hediyyeObyekti) {
         const movcudIndex = window.HediyyelerBaza.findIndex(h => h.id === hediyyeObyekti.id);
         if (movcudIndex > -1) {
@@ -84,7 +125,6 @@
         }
     };
 
-    // Yalnız xüsusi sistem faylları + mərkəzi mühərrik yüklənir
     const HEDIYYE_FAYLLARI = [
         "./klip.js",
         "./mahni.js",
@@ -94,7 +134,6 @@
         import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
     });
 
-    // Dizayn (CSS)
     function stilleriElaveEt() {
         if (document.getElementById('hediyye-pencere-css')) return;
         const style = document.createElement('style');
@@ -115,6 +154,8 @@
                 box-shadow: 0 2px 6px rgba(0,0,0,0.16);
                 font-family: Roboto, Arial, sans-serif;
                 user-select: none;
+                -webkit-user-select: none;
+                touch-action: manipulation;
             }
             .hediyye-ust-sol {
                 display: flex;
@@ -186,6 +227,8 @@
                 box-sizing: border-box;
                 font-family: Roboto, Arial, sans-serif;
                 user-select: none;
+                -webkit-user-select: none;
+                -webkit-touch-callout: none;
                 overflow: hidden;
             }
 
@@ -197,6 +240,7 @@
                 grid-template-columns: repeat(5, 1fr);
                 gap: 2.2vw 1.2vw;
                 align-content: start;
+                touch-action: pan-y;
             }
             .hediyye-item {
                 display: flex;
@@ -207,8 +251,10 @@
                 padding: 0.8vw 0.4vw;
                 border-radius: 2vw;
                 transition: transform 0.1s ease, background 0.1s ease;
+                touch-action: none;
             }
-            .hediyye-item:active {
+            .hediyye-item:active,
+            .hediyye-item.basili-aktiv {
                 transform: scale(0.92);
                 background: #f3f3f3;
             }
@@ -219,6 +265,7 @@
                 max-height: 56px;
                 object-fit: contain;
                 margin-bottom: 0.8vw;
+                pointer-events: none;
             }
             .hediyye-qiymet {
                 display: flex;
@@ -227,6 +274,7 @@
                 font-size: 3.2vw;
                 font-weight: 700;
                 color: #222;
+                pointer-events: none;
             }
             .hediyye-urek {
                 width: 3.6vw;
@@ -347,6 +395,7 @@
     }
 
     function hediyyeSiyahisiniCek() {
+        butunBarmaqlariTemizle();
         const grid = document.getElementById('hediyye-grid-list');
         if (!grid) return;
         grid.innerHTML = '';
@@ -384,19 +433,81 @@
             item.appendChild(img);
             item.appendChild(qiymetDiv);
 
-            item.addEventListener('click', (e) => {
+            item.addEventListener('pointerdown', (e) => {
                 e.stopPropagation();
+                if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
                 if (!window.SecilmisHediyyeOyuncu) return;
-                if (typeof hediyye.gonder === 'function') {
-                    hediyye.gonder(window.SecilmisHediyyeOyuncu, {
-                        say: 1,
-                        rejim: 'auto'
-                    });
+
+                const pid = e.pointerId != null ? e.pointerId : 'mouse';
+                barmaqTemizle(pid, false);
+
+                item.classList.add('basili-aktiv');
+
+                const state = {
+                    hediyye,
+                    itemEl: item,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    davamliBasladi: false,
+                    baslangicTimer: null,
+                    tekrarTimer: null
+                };
+
+                state.baslangicTimer = setTimeout(() => {
+                    if (!aktivBarmaqlar.has(pid) || !window.SecilmisHediyyeOyuncu) return;
+                    state.davamliBasladi = true;
+                    birHediyyeGonder(hediyye);
+                    state.tekrarTimer = setInterval(() => {
+                        if (!aktivBarmaqlar.has(pid) || !window.SecilmisHediyyeOyuncu) {
+                            barmaqTemizle(pid, false);
+                            return;
+                        }
+                        birHediyyeGonder(hediyye);
+                    }, DAVAMLI_ARALIQ_MS);
+                }, DAVAMLI_GECIKME_MS);
+
+                aktivBarmaqlar.set(pid, state);
+            });
+
+            item.addEventListener('pointermove', (e) => {
+                const pid = e.pointerId != null ? e.pointerId : 'mouse';
+                const state = aktivBarmaqlar.get(pid);
+                if (!state) return;
+                const dx = Math.abs((e.clientX || 0) - state.startX);
+                const dy = Math.abs((e.clientY || 0) - state.startY);
+                if (dx > 16 || dy > 16) {
+                    barmaqTemizle(pid, false);
                 }
             });
+
+            item.addEventListener('pointerup', (e) => {
+                e.stopPropagation();
+                const pid = e.pointerId != null ? e.pointerId : 'mouse';
+                barmaqTemizle(pid, true);
+            });
+
+            item.addEventListener('pointercancel', (e) => {
+                const pid = e.pointerId != null ? e.pointerId : 'mouse';
+                barmaqTemizle(pid, false);
+            });
+
+            item.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+            });
+
             grid.appendChild(item);
         });
     }
+
+    window.addEventListener('pointerup', (e) => {
+        const pid = e.pointerId != null ? e.pointerId : 'mouse';
+        if (aktivBarmaqlar.has(pid)) barmaqTemizle(pid, false);
+    });
+    window.addEventListener('pointercancel', (e) => {
+        const pid = e.pointerId != null ? e.pointerId : 'mouse';
+        if (aktivBarmaqlar.has(pid)) barmaqTemizle(pid, false);
+    });
+    window.addEventListener('blur', butunBarmaqlariTemizle);
 
     function profilKartiniAc(uid) {
         if (!uid) return;
@@ -412,6 +523,7 @@
     }
 
     window.HediyyePenceresiAc = function (oyuncuMelumat) {
+        butunBarmaqlariTemizle();
         htmlYarat();
         olculeriYenile();
         if (window.SmaylPanel && typeof window.SmaylPanel.bagla === 'function') {
@@ -430,6 +542,7 @@
     };
 
     window.HediyyePenceresiBagla = function () {
+        butunBarmaqlariTemizle();
         const ust = document.getElementById('hediyye-ust-bar');
         const alt = document.getElementById('hediyye-alt-pencere');
         if (ust) ust.style.display = 'none';
