@@ -44,11 +44,12 @@ export const HEDIYYE_KATALOQ = [
     id: 'cay',
     ad: 'Çay',
     zona: 'kenar_alt',
-    effekt: 'duz',
+    effekt: 'dolma',
     qiymet: 1,
     urekBonus: 0,
     sira: 5,
     sekil: 'images/hediyye/cay.png',
+    bosSekil: 'images/hediyye/cay_bos.png',
     ucanSekil: 'images/hediyye/cay.png',
     sesAt: 'sesler/cay.mp3',
     sesDus: 'sesler/cay_dusme.mp3'
