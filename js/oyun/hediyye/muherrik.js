@@ -4,14 +4,17 @@ import { MASA_NOMRESI } from '../../core/config.js';
 import { cariOyuncu, toast } from '../yardimci.js';
 import { HEDIYYE_KATALOQ } from './kataloq.js';
 import {
-  ref, set, remove, onValue, runTransaction as rtTransaction, serverTimestamp
+  ref, set, remove, onValue, onDisconnect, runTransaction as rtTransaction, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 import {
   doc, getDoc, runTransaction as fsTransaction, increment, collection, query, where, getDocs
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
-const YAPISAN_YOL = `masalar/${MASA_NOMRESI}/hediyyeYapisan`;
-const OPUS_YOL    = `masalar/${MASA_NOMRESI}/opus`;
+const MASA_KODU   = String(MASA_NOMRESI);
+const YAPISAN_YOL = `masalar/${MASA_KODU}/hediyyeYapisan`;
+const OPUS_YOL    = `masalar/${MASA_KODU}/opus`;
+const OTUR_YOL    = `masalar/${MASA_KODU}/oturacaqlar`;
+
 const SOLDURMAYANLAR = new Set(['klip', 'mahni', 'musiqi', 'ses', 'mesaj', 'gizli']);
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -336,7 +339,7 @@ const BasUstu = (() => {
       }
     } else if (!document.querySelector(`.yer.dolu[data-uid="${h.uid}"]`)) {
       h.yok += dt;
-      if (h.yok > 1.2) { h.olu = true; return; }
+      if (h.yok > 0.4) { h.olu = true; return; }
     }
 
     if (!h.s1 && t >= 0.20) { h.s1 = true; sesCal(h.cfg.sesAt); }
@@ -442,7 +445,16 @@ const BasUstu = (() => {
     aktiv.forEach((o) => { if (o.uid === String(uid)) o.olu = true; });
   }
 
-  return { oynat, temizleUid };
+  function temizleHamisi() {
+    aktiv.forEach((o) => { o.olu = true; });
+    aktiv.length = 0;
+    if (ctx && canvas) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+    }
+  }
+
+  return { oynat, temizleUid, temizleHamisi };
 })();
 
 /* ==================== ZONA 2: ŞƏKİL ÜSTÜ (Öpüş, Gül, Pomidor, Çiyələk və s.) ==================== */
@@ -521,8 +533,31 @@ const SekilUstu = (() => {
 
   function temizleUid(uid) {
     const s = String(uid);
+    Object.keys(solmaPlanlari).forEach((k) => {
+      if (k.startsWith(s + '_')) {
+        clearTimeout(solmaPlanlari[k]);
+        delete solmaPlanlari[k];
+      }
+    });
+    for (let i = qonmuslar.length - 1; i >= 0; i--) {
+      if (qonmuslar[i].uid === s) qonmuslar.splice(i, 1);
+    }
     document.querySelectorAll(`[data-yapisan-uid="${s}"]`).forEach((el) => {
-      if (el.__ucur) { el.__solacaq = true; return; }
+      el.__ucur = false;
+      el.__solacaq = false;
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+  }
+
+  function temizleHamisi() {
+    Object.keys(solmaPlanlari).forEach((k) => {
+      clearTimeout(solmaPlanlari[k]);
+      delete solmaPlanlari[k];
+    });
+    qonmuslar.length = 0;
+    document.querySelectorAll('[data-yapisan-uid]').forEach((el) => {
+      el.__ucur = false;
+      el.__solacaq = false;
       if (el.parentNode) el.parentNode.removeChild(el);
     });
   }
@@ -702,7 +737,7 @@ const SekilUstu = (() => {
     return { rx, ry, aci: sonAci, sekil: sec.idx };
   }
 
-  return { oynat, solsun, temizleUid };
+  return { oynat, solsun, temizleUid, temizleHamisi };
 })();
 
 /* ==================== ZONA 3: KƏNAR ALT / İÇKİLƏR (Kokteyl, Viski, Süd, Şərab, Kofe, Çay) ==================== */
@@ -727,10 +762,6 @@ const KenarAlt = (() => {
     if (!ilkHedef) return;
 
     const now = performance.now();
-    (qalan[alanUid] || []).forEach((sp) => {
-      if (sp !== yeniSp && sp.sol0 === null) sp.sol0 = now;
-    });
-
     const dolmaVar = cfg.effekt === 'dolma' && !!cfg.bosSekil;
     const ucanSrc = cfg.ucanSekil || cfg.sekil;
 
@@ -890,15 +921,49 @@ const KenarAlt = (() => {
   function temizleUid(uid) {
     const l = qalan[String(uid)];
     if (!l) return;
-    l.forEach((sp) => { sp.olu = true; });
+    l.forEach((sp) => {
+      sp.olu = true;
+      if (sp.el && sp.el.parentNode) sp.el.parentNode.removeChild(sp.el);
+      if (sp.urek && sp.urek.el && sp.urek.el.parentNode) sp.urek.el.parentNode.removeChild(sp.urek.el);
+    });
+    delete qalan[String(uid)];
   }
 
-  return { oynat, temizleUid };
+  function temizleHamisi() {
+    Object.keys(qalan).forEach((uid) => temizleUid(uid));
+  }
+
+  return { oynat, temizleUid, temizleHamisi };
 })();
 
 /* ==================== FIREBASE SİNXRONU VƏ GÖNDƏRMƏ ==================== */
 const goruldu = new Set();
 const KATALOG_MAP = Object.fromEntries(HEDIYYE_KATALOQ.map((h) => [h.id, h]));
+let aktivOturmusUidler = new Set();
+let oturacaqlarYuklendi = false;
+let onDisconnectQurulub = false;
+
+function uidHediyyeleriniTemizle(uid, bazadanSil = false) {
+  const s = String(uid);
+  SekilUstu.temizleUid(s);
+  BasUstu.temizleUid(s);
+  KenarAlt.temizleUid(s);
+  [...goruldu].forEach((k) => {
+    if (k.startsWith(`bas_${s}_`) || k.startsWith(`kenar_${s}_`) || k.startsWith(`${s}_`)) {
+      goruldu.delete(k);
+    }
+  });
+  if (bazadanSil) {
+    remove(ref(rtdb, `${YAPISAN_YOL}/${s}`)).catch(() => {});
+  }
+}
+
+function butunHediyyeleriTemizle() {
+  SekilUstu.temizleHamisi();
+  BasUstu.temizleHamisi();
+  KenarAlt.temizleHamisi();
+  goruldu.clear();
+}
 
 function gonder(cfg, hedefOyuncu, opts = {}) {
   const alanUid = hedefOyuncu && hedefOyuncu.uid ? String(hedefOyuncu.uid) : null;
@@ -981,37 +1046,70 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
   return Promise.resolve();
 }
 
+/* -------------------- Oturacaq İzləməsi (Yalnız masadan çıxanda təmizləmə) -------------------- */
+onValue(ref(rtdb, OTUR_YOL), (snap) => {
+  const oturacaqlar = snap.val() || {};
+  const yeniOturmus = new Set();
+
+  Object.values(oturacaqlar).forEach((o) => {
+    if (o && o.uid) yeniOturmus.add(String(o.uid));
+  });
+
+  aktivOturmusUidler.forEach((uid) => {
+    if (!yeniOturmus.has(uid)) {
+      uidHediyyeleriniTemizle(uid, true);
+    }
+  });
+
+  aktivOturmusUidler = yeniOturmus;
+  oturacaqlarYuklendi = true;
+
+  const me = menimUid();
+  if (me && !onDisconnectQurulub) {
+    onDisconnectQurulub = true;
+    onDisconnect(ref(rtdb, `${YAPISAN_YOL}/${me}`)).remove().catch(() => {});
+  }
+});
+
 /* -------------------- Canlı Dinləyici -------------------- */
 let ilkOxuma = false;
 onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
   const data = snap.val() || {};
   const aktivBasUstu = new Set();
   const aktivKenarAlt = new Set();
+  const nowMs = serverVaxt();
 
   Object.keys(data).forEach((uid) => {
+    const sUid = String(uid);
     const uNode = data[uid] || {};
+
+    // Oyunçu artıq masada oturmursa (əvvəlcədən qalmış köhnə qeyddirsə) bazadan sil və göstərmə
+    if (oturacaqlarYuklendi && !aktivOturmusUidler.has(sUid)) {
+      uidHediyyeleriniTemizle(sUid, true);
+      return;
+    }
 
     if (uNode.basUstu && uNode.basUstu.vaxt) {
       const b = uNode.basUstu;
       const cfg = KATALOG_MAP[b.id];
-      const ac = `bas_${uid}_${b.paketId || b.vaxt}`;
-      aktivBasUstu.add(uid);
+      const ac = `bas_${sUid}_${b.paketId || b.vaxt}`;
+      aktivBasUstu.add(sUid);
       if (cfg && !goruldu.has(ac)) {
         goruldu.add(ac);
-        const yas = Math.max(0, (serverVaxt() - b.vaxt) / 1000);
-        BasUstu.oynat(cfg, b.kimden, uid, yas >= 5.2 ? { oturmus: true } : { baslangic: yas });
+        const yas = Math.max(0, (nowMs - Number(b.vaxt)) / 1000);
+        BasUstu.oynat(cfg, b.kimden, sUid, yas >= 5.2 ? { oturmus: true } : { baslangic: yas });
       }
     }
 
     if (uNode.kenarAlt && uNode.kenarAlt.vaxt) {
       const ka = uNode.kenarAlt;
       const cfg = KATALOG_MAP[ka.id];
-      const ac = `kenar_${uid}_${ka.paketId || ka.vaxt}`;
-      aktivKenarAlt.add(uid);
+      const ac = `kenar_${sUid}_${ka.paketId || ka.vaxt}`;
+      aktivKenarAlt.add(sUid);
       if (cfg && !goruldu.has(ac)) {
         goruldu.add(ac);
-        const yas = Math.max(0, (serverVaxt() - ka.vaxt) / 1000);
-        KenarAlt.oynat(cfg, ka.kimden, uid, yas >= 5.2 ? { oturmus: true } : { baslangic: yas });
+        const yas = Math.max(0, (nowMs - Number(ka.vaxt)) / 1000);
+        KenarAlt.oynat(cfg, ka.kimden, sUid, yas >= 5.2 ? { oturmus: true } : { baslangic: yas });
       }
     }
 
@@ -1026,20 +1124,21 @@ onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
       paketIdler.forEach((paketId) => {
         const g = tNode[paketId];
         if (!g || !g.vaxt) return;
-        const ac = `${uid}_${tip}_${paketId}`;
-        const yas = Math.max(0, (serverVaxt() - g.vaxt) / 1000);
+        const ac = `${sUid}_${tip}_${paketId}`;
+        const yas = Math.max(0, (nowMs - Number(g.vaxt)) / 1000);
 
+        // Eyni tipdən bir neçə dənə üst-üstə yığılıbsa yalnız sonuncunu saxla
         if (paketId !== sonId && yas > 30) {
-          remove(ref(rtdb, `${YAPISAN_YOL}/${uid}/${tip}/${paketId}`)).catch(() => {});
+          remove(ref(rtdb, `${YAPISAN_YOL}/${sUid}/${tip}/${paketId}`)).catch(() => {});
           return;
         }
         if (goruldu.has(ac)) return;
         goruldu.add(ac);
 
         if (ilkOxuma && yas < 6) {
-          SekilUstu.solsun(uid, { istisnaTip: tip, saniye: 3.0 });
+          SekilUstu.solsun(sUid, { istisnaTip: tip, saniye: 3.0 });
         }
-        SekilUstu.oynat(cfg, g.kimden, uid, {
+        SekilUstu.oynat(cfg, g.kimden, sUid, {
           sekil: g.sekil, rx: g.rx, ry: g.ry, aci: g.aci,
           oturmus: yas >= 5.5, baslangic: yas
         });
@@ -1061,11 +1160,17 @@ onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
 
 window.addEventListener('oyuncuYerDeyisdi', (e) => {
   if (e.detail && e.detail.uid && !e.detail.qorundu) {
-    SekilUstu.temizleUid(e.detail.uid);
-    BasUstu.temizleUid(e.detail.uid);
-    KenarAlt.temizleUid(e.detail.uid);
+    uidHediyyeleriniTemizle(e.detail.uid, true);
   }
 });
+
+window.addEventListener('beforeunload', () => {
+  const me = menimUid();
+  if (me) remove(ref(rtdb, `${YAPISAN_YOL}/${me}`)).catch(() => {});
+  butunHediyyeleriTemizle();
+});
+
+window.HediyyeMuherrikTemizle = butunHediyyeleriTemizle;
 
 /* ==================== PƏNCƏRƏYƏ QEYDİYYAT + ÖNCƏDƏN KEŞ ==================== */
 function hamsiniQeydiyyatEt() {
