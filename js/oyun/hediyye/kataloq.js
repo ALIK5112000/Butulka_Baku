@@ -113,7 +113,7 @@ export const HEDIYYE_KATALOQ = [
     sekil: 'images/hediyye/sampan.png',
     bosSekil: 'images/hediyye/sampan_bos.png',
     ucanSekil: 'images/hediyye/sampan.png',
-    sesAt: 'sesler/Sampan.mp3',
+    sesAt: 'sesler/sampan.mp3',
     sesDus: 'sesler/sampan_dusme.mp3'
   },
   {
@@ -127,7 +127,7 @@ export const HEDIYYE_KATALOQ = [
     sira: 10,
     sekil: 'images/hediyye/Pive.png',
     bosSekil: 'images/hediyye/pive_bos.png',
-    ucanSekil: 'images/hediyye/Pive.png',
+    ucanSekil: 'images/hediyye/pive.png',
     sesAt: 'sesler/pive.mp3',
     sesDus: 'sesler/pive_dusme.mp3'
   },
@@ -143,7 +143,7 @@ export const HEDIYYE_KATALOQ = [
     sekil: 'images/hediyye/meyvesuyu.png',
     bosSekil: 'images/hediyye/meyvesuyu_bos.png',
     ucanSekil: 'images/hediyye/meyvesuyu.png',
-    sesAt: 'sesler/Meyvesuyu.mp3',
+    sesAt: 'sesler/meyvesuyu.mp3',
     sesDus: 'sesler/meyvesuyu_dusme.mp3'
   },
   {
@@ -155,8 +155,8 @@ export const HEDIYYE_KATALOQ = [
     qiymet: 1,
     urekBonus: 0,
     sira: 12,
-    sekil: 'images/hediyye/Tort.png',
-    ucanSekil: 'images/hediyye/Tort.png',
+    sekil: 'images/hediyye/tort.png',
+    ucanSekil: 'images/hediyye/tort.png',
     sesAt: 'sesler/tort.mp3',
     sesDus: 'sesler/tort_dusme.mp3'
   },
