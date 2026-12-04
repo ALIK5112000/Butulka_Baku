@@ -279,6 +279,36 @@ function temizle() {
   }
 }
 
+// Bazada ayrılma vaxtı keçmiş ("ilişmiş") oyunçuları masadan təmizlə
+async function ilisikOyunculariTemizle() {
+  try {
+    const [oturSnap, ayrSnap] = await Promise.all([
+      get(ref(rtdb, yol)),
+      get(ref(rtdb, ayrYol))
+    ]);
+    const oturacaqlar = oturSnap.val() || {};
+    const ayrVaxtlari = ayrSnap.val() || {};
+    const indi = Date.now() + offset;
+
+    for (const k in oturacaqlar) {
+      const o = oturacaqlar[k];
+      if (!o || !o.uid) continue;
+
+      const t = ayrVaxtlari[o.uid];
+      if (t && indi - t >= GRACE) {
+        await runTransaction(
+          ref(rtdb, `${yol}/${k}`),
+          (cur) => (cur && cur.uid === o.uid ? null : undefined),
+          { applyLocally: false }
+        );
+        remove(ref(rtdb, `${ayrYol}/${o.uid}`)).catch(() => {});
+        remove(ref(rtdb, `${opusYol}/${o.uid}`)).catch(() => {});
+        hediyyeTemizle(o.uid);
+      }
+    }
+  } catch (e) {}
+}
+
 setInterval(() => {
   temizle();
   yeniden();
@@ -286,6 +316,10 @@ setInterval(() => {
     ozVaxtimKecibmiYoxla().catch(() => {});
   }
 }, 1000);
+
+setInterval(() => {
+  ilisikOyunculariTemizle().catch(() => {});
+}, 30000);
 
 function qarish(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -547,6 +581,14 @@ document.addEventListener("click", (e) => {
   masadanCix();
 }, true);
 
+window.addEventListener("pagehide", () => {
+  if (window.__masaCixir) return;
+  const uid = menimUid();
+  if (uid) {
+    set(ref(rtdb, `${ayrYol}/${uid}`), serverTimestamp()).catch(() => {});
+  }
+});
+
 let yoxlaTimer = null;
 async function geriQayidandaYoxla() {
   if (document.visibilityState !== "visible") return;
@@ -641,6 +683,8 @@ export async function masaniBasla() {
   }
 
   try {
+    ilisikOyunculariTemizle().catch(() => {});
+
     const profilP = senediOxuGuvenli(doc(fsdb, "users", cari.docId), 3);
     profilP.catch(() => {});
 
