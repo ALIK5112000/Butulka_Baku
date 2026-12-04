@@ -4,7 +4,7 @@ import { cinsTap, vipMi } from "./yardimci.js";
 import { girisIcazesi } from "./masalar.js";
 import { novbeBaxis, novbeBaslat } from "./novbe.js";
 import { ref, get, set, remove, onValue, onDisconnect, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { doc, getDoc, getDocFromCache } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const yol = `masalar/${MASA_NOMRESI}/oturacaqlar`;
 const ayrYol = `masalar/${MASA_NOMRESI}/ayrilma`;      // bağlantısı kəsilənlərin vaxtı
@@ -43,6 +43,31 @@ document.head.insertAdjacentHTML("beforeend", `
     #yenidenQosulBtn:disabled{opacity:.6;cursor:not-allowed;}
   </style>
 `);
+
+const gozle = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const offlineXetasiMi = (e) => {
+  const msg = String((e && (e.code || e.message)) || "").toLowerCase();
+  return msg.includes("offline") || msg.includes("unavailable") || msg.includes("network");
+};
+
+// Əvvəlcə normal getDoc, offline/zəif şəbəkədə cache-ə bax, yenə alınmasa bir neçə dəfə cəhd et
+async function senediOxuGuvenli(docRef, cehdSayi = 3) {
+  for (let c = 0; c < cehdSayi; c++) {
+    try {
+      return await getDoc(docRef);
+    } catch (e) {
+      if (c === 0) {
+        try {
+          const cached = await getDocFromCache(docRef);
+          if (cached && cached.exists()) return cached;
+        } catch (_) {}
+      }
+      if (!offlineXetasiMi(e) || c === cehdSayi - 1) throw e;
+      await gozle(1200 * (c + 1));
+    }
+  }
+}
 
 // "Yenidən qoşul" pəncərəsini yarat
 function yenidenQosulPenceresiniGoster() {
@@ -109,13 +134,19 @@ let offset = 0;
 let oturmusam = false;
 let berpaTimer = null;
 
+const cariIstifadeciOxu = () => {
+  try { return JSON.parse(localStorage.getItem("currentUser")) || null; } catch (e) { return null; }
+};
+
 const girisVar = () => {
-  try { const c = JSON.parse(localStorage.getItem("currentUser")); return !!(c && c.docId); } catch (e) { return false; }
+  const c = cariIstifadeciOxu();
+  return !!(c && c.docId);
 };
 
 const menimUid = () => {
   if (aktivOyuncu && aktivOyuncu.uid) return aktivOyuncu.uid;
-  try { return (JSON.parse(localStorage.getItem("currentUser")) || {}).docId || null; } catch (e) { return null; }
+  const c = cariIstifadeciOxu();
+  return (c && c.docId) || null;
 };
 
 const vaxtiKecmisKey = (uid) => `vaxtiKecib_${MASA_NOMRESI}_${uid}`;
@@ -434,21 +465,28 @@ async function oturacaqTap(oyuncu) {
   novbeBaslat(oyuncu, yerTut);
 }
 
+function cariProfilObyekti(cari, p = {}) {
+  return {
+    uid: cari.docId,
+    ad: p.username || cari.username || "Oyunçu",
+    sekil: p.avatar || cari.avatar || "",
+    vip: vipMi(p),
+    cins: cinsTap(p.gender || cari.gender)
+  };
+}
+
 async function aktivOyuncuHazirla() {
   if (aktivOyuncu) return;
-  let cari = null;
-  try { cari = JSON.parse(localStorage.getItem("currentUser")); } catch (e) {}
-  if (cari && cari.docId) {
-    const snap = await getDoc(doc(fsdb, "users", cari.docId));
+  const cari = cariIstifadeciOxu();
+  if (!cari || !cari.docId) return;
+  try {
+    const snap = await senediOxuGuvenli(doc(fsdb, "users", cari.docId), 2);
     if (snap.exists() && !snap.data().banned && !snap.data().gizli) {
-      const p = snap.data();
-      aktivOyuncu = {
-        uid: cari.docId,
-        ad: p.username || "Oyunçu",
-        sekil: p.avatar || "",
-        vip: vipMi(p),
-        cins: cinsTap(p.gender)
-      };
+      aktivOyuncu = cariProfilObyekti(cari, snap.data());
+    }
+  } catch (e) {
+    if (offlineXetasiMi(e)) {
+      aktivOyuncu = cariProfilObyekti(cari);
     }
   }
 }
@@ -493,7 +531,7 @@ export async function masadanCix() {
   yenidenQosulPenceresiniGizle();
   try {
     let uid = aktivOyuncu && aktivOyuncu.uid;
-    if (!uid) { try { uid = (JSON.parse(localStorage.getItem("currentUser")) || {}).docId; } catch (e) {} }
+    if (!uid) { const c = cariIstifadeciOxu(); uid = c && c.docId; }
     vaxtiKecmisSil(uid);
     if (!uid) return;
     onDisconnect(ref(rtdb, `${ayrYol}/${uid}`)).cancel().catch(() => {});
@@ -545,7 +583,7 @@ async function kohneHediyyeleriTemizle(uid) {
 
 async function katil(cari, profilP) {
   try {
-    const snap = await (profilP || getDoc(doc(fsdb, "users", cari.docId)));
+    const snap = await (profilP || senediOxuGuvenli(doc(fsdb, "users", cari.docId), 3));
     if (!snap.exists()) { location.href = "index.html"; return; }
     const p = snap.data();
 
@@ -558,20 +596,21 @@ async function katil(cari, profilP) {
 
     if (p.gizli) return;
 
-    aktivOyuncu = {
-      uid: cari.docId,
-      ad: p.username || "Oyunçu",
-      sekil: p.avatar || "",
-      vip: vipMi(p),
-      cins: cinsTap(p.gender)
-    };
+    aktivOyuncu = cariProfilObyekti(cari, p);
 
     if (await ozVaxtimKecibmiYoxla()) return;
 
     await kohneHediyyeleriTemizle(cari.docId);
     await ardicil(() => oturacaqTap(aktivOyuncu));
   } catch (e) {
-    alert("Masa xətası: " + e.message);
+    if (offlineXetasiMi(e)) {
+      aktivOyuncu = cariProfilObyekti(cari);
+      if (await ozVaxtimKecibmiYoxla()) return;
+      await ardicil(() => oturacaqTap(aktivOyuncu)).catch(() => {});
+      setTimeout(() => { katil(cari, null).catch(() => {}); }, 3000);
+      return;
+    }
+    console.warn("Masa giriş xətası:", e);
   }
 }
 
@@ -581,7 +620,7 @@ async function tesadufiMasaSec() {
     if (n === MASA_NOMRESI) continue;
     if (window.TepikVur && window.TepikVur.qadagaVarmi(n, true)) continue;
     try {
-      const m = await getDoc(doc(fsdb, "masalar", n));
+      const m = await senediOxuGuvenli(doc(fsdb, "masalar", n), 1);
       const md = m.exists() ? m.data() : null;
       if (md && md.bitis > Date.now() && md.parolHash) continue;
       const dolu = Object.values((await get(ref(rtdb, `masalar/${n}/oturacaqlar`))).val() || {}).filter(Boolean).length;
@@ -593,8 +632,7 @@ async function tesadufiMasaSec() {
 }
 
 export async function masaniBasla() {
-  let cari = null;
-  try { cari = JSON.parse(localStorage.getItem("currentUser")); } catch (e) {}
+  const cari = cariIstifadeciOxu();
   if (!cari || !cari.docId) { location.href = "index.html"; return; }
 
   if (!new URLSearchParams(location.search).has("masa")) {
@@ -603,14 +641,19 @@ export async function masaniBasla() {
   }
 
   try {
-    const profilP = getDoc(doc(fsdb, "users", cari.docId));
+    const profilP = senediOxuGuvenli(doc(fsdb, "users", cari.docId), 3);
     profilP.catch(() => {});
 
-    if (!(await girisIcazesi(MASA_NOMRESI))) {
-      alert("Bu masa parolludur");
-      const g = sessionStorage.getItem("sonMasa") || "511";
-      location.replace("oyun.html?masa=" + (g === MASA_NOMRESI ? "511" : g));
-      return;
+    try {
+      const icaze = await girisIcazesi(MASA_NOMRESI);
+      if (!icaze) {
+        alert("Bu masa parolludur");
+        const g = sessionStorage.getItem("sonMasa") || "511";
+        location.replace("oyun.html?masa=" + (g === MASA_NOMRESI ? "511" : g));
+        return;
+      }
+    } catch (e) {
+      if (!offlineXetasiMi(e)) throw e;
     }
 
     const ilk = new Promise((res) => onValue(ref(rtdb, yol), (s) => {
@@ -624,6 +667,8 @@ export async function masaniBasla() {
     katil(cari, profilP);
     await ilk;
   } catch (e) {
-    alert("Masa xətası: " + e.message);
+    if (!offlineXetasiMi(e)) {
+      console.warn("Masa başlatma xətası:", e);
+    }
   }
 }
