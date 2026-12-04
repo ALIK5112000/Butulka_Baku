@@ -160,6 +160,20 @@ export const HEDIYYE_KATALOQ = [
     sesAt: 'sesler/tort.mp3',
     sesDus: 'sesler/tort_dusme.mp3'
   },
+  {
+    id: 'ayi',
+    ad: 'Ayı',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.62,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 13,
+    sekil: 'images/hediyye/ayi.png',
+    ucanSekil: 'images/hediyye/ayi.png',
+    sesAt: 'sesler/ayi.mp3',
+    sesDus: 'sesler/ayi_dusme.mp3'
+  },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
   {
