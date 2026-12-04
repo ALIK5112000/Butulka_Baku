@@ -12,7 +12,7 @@ export const HEDIYYE_KATALOQ = [
     sesDus: 'sesler/tac_dusme.mp3'
   },
 
-  // ==================== 2. KƏNAR ALT / İÇKİLƏR (Kokteyl, Viski, Çay, Kofe, Süd, Şərab) ====================
+  // ==================== 2. KƏNAR ALT / İÇKİLƏR VƏ TİPİNDƏ OLANLAR ====================
   {
     id: 'koktel',
     ad: 'Kokteyl',
@@ -100,6 +100,65 @@ export const HEDIYYE_KATALOQ = [
     ucanSekil: 'images/hediyye/serab.png',
     sesAt: 'sesler/serab.mp3',
     sesDus: 'sesler/serab_dusme.mp3'
+  },
+  {
+    id: 'sampan',
+    ad: 'Şampan',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.71,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 9,
+    sekil: 'images/hediyye/sampan.png',
+    bosSekil: 'images/hediyye/sampan_bos.png',
+    ucanSekil: 'images/hediyye/sampan.png',
+    sesAt: 'sesler/Sampan.mp3',
+    sesDus: 'sesler/sampan_dusme.mp3'
+  },
+  {
+    id: 'pive',
+    ad: 'Pivə',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.62,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 10,
+    sekil: 'images/hediyye/Pive.png',
+    bosSekil: 'images/hediyye/pive_bos.png',
+    ucanSekil: 'images/hediyye/Pive.png',
+    sesAt: 'sesler/pive.mp3',
+    sesDus: 'sesler/pive_dusme.mp3'
+  },
+  {
+    id: 'meyvesuyu',
+    ad: 'Meyvə suyu',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.62,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 11,
+    sekil: 'images/hediyye/meyvesuyu.png',
+    bosSekil: 'images/hediyye/meyvesuyu_bos.png',
+    ucanSekil: 'images/hediyye/meyvesuyu.png',
+    sesAt: 'sesler/Meyvesuyu.mp3',
+    sesDus: 'sesler/meyvesuyu_dusme.mp3'
+  },
+  {
+    id: 'tort',
+    ad: 'Tort',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.56,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 12,
+    sekil: 'images/hediyye/Tort.png',
+    ucanSekil: 'images/hediyye/Tort.png',
+    sesAt: 'sesler/tort.mp3',
+    sesDus: 'sesler/tort_dusme.mp3'
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
