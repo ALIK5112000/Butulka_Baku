@@ -27,6 +27,38 @@ let paketSaygaci = 0;
 const serverVaxt = () => Date.now() + serverOfset;
 onValue(ref(rtdb, '.info/serverTimeOffset'), (s) => { serverOfset = Number(s.val()) || 0; });
 
+/* ==================== AÇIQ PƏNCƏRƏ YOXLAMASI (BÜTÜN PƏNCƏRƏLƏR) ==================== */
+function herHansiPencereAciqdirmi() {
+  if (window.__pencereAciqdir || window.__modalAciqdir) return true;
+
+  const namizedler = document.querySelectorAll(
+    '[class*="modal"], [class*="pencere"], [class*="dialog"], [class*="popup"], [class*="drawer"], [class*="sheet"], [class*="overlay"]'
+  );
+
+  for (let i = 0; i < namizedler.length; i++) {
+    const el = namizedler[i];
+    if (!el || !el.isConnected) continue;
+    if (el.dataset && (el.dataset.yapisanUid || el.dataset.hediyyeId)) continue;
+    if (el.id === 'masa' || el.id === 'taxta') continue;
+    if (el.classList.contains('yer') || el.classList.contains('orta') || el.classList.contains('foto')) continue;
+
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.05) continue;
+
+    const pos = cs.position;
+    if (pos !== 'fixed' && pos !== 'absolute' && pos !== 'sticky') continue;
+
+    const r = el.getBoundingClientRect();
+    const z = parseInt(cs.zIndex, 10) || 0;
+    const ekranOrtusu = (r.width >= innerWidth * 0.45 && r.height >= innerHeight * 0.35);
+
+    if (z >= 50 && ekranOrtusu) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function yeniPaketId(onEk = '') {
   paketSaygaci = (paketSaygaci + 1) % 1000000;
   const vaxt = Date.now().toString(36);
@@ -273,7 +305,7 @@ const BasUstu = (() => {
   function qurCanvas() {
     if (canvas) return;
     canvas = document.createElement('canvas');
-    canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:9990';
+    canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:55';
     document.body.appendChild(canvas);
     ctx = canvas.getContext('2d');
     const olcu = () => { dpr = devicePixelRatio || 1; canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; };
@@ -324,6 +356,8 @@ const BasUstu = (() => {
   }
 
   function ciz(h, dt) {
+    if (herHansiPencereAciqdirmi()) return;
+
     const k = h.k, t = h.t, T = 4.95;
     const minAv = AV_REF * k * 0.65;
     const kimeEl = avatarTap(h.uid);
@@ -402,10 +436,12 @@ const BasUstu = (() => {
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, innerWidth, innerHeight);
-    for (let i = aktiv.length - 1; i >= 0; i--) {
-      aktiv[i].t += dt;
-      ciz(aktiv[i], dt);
-      if (aktiv[i].olu) aktiv.splice(i, 1);
+    if (!herHansiPencereAciqdirmi()) {
+      for (let i = aktiv.length - 1; i >= 0; i--) {
+        aktiv[i].t += dt;
+        ciz(aktiv[i], dt);
+        if (aktiv[i].olu) aktiv.splice(i, 1);
+      }
     }
     raf = aktiv.length ? requestAnimationFrame(dongu) : 0;
     if (!raf) ctx.clearRect(0, 0, innerWidth, innerHeight);
@@ -465,9 +501,11 @@ const SekilUstu = (() => {
   const sonSekilIdx = {};
 
   function izleDongu() {
+    const pencereAciq = herHansiPencereAciqdirmi();
     for (let i = qonmuslar.length - 1; i >= 0; i--) {
       const it = qonmuslar[i];
       if (!it.el || !it.el.isConnected) { qonmuslar.splice(i, 1); continue; }
+      if (pencereAciq) { it.el.style.visibility = 'hidden'; continue; }
       const hedefEl = avatarTap(it.uid);
       if (!hedefEl || !gorunur(hedefEl)) { it.el.style.visibility = 'hidden'; continue; }
       const r = hedefEl.getBoundingClientRect();
@@ -637,6 +675,7 @@ const SekilUstu = (() => {
 
           const pozisyon = (rect, X, Y) => olcuYerlestir(yer, mQon, rect.width, X, Y, sonAci, qonOlcek, qonSahe);
           pozisyon(r, r.left + r.width * rx, r.top + r.height * ry);
+          if (herHansiPencereAciqdirmi()) yer.style.visibility = 'hidden';
           document.body.appendChild(yer);
 
           izleElaveEt(yer, alanUid, rx, ry, pozisyon);
@@ -667,8 +706,9 @@ const SekilUstu = (() => {
         img.dataset.hediyyeId = cfg.id;
         img.setAttribute('data-yapisan-uid', alanUid);
         img.style.cssText =
-          'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;will-change:transform,opacity;' +
+          'position:fixed;left:0;top:0;z-index:60;pointer-events:none;will-change:transform,opacity;' +
           'max-width:none;max-height:none;margin:0;opacity:1;';
+        if (herHansiPencereAciqdirmi()) img.style.visibility = 'hidden';
         document.body.appendChild(img);
 
         const sesGecikmeAt = tip === 'opus' ? 480 : (tip === 'firlanan' ? 280 : 0);
@@ -687,6 +727,13 @@ const SekilUstu = (() => {
           const ms = ts - t0;
           const tau = clamp(ms / ucusMs, 0, 1);
           const p = 1 - Math.pow(1 - tau, ucusUstu);
+
+          if (herHansiPencereAciqdirmi()) {
+            img.style.visibility = 'hidden';
+            if (tau < 1) return requestAnimationFrame(kadr);
+            if (img.parentNode) img.parentNode.removeChild(img);
+            return;
+          }
 
           const hEl = avatarTap(alanUid);
           if (hEl && gorunur(hEl)) {
@@ -766,7 +813,8 @@ const KenarAlt = (() => {
     const ucanSrc = cfg.ucanSekil || cfg.sekil;
 
     const wrap = document.createElement('div');
-    wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;visibility:hidden;';
+    wrap.dataset.hediyyeId = cfg.id;
+    wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:60;pointer-events:none;visibility:hidden;';
 
     const img = document.createElement('img');
     img.src = ucanSrc;
@@ -818,6 +866,12 @@ const KenarAlt = (() => {
 
       if (!document.querySelector(`.yer.dolu[data-uid="${alanUid}"]`) && !document.querySelector(`.orta[data-uid="${alanUid}"]`)) {
         return bitir();
+      }
+
+      if (herHansiPencereAciqdirmi()) {
+        wrap.style.visibility = 'hidden';
+        if (yeniSp.urek) yeniSp.urek.el.style.visibility = 'hidden';
+        return requestAnimationFrame(kadr);
       }
 
       let alpha = 1;
@@ -890,8 +944,9 @@ const KenarAlt = (() => {
         sesCal(cfg.sesDus);
         if ((cfg.urekBonus || 0) > 0) {
           const he = document.createElement('div');
+          he.dataset.hediyyeId = cfg.id;
           he.innerHTML = UREK_SVG;
-          he.style.cssText = 'position:fixed;left:0;top:0;z-index:100000;pointer-events:none;';
+          he.style.cssText = 'position:fixed;left:0;top:0;z-index:65;pointer-events:none;';
           document.body.appendChild(he);
           yeniSp.urek = { el: he, t0: ts };
         }
@@ -1083,7 +1138,6 @@ onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
     const sUid = String(uid);
     const uNode = data[uid] || {};
 
-    // Oyunçu artıq masada oturmursa (əvvəlcədən qalmış köhnə qeyddirsə) bazadan sil və göstərmə
     if (oturacaqlarYuklendi && !aktivOturmusUidler.has(sUid)) {
       uidHediyyeleriniTemizle(sUid, true);
       return;
@@ -1127,7 +1181,6 @@ onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
         const ac = `${sUid}_${tip}_${paketId}`;
         const yas = Math.max(0, (nowMs - Number(g.vaxt)) / 1000);
 
-        // Eyni tipdən bir neçə dənə üst-üstə yığılıbsa yalnız sonuncunu saxla
         if (paketId !== sonId && yas > 30) {
           remove(ref(rtdb, `${YAPISAN_YOL}/${sUid}/${tip}/${paketId}`)).catch(() => {});
           return;
