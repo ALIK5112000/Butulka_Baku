@@ -6,6 +6,24 @@ import { ref, get, remove, onValue } from "https://www.gstatic.com/firebasejs/10
 import { doc, getDoc, updateDoc, runTransaction, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 document.head.insertAdjacentHTML("beforeend", '<link rel="stylesheet" href="css/masalar.css">');
+document.head.insertAdjacentHTML("beforeend", `
+  <style id="masalarNoSelect">
+    #modalYer, #modalYer * {
+      -webkit-user-select: none !important;
+      -moz-user-select: none !important;
+      -ms-user-select: none !important;
+      user-select: none !important;
+      -webkit-touch-callout: none !important;
+    }
+    #modalYer input, #modalYer textarea {
+      -webkit-user-select: text !important;
+      -moz-user-select: text !important;
+      -ms-user-select: text !important;
+      user-select: text !important;
+      -webkit-touch-callout: default !important;
+    }
+  </style>
+`);
 
 const cari = cariOyuncu() || {};
 const QIYMET = 5000, GUN30 = 30 * 86400000, ADMIN = "511";
@@ -22,12 +40,14 @@ async function hash(s) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("butulka:" + s));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
+
 // Aktiv (müddəti bitməmiş) masa məlumatı; yoxdursa null (adi masa)
 async function melumat(n) {
   const s = await getDoc(doc(fsdb, "masalar", String(n)));
   const d = s.exists() ? s.data() : null;
   return d && d.bitis > Date.now() ? d : null;
 }
+
 // Kilid məlumatı telefonda yadda qalır: pəncərə açılanda kilid işarəsi dərhal görünür (sonra arxada yenilənir)
 const KK = "kilitK2";
 const kilitKesh = new Map();
@@ -44,10 +64,32 @@ const kilidli = async (n) => {
   kilitSaxla();
   return v;
 };
+
 // Özünə məxsus masalar da telefonda yadda qalır: pəncərə açılanda ən üstdə dərhal görünür
 const SAHIB = "sahibMasalar_" + cari.docId;
 const sahibOxu = () => { try { const x = JSON.parse(localStorage.getItem(SAHIB)); return Array.isArray(x) ? x.map(String) : []; } catch (e) { return []; } };
 const sahibYaz = (a) => { try { localStorage.setItem(SAHIB, JSON.stringify(a)); } catch (e) {} };
+
+// Hər masadakı oğlan/qız sayını dəqiq hesabla (masa boşdursa o:0, q:0)
+function saylariHesabla(rawVal) {
+  let o = 0;
+  let q = 0;
+  if (!rawVal) return { o: 0, q: 0 };
+
+  const items = Array.isArray(rawVal) ? rawVal : Object.values(rawVal);
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    if (!item.uid) continue;
+    const c = String(item.cins || item.gender || "").trim().toLowerCase();
+    if (c === "q" || c === "qadin" || c === "qadın" || c === "female" || c === "f") {
+      q++;
+    } else {
+      o++;
+    }
+  }
+  return { o, q };
+}
+
 // Hər masadakı oğlan/qız sayı son bilinən dəyərlə dərhal görünür, sonra canlı yenilənir
 const sayKesh = new Map();
 
@@ -56,7 +98,7 @@ const SON = "sonMasalar_" + cari.docId;
 function sonOxu() {
   try {
     const x = JSON.parse(localStorage.getItem(SON));
-    if (Array.isArray(x)) return { a: x.map(String), t: 0 };                       // köhnə format
+    if (Array.isArray(x)) return { a: x.map(String), t: 0 };
     if (x && Array.isArray(x.a)) return { a: x.a.map(String), t: Number(x.t) || 0 };
   } catch (e) {}
   return { a: [], t: 0 };
@@ -69,14 +111,14 @@ function sonFs(a, t) {
   if (!cari.docId) return;
   updateDoc(doc(fsdb, "users", cari.docId), { sonMasalar: a.slice(0, 10), sonMasalarT: t }).catch(() => {});
 }
-let sonYenile = null;   // pəncərə açıqdırsa siyahını tamamlayır
+let sonYenile = null;
 function sonaYaz(n) {
   const a = sonlar().filter((x) => x !== String(n)); a.unshift(String(n));
   const t = Date.now();
   sonYaz(a, t);
   sonFs(a, t);
 }
-// Oyuna girəndə hesabdakı siyahı ilə sinxronlaşırıq: başqa cihazda və ya təmizlənmiş brauzerdə də siyahı qalır
+
 (async () => {
   if (!cari.docId) return;
   try {
@@ -84,17 +126,16 @@ function sonaYaz(n) {
     const L = sonOxu();
     const sT = Number(d.sonMasalarT) || 0;
     if (Array.isArray(d.sonMasalar) && d.sonMasalar.length && sT > L.t) {
-      sonYaz(d.sonMasalar.map(String), sT);                 // hesabdakı daha təzədir
+      sonYaz(d.sonMasalar.map(String), sT);
       if (sonYenile) sonYenile();
     } else if (L.a.length && L.t > sT) {
-      sonFs(L.a, L.t);                                      // telefondakı daha təzədir: hesaba yaz
+      sonFs(L.a, L.t);
     } else if (L.a.length && !Array.isArray(d.sonMasalar)) {
-      sonFs(L.a, L.t || Date.now());                        // hesabda hələ yoxdur: köhnə siyahını köçür
+      sonFs(L.a, L.t || Date.now());
     }
   } catch (e) {}
 })();
 
-// masa.js bunu çağırır: parolu bilmədən şifrəli masaya girmək olmaz
 export async function girisIcazesi(n) {
   n = String(n);
   const d = n === ADMIN ? null : await melumat(n);
@@ -104,9 +145,8 @@ export async function girisIcazesi(n) {
 }
 
 async function git(n) {
-  window.__masaCixir = true;   // masa.js yerimi yenidən bərpa etməsin
+  window.__masaCixir = true;
   sessionStorage.setItem("sonMasa", MASA_NOMRESI);
-  // Köhnə masadakı yerini boşalt (ən çox 1,5 san gözlə, sonra hər halda keç)
   const temizle = (async () => {
     const yolu = `masalar/${MASA_NOMRESI}/oturacaqlar`;
     const hamisi = (await get(ref(rtdb, yolu))).val() || {};
@@ -122,6 +162,25 @@ async function git(n) {
 
 // ---------- Pəncərə köməkçiləri ----------
 const yer = document.createElement("div"); yer.id = "modalYer"; document.body.appendChild(yer);
+
+// Pəncərə daxilində mətn/rəqəm qaralama və kopyalamanı blokla (input/textarea istisna)
+yer.addEventListener("selectstart", (e) => {
+  if (e.target && e.target.closest && e.target.closest("input, textarea")) return;
+  e.preventDefault();
+});
+yer.addEventListener("copy", (e) => {
+  if (e.target && e.target.closest && e.target.closest("input, textarea")) return;
+  e.preventDefault();
+});
+yer.addEventListener("cut", (e) => {
+  if (e.target && e.target.closest && e.target.closest("input, textarea")) return;
+  e.preventDefault();
+});
+yer.addEventListener("contextmenu", (e) => {
+  if (e.target && e.target.closest && e.target.closest("input, textarea")) return;
+  e.preventDefault();
+});
+
 yer.addEventListener("pointerdown", (e) => {
   const t = e.target.closest && e.target.closest(".btn-get,.btn-tes,.btn-yar,.sira,.mx");
   if (!t || !yer.contains(t)) return;
@@ -133,7 +192,7 @@ yer.addEventListener("pointerdown", (e) => {
   t.appendChild(s);
   setTimeout(() => s.remove(), 650);
 });
-// Dost/masa sətirində harasına bassan (şəkil və ya ad) yalnız həmin masaya getsin; ada basanda hədiyyə açılmasın
+
 yer.addEventListener("click", (e) => {
   const s = e.target.closest && e.target.closest(".sira");
   if (!s || !yer.contains(s)) return;
@@ -141,7 +200,7 @@ yer.addEventListener("click", (e) => {
   e.preventDefault();
   if (typeof s.onclick === "function") s.onclick(e);
 }, true);
-// Pəncərənin kənarındakı boş yerə toxunanda bağlanır
+
 yer.addEventListener("click", (e) => { if (e.target === yer) bagla(); });
 let unsubs = [];
 const ac = (html) => { bagla(); yer.innerHTML = html; yer.style.display = "block"; };
@@ -154,9 +213,7 @@ function nomreOxu(v) {
 
 // ---------- Geri sayım düyməsi (9 → 0) ----------
 const yBtn = [...document.querySelectorAll("#ustPanel .ub")].pop();
-// İkon: referans şəkildəki iki dairəvi ox (ağ, parıltılı), şəkildən birbaşa götürülüb
 const ikon = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:64.8%;height:auto;display:block;pointer-events:none;filter:drop-shadow(0 0 2px rgba(255,255,255,.9))"><path d="M20 12a8 8 0 0 0-14.3-4.9"/><path d="M5.7 3.5v3.6h3.6"/><path d="M4 12a8 8 0 0 0 14.3 4.9"/><path d="M18.3 20.5v-3.6h-3.6"/></svg>';
-// Rəqəm: "Masa 511" yazısının şrifti, ölçüsü, rəngi və parıltısı ilə eyni (yazıdan oxunur)
 const sayiStil = (() => {
   try {
     const l = [...document.querySelectorAll("#ustPanel *")]
@@ -178,13 +235,11 @@ function baslatSayac() {
 const gozle = setInterval(() => {
   if ($("oyunEkrani").classList.contains("aktiv")) { clearInterval(gozle); baslatSayac(); }
 }, 200);
-// Masada yer dəyişəndə (masa.js "oyuncuYerDeyisdi" göndərir) oxlar yox olur, 9 saniyə geri sayım gedir
 window.addEventListener("oyuncuYerDeyisdi", (e) => { if (e.detail && e.detail.uid === cari.docId) baslatSayac(); });
 yBtn.onclick = () => { if (sayac > 0) return; deyisModal(); };
 
 // ---------- Masanı dəyiş ----------
 export async function deyisModal() {
-  // 1) Karkas dərhal çəkilir (şəbəkə gözlənmir)
   ac(`<div class="mk"><button class="mx" id="mX">✕</button><h2>Masanı dəyiş</h2><div class="mb" id="mB">
     <div class="et">🔍 Masa axtar</div>
     <div class="arama"><input id="mAra" type="text" inputmode="numeric" placeholder="Masa nömrəsi, məs. 666"><button class="btn-get" id="mGet">Get</button></div>
@@ -204,16 +259,17 @@ export async function deyisModal() {
   let hazir = false;
 
   const kilitGoster = (r, k) => { r.querySelector(".kl").textContent = k ? "🔒 " : ""; };
-  // Canlı say: ağır iş ilk çəkilişdən SONRA qoşulur
+
   function canli(n, r) {
     unsubs.push(onValue(ref(rtdb, `masalar/${n}/oturacaqlar`), (s) => {
-      const v = Object.values(s.val() || {}).filter(Boolean);
-      const q = v.filter((x) => x.cins === "q").length, o = v.filter((x) => x.cins !== "q").length;
+      if (!r.isConnected) return;
+      const { o, q } = saylariHesabla(s.val());
       sayKesh.set(n, { o, q });
-      r.querySelector(".sq").textContent = q;
-      r.querySelector(".so").textContent = o;
+      r.querySelector(".so").textContent = String(o);
+      r.querySelector(".sq").textContent = String(q);
     }));
   }
+
   function masaSirasi(n, basa) {
     n = String(n);
     const var_ = satirlar.get(n);
@@ -221,12 +277,12 @@ export async function deyisModal() {
     const r = document.createElement("div"); r.className = "sira";
     r.innerHTML = `<div class="mtum"><img src="images/butulka/butulka.png" alt=""></div><div class="mad"><span class="kl"></span>#${n}</div>` +
       `<div class="say"><span>${IK_O}<b class="so">0</b></span><span>${IK_Q}<b class="sq">0</b></span></div>`;
-    // Təpik qadağası: masa nömrəsinin altında real vaxtla azalan sayğac (tik() yeniləyir)
     r.querySelector(".mad").insertAdjacentHTML("beforeend", '<div class="tsay" style="display:none;color:#e8335f;font-weight:700;font-size:.8em"></div>');
     r.dataset.masaId = n;
     const k0 = sayKesh.get(n);
-    if (k0) { r.querySelector(".so").textContent = k0.o; r.querySelector(".sq").textContent = k0.q; }
-    kilitGoster(r, kilitOxu(n));            // telefondakı yaddaşdan: sıçrayış olmasın
+    r.querySelector(".so").textContent = k0 ? String(k0.o) : "0";
+    r.querySelector(".sq").textContent = k0 ? String(k0.q) : "0";
+    kilitGoster(r, kilitOxu(n));
     r.onclick = () => masayaGir(n);
     satirlar.set(n, r);
     if (basa) box.prepend(r); else box.appendChild(r);
@@ -234,11 +290,9 @@ export async function deyisModal() {
     else bekle.push([n, r]);
   }
 
-  // Son 5 masa + özünə məxsus masalar (telefondan dərhal), ən üstdə alınmış masa
   const son5 = () => sonlar().slice(0, 5);
   son5().forEach((n) => masaSirasi(n));
 
-  // Təpik qadağası olan masalar siyahıda ən üstdə görünür və altında geri sayım gedir
   const TV = window.TepikVur;
   if (TV) {
     TV.qadagaMasalari().forEach((n) => masaSirasi(n, true));
@@ -256,7 +310,6 @@ export async function deyisModal() {
   sahibOxu().slice().reverse().forEach((n) => masaSirasi(n, true));
   sonYenile = () => { if (box.isConnected) son5().forEach((n) => masaSirasi(n)); };
 
-  // 2) Ağır işlər ilk çəkilişdən sonra: pəncərə dərhal açılır, donma olmur
   requestAnimationFrame(() => setTimeout(async () => {
     if (!box.isConnected) return;
     hazir = true;
@@ -272,7 +325,6 @@ export async function deyisModal() {
       const eski = sahibOxu();
       sahibYaz(sahibler);
       sahibler.slice().reverse().forEach((n) => { if (!satirlar.has(n)) masaSirasi(n, true); });
-      // artıq sənin olmayan (müddəti bitmiş) masa yalnız son 5-də deyilsə siyahıdan çıxır
       eski.filter((n) => !sahibler.includes(n) && !son5().includes(n)).forEach((n) => {
         const r = satirlar.get(n); if (r) { r.remove(); satirlar.delete(n); }
       });
@@ -283,10 +335,8 @@ export async function deyisModal() {
 async function masayaGir(v) {
   const n = nomreOxu(v);
   if (!n) return toast("Masa nömrəsi 1-999999 arasında olmalıdır");
-  // Təpik qadağası: bu masaya girmək olmaz, qadağa pəncərəsi göstərilir
   if (window.TepikVur && window.TepikVur.qadagaVarmi(n)) return;
   if (n === MASA_NOMRESI) {
-    // Artıq bu masadayam: pəncərəni bağla və təsadüfi başqa boş yerə keç
     bagla();
     Promise.resolve(window.yerDeyis && window.yerDeyis()).then((ok) => {
       if (ok === false) toast("Bu masada boş yer yoxdur");
@@ -301,9 +351,8 @@ async function masayaGir(v) {
 async function tesadufi() {
   for (let k = 0; k < 20; k++) {
     const n = String(1 + Math.floor(Math.random() * 40));
-    if (window.TepikVur && window.TepikVur.qadagaVarmi(n, true)) continue;   // qadağalı masa seçilməsin
+    if (window.TepikVur && window.TepikVur.qadagaVarmi(n, true)) continue;
     if (n === MASA_NOMRESI || (await kilidli(n))) continue;
-    // dolu masaya düşməsin
     const dolu = Object.values((await get(ref(rtdb, `masalar/${n}/oturacaqlar`))).val() || {}).filter(Boolean).length;
     if (dolu >= OTURACAQ_SAYI) continue;
     return git(n);
@@ -317,7 +366,7 @@ function parolModal(n, d) {
     <p>Bu masa parolludur. Girmək üçün parolu yaz.</p>
     <input id="pInp" type="text" placeholder="Parol" style="margin-top:4vw"></div>
     <div class="alt"><button class="ok" id="pGir">Daxil ol</button><button class="ig" id="pLegv">Ləğv et</button></div></div>`);
-  $("pX").onclick = $("pLegv").onclick = bagla; // olduğun masada qalırsan
+  $("pX").onclick = $("pLegv").onclick = bagla;
   $("pGir").onclick = async () => {
     const h = await hash($("pInp").value.trim());
     if (h === d.parolHash) { sessionStorage.setItem("icaze_" + n, h); git(n); }
