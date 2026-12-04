@@ -7,9 +7,7 @@ import { topMu, topDeyis, TOP_RENG } from "./top-oyuncular.js";
 import { lentHtml } from "./lent-stiller.js";
 import "./sexsi-mesaj.js";   /* "Şəxsi mesaj" pəncərəsi + çatda Hamı/Gizli seçimi və səs yazısı (window.SexsiMesaj) */
 
-/* ================= MƏTNİN QARALANMASI / KOPYALANMASI QADAĞANDIR =================
-   Profil kartı, təpik pəncərəsi, məftun pəncərəsi və şəkil böyütmə: yazı, rəqəm və şəkillər seçilmir,
-   uzun basanda kopyala menyusu çıxmır, şəkil sürüklənmir */
+/* ================= MƏTNİN QARALANMASI / KOPYALANMASI QADAĞANDIR ================= */
 function kopyaQadaga(el) {
   if (!el) return el;
   ["contextmenu", "selectstart", "dragstart", "copy", "cut"].forEach(t => el.addEventListener(t, e => e.preventDefault()));
@@ -103,15 +101,14 @@ async function donmaVaxtiYoxla(uid, d) {
 const CSS = `
 .pf-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10000;font-family:Roboto,Arial,sans-serif}
 .pf-ov.open{display:flex}
-.pf-card{position:relative;width:80vw;background:#fff;border-radius:4.4vw;box-shadow:0 1vw 4vw rgba(0,0,0,.35);animation:pfin .25s ease}
-@keyframes pfin{from{transform:translateY(5vw);opacity:0}}
+.pf-card{position:relative;width:80vw;background:#fff;border-radius:4.4vw;box-shadow:0 1vw 4vw rgba(0,0,0,.35);animation:pfin .22s ease}
+@keyframes pfin{from{transform:translateY(4vw);opacity:0}}
 .pf-photo{position:relative;width:100%;height:80vw;border-radius:4.4vw 4.4vw 0 0;overflow:hidden;background:#0b1530}
 .pf-photo img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
 .pf-cap{position:absolute;left:0;right:0;bottom:1.1vw;text-align:center;color:#fff;font:700 3.8vw/4.4vw Roboto,Arial,sans-serif;text-shadow:0 .2vw .8vw rgba(0,0,0,.85)}
 .pf-cap small{display:block;font:500 3.4vw/4.4vw Roboto,Arial,sans-serif}
 .pf-zoom{position:absolute;right:2.4vw;bottom:2.1vw;width:5.85vw;height:5.85vw;border:0;background:none;padding:0}
 .pf-zoom svg{width:100%;height:100%;display:block}
-/* başqa oyunçunun kartında şəklin sağ-aşağısında "!" düyməsi (şikayət / blok pəncərəsi); zoom düyməsi onun soluna keçir */
 .pf-zoom.pf-sol{right:10.2vw}
 .pf-rep{position:absolute;right:2.4vw;bottom:2.1vw;width:5.85vw;height:5.85vw;border-radius:50%;border:0;background:#fff;color:#111;padding:0;display:flex;align-items:center;justify-content:center;font:700 4vw/1 Roboto,Arial,sans-serif}
 .pf-repw{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:5}
@@ -157,9 +154,7 @@ const CSS = `
 .pf-btn.t{font:700 2.9vw/1 Roboto,Arial,sans-serif}
 .pf-act .pf-btn:nth-child(1) svg{width:10.2vw;height:10.2vw}
 .pf-act .pf-btn:nth-child(3) svg{width:8.9vw;height:8.9vw}
-/* poçt düyməsi indi 5-cidir, ölçüsü sinfinə görə verilir */
 .pf-act .pf-mail svg{width:8.6vw;height:8.6vw}
-/* GİZLİ MESAJ düyməsi: mum möhürlü məktub şəkli (images/profil/gizli_mesaj.png) */
 .pf-btn.pf-giz{background:none !important;overflow:visible}
 .pf-btn.pf-giz img{width:12vw;height:12vw;display:block;pointer-events:none}
 .pf-btn.pf-giz.pf-solgun{filter:grayscale(1) brightness(1.3);opacity:.85}
@@ -169,18 +164,13 @@ const CSS = `
 .pf-full{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:10001;display:flex;align-items:center;justify-content:center}
 .pf-full img{max-width:100%;max-height:100%}
 .pf-toast{position:fixed;left:50%;bottom:24vw;transform:translateX(-50%);max-width:80vw;text-align:center;z-index:20000;background:rgba(35,35,35,.92);color:#fff;font:500 3.5vw/1.3 Roboto,Arial,sans-serif;padding:2.6vw 4.6vw;border-radius:3vw}
-.pf-ov.pf-bekle .pf-card{visibility:hidden}
-/* oyunçu masada deyilsə: təpik, hədiyyə və məktub düymələri solğun, basılmır */
 .pf-solgun{pointer-events:none;cursor:default}
 .pf-act .pf-btn:first-child.pf-solgun,
 .pf-kick.pf-solgun{filter:grayscale(1) brightness(1.35) !important;opacity:.9}
 .pf-btn.pf-mus.pf-solgun{background:#8b8b8b !important}
 .pf-btn.pf-mail.pf-solgun{background:#a0a0a0 !important}
-/* TOP lenti: 1-10 ci yerdə olan oyunçuda VIP lentinin yerində görünür */
 .pf-topimg{position:absolute;top:4.26vw;left:-3.9vw;width:14.9vw;height:auto;margin:0;z-index:2;pointer-events:none;-webkit-user-select:none;user-select:none}
-/* ADMİNİN VERDİYİ RƏNGLİ LENT: "TOP" yazısının altında görünür (users/{id}.lent). top dəyəri JS-də TOP/VIP olub-olmamasına görə təyin olunur */
 .pf-lent{position:absolute;left:-4.9vw;top:16vw;z-index:2;min-width:30vw;max-width:78%;pointer-events:none;-webkit-user-select:none;user-select:none}
-/* ===== RAMKA REJİMİ: oyunçunun aktiv ramkası olanda kart qara fonda, ramka ilə görünür ===== */
 .pf-rover{display:none}
 .pf-card.pf-r{aspect-ratio:1075/1867;border-radius:2.6vw}
 .pf-r .pf-rover{display:block;position:absolute;inset:0;z-index:2;pointer-events:none;background:center/100% 100% no-repeat}
@@ -193,7 +183,6 @@ const CSS = `
 .pf-r .pf-ln{display:none}
 .pf-r .pf-st{height:7vw}
 .pf-r .pf-act{padding:2vw 3.9vw 0}
-/* ===== QARALANMA / KOPYALAMA QADAĞANDIR: bütün yazı, rəqəm və şəkillər (profil kartı, təpik, məftun pəncərəsi, böyüdülmüş şəkil, toast) ===== */
 .pf-ov,.pf-ov *,.pf-full,.pf-full *,.pf-toast,.tp-ov,.tp-ov *,.mf-ov,.mf-ov *{
   -webkit-user-select:none !important;
   -moz-user-select:none !important;
@@ -223,7 +212,6 @@ const IC = {
   zoom: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/></svg>',
   qalxan: '<svg viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 5-3.400 8.600-8 10-4.600-1.400-8-5-8-10v-6z"/><path d="M12 8l1.300 2.700 3 .4-2.200 2.100.5 3-2.600-1.400-2.600 1.400.5-3-2.200-2.100 3-.4z"/></svg>',
   musiqi: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
-  /* hədiyyə ikonu: ekran görüntüsündən kəsilmiş şəkil (images/profil/hediyye_icon.png), ağ xətlər şəffaf fonda */
   hediyye: '<img src="images/profil/hediyye_icon.png" alt="" draggable="false" style="width:7.4vw;height:auto;display:block;pointer-events:none">',
   tesdiq: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M7.500 12.500l3 3 6-6.500"/></svg>',
   mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
@@ -232,19 +220,15 @@ const IC = {
 
 const pick = (d, keys) => { for (const k of keys) if (d[k] !== undefined && d[k] !== null && d[k] !== "") return d[k]; return null; };
 const vipMi = d => d.role === "admin" || (d.vip && (!d.vipUntil || Number(d.vipUntil) > Date.now()));
-/* təpik vurulması qadağan olan hesablar (admin rolu və adı siyahıda olanlar) */
 const TEPIK_QORUNAN = ["admin", "adminkaya"];
 const tepikQorunur = d => !!d && (d.role === "admin" || TEPIK_QORUNAN.includes(String(d.username || "").trim().toLowerCase()));
 window.tepikQorunur = tepikQorunur;
 const fmt = n => (Number(n) || 0).toLocaleString("ru-RU");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const NOPHOTO = "images/avatar/nophoto.svg";
-/* TOP lent şəkli images/profil/ qovluğundan götürülür. Faylın adı fərqlidirsə, siyahıya yaz (ilk tapılan işləyir) */
 const TOP_LENTLER = ["top-ribbon.png", "top.png", "TOP.png", "Top.png", "top.webp", "top.jpg", "top_lent.png", "top-lent.png", "toplent.png", "top_ribbon.png"].map(a => "images/profil/" + a);
 const TOP_LENT = TOP_LENTLER[0];
 const num = v => Number(v) || 0;
-
-/* Adminin verdiyi hərəkətli lent: üslublar js/oyun/lent-stiller.js faylındadır (users/{id}.lent) */
 
 let tT = null;
 function toast(msg) {
@@ -255,14 +239,25 @@ function toast(msg) {
 }
 
 /* ================= XALLAR ================= */
-const men = cariOyuncu();
-const MEN = men && men.docId ? men.docId : null;
+function cariUid() {
+  try {
+    const u = cariOyuncu();
+    if (u && u.docId) return String(u.docId);
+  } catch (e) {}
+  try {
+    const c = JSON.parse(localStorage.getItem("currentUser"));
+    return c && c.docId ? String(c.docId) : null;
+  } catch (e) {
+    return null;
+  }
+}
+const MEN = cariUid();
 
-/* ================= BLOK: bloklanmış oyunçunun şəkli "ignore" şəkli ilə əvəz olunur ================= */
+/* ================= BLOK ================= */
 const IGNORE_IMG = "images/profil/ignore.png";
 try { new Image().src = IGNORE_IMG; } catch (e) {}
 let blokSet = {};
-const blokluMu = uid => !!uid && uid !== MEN && !!blokSet[uid];
+const blokluMu = uid => !!uid && uid !== cariUid() && !!blokSet[uid];
 window.blokluMu = blokluMu;
 window.IGNORE_IMG = IGNORE_IMG;
 if (MEN) onValue(ref(rtdb, "blok/" + MEN), s => {
@@ -280,8 +275,6 @@ const xalVer = (uid, sahe, n = 1, sync = null) => {
     if (!snap.exists()) return;
     const d = snap.data() || {};
 
-    /* sync: eyni RTDB öpüş sayğacı bir neçə dəfə işləsə belə (iki tab, təkrar dinləyici)
-       öpüş Firestore-a yalnız BİR dəfə əlavə olunur. opusSync.{masa} = sayğacın artıq əlavə olunmuş dəyəri */
     const extra = {};
     let say = n;
     if (sync) {
@@ -339,7 +332,7 @@ const xalVer = (uid, sahe, n = 1, sync = null) => {
 };
 
 window.Xallar = {
-  opus: () => {},   /* öpüşü yalnız aşağıdakı RTDB dinləyicisi sayır; başqa yerdən çağırış təkrar saymasın */
+  opus: () => {},
   musiqiQosdu: uid => xalVer(uid, "music", 9),
   musiqiHediyye: (uid, n = 1) => xalVer(uid, "music", n),
   smayl: (uid, n = 1) => xalVer(uid, "smiles", n),
@@ -351,7 +344,7 @@ window.Xallar = {
 };
 
 if (MEN && !window.__opusSayDinleyici) {
-  window.__opusSayDinleyici = true;   /* fayl iki dəfə yüklənsə belə dinləyici bir dəfə qurulur */
+  window.__opusSayDinleyici = true;
   onValue(ref(rtdb, "masalar/" + MASA_NOMRESI + "/opus/" + MEN), s => {
     xalVer(MEN, "kisses", 1, { masa: String(MASA_NOMRESI), v: num(s.val()) });
   });
@@ -365,7 +358,7 @@ setInterval(() => {
   ["urekBtn", "urekSayi"].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = acik ? "none" : ""; });
 }, 300);
 
-/* ================= MƏFTUN ƏMƏLİYYATLARI (tranzaksiya) ================= */
+/* ================= MƏFTUN ƏMƏLİYYATLARI ================= */
 function meftunTx(isle) {
   return runTransaction(fsdb, async tx => {
     const W = {}, P = {};
@@ -380,11 +373,12 @@ function meftunTx(isle) {
 }
 
 async function meftunOl(hedef) {
+  const me = cariUid();
   const info = {};
   await meftunTx(async (al, yaz) => {
-    const h = await al(hedef), m = await al(MEN);
+    const h = await al(hedef), m = await al(me);
     const q = Math.max(1, num(h.meftunQiymet));
-    if (h.meftunUid === MEN) throw new Error("ARTIQ");
+    if (h.meftunUid === me) throw new Error("ARTIQ");
     if (num(m.hearts) < q) throw new Error("YETMIR");
     const prev = h.meftunUid || null, odenen = num(h.meftunOdenis);
     if (prev) {
@@ -393,11 +387,11 @@ async function meftunOl(hedef) {
         yaz(prev, "cutUrek", Math.max(0, num(p.cutUrek) - odenen));
       }
     }
-    yaz(MEN, "hearts", num(m.hearts) - q);
+    yaz(me, "hearts", num(m.hearts) - q);
     if (!aktivDonmaVarmi(m, "cutUrek")) {
-      yaz(MEN, "cutUrek", num(m.cutUrek) + q);
+      yaz(me, "cutUrek", num(m.cutUrek) + q);
     }
-    yaz(hedef, "meftunUid", MEN);
+    yaz(hedef, "meftunUid", me);
     yaz(hedef, "meftunOdenis", q);
     yaz(hedef, "meftunQiymet", q + 1);
     info.metn = "💘 " + (m.username || "Oyunçu") + ", " + (h.username || "Oyunçu") + " adlı oyunçuya məftun oldu (" + q + " ❤️)";
@@ -407,9 +401,10 @@ async function meftunOl(hedef) {
 }
 
 async function terkEt() {
+  const me = cariUid();
   const info = {};
   await meftunTx(async (al, yaz) => {
-    const o = await al(MEN);
+    const o = await al(me);
     if (!o.meftunUid) throw new Error("BOS");
     const q = Math.max(1, num(o.meftunQiymet));
     if (num(o.hearts) < q) throw new Error("YETMIR");
@@ -419,9 +414,9 @@ async function terkEt() {
     if (!aktivDonmaVarmi(p, "cutUrek")) {
       yaz(prev, "cutUrek", Math.max(0, num(p.cutUrek) - odenen));
     }
-    yaz(MEN, "hearts", num(o.hearts) - q);
-    yaz(MEN, "meftunUid", null);
-    yaz(MEN, "meftunOdenis", 0);
+    yaz(me, "hearts", num(o.hearts) - q);
+    yaz(me, "meftunUid", null);
+    yaz(me, "meftunOdenis", 0);
     info.metn = "💔 " + (o.username || "Oyunçu") + ", məftunu " + prevAd + " adlı oyunçunu tərk etdi (" + q + " ❤️)";
     info.tip = "terk"; info.hedef = prev; info.q = q; info.ad = o.username || "Oyunçu"; info.avatar = o.avatar || "";
   });
@@ -429,14 +424,13 @@ async function terkEt() {
 }
 
 function chatYaz(info) {
-  if (!info || !info.metn || !MEN) return;
-  // Yeni format: tip ("ol" / "terk"), hedef (o biri oyunçunun ID-si) və q (ürək sayı) da yazılır; çat bunu şəkil + qıfıl sətri kimi çəkir
-  const mesaj = { isMeftunNotice: true, uid: MEN, metn: info.metn, vaxt: serverTimestamp() };
+  const me = cariUid();
+  if (!info || !info.metn || !me) return;
+  const mesaj = { isMeftunNotice: true, uid: me, metn: info.metn, vaxt: serverTimestamp() };
   if (info.tip && info.hedef) { mesaj.tip = info.tip; mesaj.hedef = info.hedef; mesaj.q = Number(info.q) || 0; }
   push(ref(rtdb, "masalar/" + MASA_NOMRESI + "/chat"), mesaj).catch(() => {});
-  // Hədəf oyunçuya "Cəlb etmək" pəncərəsi üçün bildiriş (aşağıdakı MƏFTUN PƏNCƏRƏSİ hissəsi oxuyur)
-  if (info.tip && info.hedef && info.hedef !== MEN) {
-    push(ref(rtdb, "bildirisler/" + info.hedef), { tip: info.tip, kimden: MEN, ad: info.ad || "Oyunçu", avatar: info.avatar || "", q: Number(info.q) || 0, vaxt: serverTimestamp() }).catch(() => {});
+  if (info.tip && info.hedef && info.hedef !== me) {
+    push(ref(rtdb, "bildirisler/" + info.hedef), { tip: info.tip, kimden: me, ad: info.ad || "Oyunçu", avatar: info.avatar || "", q: Number(info.q) || 0, vaxt: serverTimestamp() }).catch(() => {});
   }
 }
 
@@ -450,7 +444,6 @@ const SIRA_SAHELERI = ["kisses", "music", "smiles", "meftunQiymet", "cutUrek"];
 let sonD = null, unsub = null, acik = false, ownerUid = null;
 
 const rkN = {};
-/* son məlum sıralar cihazda saxlanır: Firestore limiti dolanda belə kartda son rəqəm görünsün */
 try { Object.assign(rkN, JSON.parse(localStorage.getItem("pfRk") || "{}")); } catch (e) {}
 let rkSaxT = null;
 function rkSaxla() {
@@ -465,7 +458,6 @@ function rkSaxla() {
 }
 const rkTxt = (uid, k) => (rkN[uid] && rkN[uid][k] ? fmt(rkN[uid][k]) + " sıra" : "");
 
-/* Açıq kartdakı bütün sıra yazılarını rkN-dən yenidən yazır (itmiş yenilənmə qalmasın) */
 function siraSync() {
   if (!ownerUid) return;
   ov.querySelectorAll("[data-r]").forEach(el => {
@@ -474,7 +466,6 @@ function siraSync() {
   });
 }
 
-/* ================= TOP LENTİ (1-10 ci yer) ================= */
 function topLentYenile() {
   if (!ownerUid) return;
   const w = ov.querySelector(".pf-topw");
@@ -483,7 +474,6 @@ function topLentYenile() {
   let el = w.querySelector(".pf-topimg");
   const vipEl = w.querySelector(".pf-vipimg");
   if (vipEl) vipEl.style.display = var_ ? "none" : "";
-  /* adminin verdiyi rəngli lent: TOP (və ya VIP) lentinin altına düşür, onlar yoxdursa yuxarıda durur */
   const lentEl = w.querySelector(".pf-lent");
   if (lentEl) lentEl.style.top = (var_ || vipEl) ? "16vw" : "4.3vw";
   if (!var_) { if (el) el.remove(); return; }
@@ -494,7 +484,6 @@ function topLentYenile() {
     el.draggable = false;
     let ti = 0;
     el.src = TOP_LENTLER[0];
-    /* fayl tapılmasa siyahıdakı növbəti adı yoxlayır */
     el.onerror = () => { ti++; if (ti < TOP_LENTLER.length) el.src = TOP_LENTLER[ti]; else el.style.display = "none"; };
     w.insertBefore(el, w.firstChild);
   }
@@ -506,13 +495,10 @@ function siraYaz(uid, k) {
   const t = rkTxt(uid, k);
   ov.querySelectorAll('[data-r="' + k + '"]').forEach(el => { if (el.textContent !== t) el.textContent = t; });
   topLentYenile();
-  hazirsaGoster();
 }
 
 const taym = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("vaxt bitdi")), ms))]);
 const isde = {}, gozle = {}, sonSira = {};
-/* asagi=true: arxa planda (masadakı oyunçuların öncədən yüklənməsi) – açıq kartın sorğularını yavaşlatmasın deyə
-   təzə nəticəsi varsa təkrar hesablamır */
 async function siraYenile(uid, d, asagi) {
   if (!uid || !d) return;
   if (asagi) {
@@ -547,7 +533,6 @@ async function siraYenile(uid, d, asagi) {
     const d2 = gozle[uid];
     if (d2) { delete gozle[uid]; siraYenile(uid, d2); }
     else if (xeta && uid === ownerUid) {
-      /* xəta olubsa açıq kartda 2.5 saniyəyə təkrar yoxlayır, 15 saniyə gözləmir */
       setTimeout(() => { if (uid === ownerUid && sonD && ov.classList.contains("open")) siraYenile(uid, sonD); }, 2500);
     }
   }
@@ -591,43 +576,21 @@ function izleMeftun(uid) {
 /* ================= KART ================= */
 let gurulu = false, sig = {};
 
-let bekleT = null;
-function hazirMi() {
-  if (!sonD || !ownerUid) return false;
-  if (sonD.meftunUid && !(mD && mD.uid === sonD.meftunUid)) return false;
-  const rk = rkN[ownerUid];
-  return !!rk && SIRA_SAHELERI.every(k => rk[k] !== undefined);
-}
-function kartiGoster() {
-  clearTimeout(bekleT); bekleT = null;
-  if (!ov.classList.contains("pf-bekle")) return;
-  ov.classList.remove("pf-bekle");
-  const c = ov.querySelector(".pf-card");
-  if (c) { c.style.animation = "none"; void c.offsetWidth; c.style.animation = ""; }
-  siraSync();
-}
-function hazirsaGoster() {
-  if (ov.classList.contains("pf-bekle") && hazirMi()) kartiGoster();
-}
-
 function bagla() {
   if (window.TepikPencere) window.TepikPencere.bagla();
   sonD = null; ownerUid = null; gurulu = false; sig = {};
   if (mUnsub) { mUnsub(); mUnsub = null; } mUid = null; mD = null;
-  clearTimeout(bekleT); bekleT = null;
-  ov.classList.remove("pf-bekle");
   ov.classList.remove("open");
   if (unsub) { unsub(); unsub = null; }
   ov.innerHTML = "";
 }
 ov.addEventListener("click", e => { if (e.target === ov) bagla(); });
 
-/* Oyunçu hazırda bu masada oturubmu? */
 const masadaMi = uid => !!uid && Object.values(oturacaqlar).some(o => o && o.uid === uid);
 
-/* Masada olmayan oyunçunun kartında gizli mesaj, məktub, hədiyyə və təpik düymələri solğun olur və basılmır */
 function duymeHal() {
   if (!ownerUid) return;
+  const me = cariUid();
   const var_ = masadaMi(ownerUid);
   ["pf-mail", "pf-mus", "pf-giz"].forEach(c => {
     const b = ov.querySelector("." + c);
@@ -635,10 +598,7 @@ function duymeHal() {
     b.disabled = !var_;
     b.classList.toggle("pf-solgun", !var_);
   });
-  /* təpik düyməsi: başqasının kartında oyunçu masada deyilsə solğun, öz kartımda həmişə aktiv.
-     Admin və adminkaya-nın başqasının kartında təpik düyməsi həmişə solğun və basılmazdır (təpik vurulması qadağandır).
-     Class adından asılı olmasın deyə 1-ci düymə mövqeyinə görə tapılır */
-  const kAktiv = (var_ || ownerUid === MEN) && !(ownerUid !== MEN && tepikQorunur(sonD));
+  const kAktiv = (var_ || ownerUid === me) && !(ownerUid !== me && tepikQorunur(sonD));
   const kb = ov.querySelector(".pf-act .pf-btn:first-child");
   if (kb) {
     kb.classList.add("pf-kick");
@@ -646,11 +606,8 @@ function duymeHal() {
     kb.classList.toggle("pf-solgun", !kAktiv);
   }
 }
-/* düymə kart açıldıqdan sonra əlavə oluna bilər: açıq kartda vəziyyət tez-tez yoxlanır */
 setInterval(() => { if (ov.classList.contains("open")) { duymeHal(); siraSync(); } }, 300);
 
-/* Musiqi düyməsi: kart bağlanır, "Musiqi qoy" paneli (klip + mahnı) həmin oyunçu adına açılır.
-   (Kartda artıq düyməsi yoxdur, funksiya saxlanılıb) */
 function musiqiAc() {
   const uid = ownerUid;
   if (!uid || !masadaMi(uid)) return;
@@ -659,11 +616,9 @@ function musiqiAc() {
   if (window.HediyyePanel && typeof window.HediyyePanel.acMusiqi === "function") window.HediyyePanel.acMusiqi(uid);
 }
 
-/* Hədiyyə düyməsi: kart bağlanır, hədiyyə paneli həmin oyunçu adına açılır.
-   Oyunçu masada deyilsə düymə solğundur və heç nə açılmır */
 function hediyyeAc() {
-  const uid = ownerUid;
-  if (!uid || uid === MEN || !masadaMi(uid)) return;
+  const uid = ownerUid, me = cariUid();
+  if (!uid || uid === me || !masadaMi(uid)) return;
   bagla();
   if (window.SmaylPanel) window.SmaylPanel.bagla();
   if (window.HediyyePanel) window.HediyyePanel.ac(uid);
@@ -683,8 +638,8 @@ function sikayetBagla() {
 }
 
 function sikayetAc() {
-  const uid = ownerUid;
-  if (!uid || uid === MEN) return;
+  const uid = ownerUid, me = cariUid();
+  if (!uid || uid === me) return;
   sikayetBagla();
   const ph = ov.querySelector(".pf-photo");
   if (!ph) return;
@@ -703,7 +658,6 @@ function sikayetAc() {
     "</div>";
   ov.appendChild(w);
   const c = w.querySelector(".pf-repc");
-  /* pəncərə şəklin aşağı hissəsində, şəklin eninə görə yerləşir */
   c.style.width = (P.width * 620 / 862) + "px";
   c.style.left = (P.left + P.width * 122 / 862) + "px";
   c.style.top = (P.bottom - P.width * 177 / 862) + "px";
@@ -712,22 +666,21 @@ function sikayetAc() {
   w.querySelectorAll(".pf-repr").forEach(b => { b.onclick = () => sikayetGonder(b.dataset.a); });
 }
 
-/* blok: blok/{mənim uid}/{oyunçu uid} = true (bloklu olanda silinir); şikayət: sikayetler siyahısına yeni qeyd */
 async function sikayetGonder(tip) {
-  const uid = ownerUid;
+  const uid = ownerUid, me = cariUid();
   sikayetBagla();
-  if (!MEN || !uid || uid === MEN) return;
+  if (!me || !uid || uid === me) return;
   try {
     if (tip === "blok") {
       if (blokluMu(uid)) {
-        await remove(ref(rtdb, "blok/" + MEN + "/" + uid));
+        await remove(ref(rtdb, "blok/" + me + "/" + uid));
         toast("Blokdan çıxarıldı");
       } else {
-        await set(ref(rtdb, "blok/" + MEN + "/" + uid), true);
+        await set(ref(rtdb, "blok/" + me + "/" + uid), true);
         toast("Oyunçu bloklandı");
       }
     } else {
-      await push(ref(rtdb, "sikayetler"), { kimden: MEN, kime: uid, tip, masa: MASA_NOMRESI, vaxt: serverTimestamp() });
+      await push(ref(rtdb, "sikayetler"), { kimden: me, kime: uid, tip, masa: MASA_NOMRESI, vaxt: serverTimestamp() });
       toast("Şikayət göndərildi");
     }
   } catch (e) {
@@ -736,11 +689,9 @@ async function sikayetGonder(tip) {
   }
 }
 
-/* GİZLİ MESAJ düyməsi: oyunçu masada olmalıdır. Kart bağlanır və "Şəxsi mesaj" pəncərəsi açılır (sexsi-mesaj.js).
-   "Aç" basılanda çatın yazı xanasında Hamı/Gizli seçimi və səs yazma düyməsi çıxır, qalanını sexsi-mesaj.js və chat.js edir */
 function gizliMesaj() {
-  const uid = ownerUid, ad = sonD ? pick(sonD, ["username"]) : "";
-  if (!uid || uid === MEN || !masadaMi(uid)) return;
+  const uid = ownerUid, me = cariUid(), ad = sonD ? pick(sonD, ["username"]) : "";
+  if (!uid || uid === me || !masadaMi(uid)) return;
   if (!window.SexsiMesaj) return;
   bagla();
   if (window.HediyyePanel) window.HediyyePanel.bagla();
@@ -749,9 +700,9 @@ function gizliMesaj() {
 }
 
 function mesajYaz() {
-  const uid = ownerUid, ad = sonD ? pick(sonD, ["username"]) : null;
-  if (!uid || uid === MEN || !ad) return;
-  if (!masadaMi(uid)) return; /* masada deyilsə çatda adı yazılmasın */
+  const uid = ownerUid, me = cariUid(), ad = sonD ? pick(sonD, ["username"]) : null;
+  if (!uid || uid === me || !ad) return;
+  if (!masadaMi(uid)) return;
   bagla();
   if (window.HediyyePanel) window.HediyyePanel.bagla();
   if (window.SmaylPanel) window.SmaylPanel.bagla();
@@ -794,8 +745,7 @@ function qur() {
   ov.querySelector(".pf-dv span").onclick = () => { acik = !acik; if (sonD) ciz(sonD); };
 }
 
-/* Oyunçunun aktiv ramkası varsa kart qara fonda ramka ilə görünür (ramka.js-dən window.ramkaAktivTap) */
-const RAMKA_KES = "polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,8.1% 54.3%,91.9% 54.3%,91.9% 91%,82% 91%,82% 96.8%,18% 96.8%,18% 91%,8.1% 91%,8.1% 54.3%)";   // ramkanın alt qara hissəsini kəsir (küncdəki naxışlar qalır)
+const RAMKA_KES = "polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,8.1% 54.3%,91.9% 54.3%,91.9% 91%,82% 91%,82% 96.8%,18% 96.8%,18% 91%,8.1% 91%,8.1% 54.3%)";
 function ramkaTetbiq(d) {
   const c = ov.querySelector(".pf-card"), o = ov.querySelector(".pf-rover");
   if (!c || !o) return;
@@ -811,19 +761,18 @@ function ramkaTetbiq(d) {
 function ciz(d) {
   if (!gurulu || !ov.querySelector(".pf-card")) qur();
   ramkaTetbiq(d);
+  const me = cariUid();
   const ad = pick(d, ["username"]) || "Oyunçu";
   const yas = pick(d, ["age"]);
   const yer = [pick(d, ["country"]), pick(d, ["city"])].filter(Boolean).join(", ");
   const sekil = blokluMu(ownerUid) ? IGNORE_IMG : (pick(d, ["avatar"]) || NOPHOTO);
   const qiymet = Math.max(1, num(d.meftunQiymet));
   const mVar = !!d.meftunUid;
-  const menimdir = ownerUid === MEN;
+  const menimdir = ownerUid === me;
   const mailBtn = ov.querySelector(".pf-mail");
   if (mailBtn) mailBtn.style.visibility = menimdir ? "hidden" : "visible";
-  /* gizli mesaj düyməsi də yalnız başqasının kartında görünür */
   const gizBtn = ov.querySelector(".pf-giz");
   if (gizBtn) gizBtn.style.visibility = menimdir ? "hidden" : "visible";
-  /* öz kartımda hədiyyə düyməsi görünmür (özünə hədiyyə göndərilmir) */
   const hedBtn = ov.querySelector(".pf-hed");
   if (hedBtn) hedBtn.style.visibility = menimdir ? "hidden" : "visible";
   duymeHal();
@@ -850,13 +799,11 @@ function ciz(d) {
       document.body.appendChild(f);
     };
   }
-  /* TOP lenti: innerHTML yenilənəndə silinir, ona görə hər dəfə yenidən yoxlanır (rəngli lentin yeri də burada təyin olunur) */
   topLentYenile();
 
   const stat = String(pick(d, ["status"]) || "").trim();
   if (sig.st !== stat) {
     sig.st = stat;
-    /* status xətti həmişə görünür (status boş olsa da); status yazısı yalnız varsa əlavə olunur */
     ov.querySelector(".pf-stw").innerHTML = (stat ? '<div class="pf-st"><span>' + esc(stat) + "</span></div>" : "") + '<div class="pf-stl"></div>';
   }
 
@@ -876,7 +823,7 @@ function ciz(d) {
   }
 
   const mOK = mVar && mD && mD.uid === d.meftunUid;
-  const sUser = [d.meftunUid || "", mOK ? mD.ad + "|" + mD.avatar + "|" + mD.qiz + "|" + mD.vip + "|" + topMu(mD.uid) + "|" + blokluMu(mD.uid) : "", menimdir, d.meftunUid === MEN].join("#");
+  const sUser = [d.meftunUid || "", mOK ? mD.ad + "|" + mD.avatar + "|" + mD.qiz + "|" + mD.vip + "|" + topMu(mD.uid) + "|" + blokluMu(mD.uid) : "", menimdir, d.meftunUid === me].join("#");
   if (sig.user !== sUser) {
     sig.user = sUser;
     let mAva, mAd;
@@ -888,7 +835,7 @@ function ciz(d) {
 
     let dugme;
     if (menimdir) dugme = mVar ? '<button class="pf-follow" data-a="terk">Tərk et</button>' : '<button class="pf-follow g" disabled>Məftun ol</button>';
-    else if (d.meftunUid === MEN) dugme = '<button class="pf-follow g" disabled>Məftunsan</button>';
+    else if (d.meftunUid === me) dugme = '<button class="pf-follow g" disabled>Məftunsan</button>';
     else dugme = '<button class="pf-follow" data-a="ol">Məftun ol</button>';
 
     ov.querySelector(".pf-userw").innerHTML =
@@ -920,7 +867,6 @@ function ciz(d) {
   const hv = ov.querySelector(".pf-hv");
   if (hv) hv.textContent = fmt(qiymet);
   siraSync();
-  hazirsaGoster();
 }
 
 window.ProfilKart = {
@@ -930,11 +876,9 @@ window.ProfilKart = {
     if (ownerUid !== docId) {
       gurulu = false; sig = {}; sonD = null; ov.innerHTML = "";
       if (mUnsub) { mUnsub(); mUnsub = null; } mUid = null; mD = null;
-      ov.classList.add("pf-bekle");
-      /* sıra rəqəmləri hazır olana qədər 1.5 saniyəyə qədər gözləyir ki, kart sıra ilə birlikdə görünsün */
-      clearTimeout(bekleT); bekleT = setTimeout(kartiGoster, 1500);
     }
     ownerUid = docId;
+    ov.classList.remove("pf-bekle");
     ov.classList.add("open");
     if (!sonD && udata[docId]) {
       sonD = udata[docId];
@@ -957,10 +901,7 @@ window.ProfilKart = {
   bagla
 };
 
-/* TOP siyahısı dəyişəndə açıq kart yenilənir (lent + məftun adının rəngi) */
 topDeyis(() => { if (sonD && ownerUid && ov.classList.contains("open")) ciz(sonD); });
-
-/* ramkalar siyahısı (images/ramkalar) yüklənəndə açıq kart ramkanı tapsın */
 document.addEventListener("ramka-yuklendi", () => { if (sonD && ownerUid && ov.classList.contains("open")) ciz(sonD); });
 
 const hazir = {};
@@ -994,23 +935,29 @@ onValue(ref(rtdb, "masalar/" + MASA_NOMRESI + "/raund/spin"), s => {
 });
 
 function ackart(uid) {
+  const me = cariUid();
   const S = window.SmaylPanel, H = window.HediyyePanel;
-  /* yeni hədiyyə pəncərəsi (hediyye/pencere.js) varsa ondan istifadə olunur */
   const yeni = typeof window.HediyyePenceresiAc === "function";
-  if (uid === MEN) {
+  const smaylAciq = !!(document.querySelector(".sp-root.open") || (S && typeof S.acikdir === "function" && S.acikdir()));
+
+  if (uid === me) {
     if (yeni && typeof window.HediyyePenceresiBagla === "function") window.HediyyePenceresiBagla();
     if (H) H.bagla();
-    if (S && !document.querySelector(".sp-root.open")) { S.ac(); return; }
+    if (smaylAciq) {
+      if (S) S.bagla();
+      window.ProfilKart.ac(uid);
+      return;
+    }
+    if (S) { S.ac(); return; }
   } else if (yeni) {
     if (S) S.bagla();
     const sec = window.SecilmisHediyyeOyuncu;
-    /* 2-ci toxunuş: hədiyyə pəncərəsi bu oyunçu üçün artıq açıqdır -> profil kartı */
-    if (sec && String(sec.uid) === String(uid)) {
+    const hedAciq = document.getElementById("hediyye-alt-pencere")?.style.display === "flex";
+    if (hedAciq && sec && String(sec.uid) === String(uid)) {
       window.HediyyePenceresiBagla();
       window.ProfilKart.ac(uid);
       return;
     }
-    /* 1-ci toxunuş: hədiyyə pəncərəsi */
     const dd = udata[uid];
     window.HediyyePenceresiAc({ uid, ad: (dd && dd.username) || "Oyunçu" });
     return;
@@ -1048,8 +995,6 @@ window.addEventListener("click", e => {
     if (!m) continue;
     const o = oturacaqlar[m[1]];
     if (o && o.uid && icinde(el, e.clientX, e.clientY)) {
-      /* oturacaq şəklinə toxunuşu hediyye/pencere.js idarə edir (1-ci toxunuş hədiyyə, 2-ci profil).
-         Burada heç nə açılmır, yoxsa profil kartı birinci toxunuşda açılardı */
       if (typeof window.HediyyePenceresiAc === "function") return;
       ackart(o.uid);
       return;
@@ -1068,11 +1013,7 @@ window.addEventListener("click", e => {
   }
 }, true);
 
-
-/* ================= TƏPİK VUR VƏ QORU PƏNCƏRƏLƏRİ =================
-   Profil kartındakı qırmızı qalxan düyməsi: qiymət pəncərəsi, "?" ilə izah pəncərəsi.
-   Pəncərəni tepik-baglanti.js öz kartımda düyməyə basılanda window.TepikPencere.ac() ilə açır.
-   "Oldu" yalnız pəncərəni bağlayır. */
+/* ================= TƏPİK VUR VƏ QORU PƏNCƏRƏLƏRİ ================= */
 (function () {
 const T = { qiymet: 15 };
 
@@ -1112,7 +1053,6 @@ document.head.appendChild(st);
 
 const X = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke="#7cc92f" stroke-width="3.2" stroke-linecap="round"/></svg>';
 
-/* rəngli qalxan + təpik + partlayış */
 const QALXAN =
   '<svg viewBox="0 0 64 64">' +
     '<path d="M62 42L53.4 45.1L57.3 53.3L49.1 49.4L46 58L42.9 49.4L34.7 53.3L38.6 45.1L30 42L38.6 38.9L34.7 30.7L42.9 34.6L46 26L49.1 34.6L57.3 30.7L53.4 38.9Z" fill="#f04a2f"/>' +
@@ -1145,7 +1085,6 @@ const OK =
   '<svg class="tp-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#8ec63a"/>' +
   '<path d="M6.5 12.5l3.8 3.8 7.2-7.8" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-/* ================= PƏNCƏRƏ ================= */
 const ov = document.createElement("div");
 ov.className = "tp-ov";
 kopyaQadaga(ov);
@@ -1186,7 +1125,6 @@ function ciz() {
   ov.querySelector(".tp-oldu").onclick = gorunus === "info" ? () => { gorunus = "ana"; ciz(); } : bagla;
 }
 
-/* izah pəncərəsindən ana pəncərəyə qayıdır, ana pəncərədən isə tam bağlayır */
 function geri() {
   if (gorunus === "info") { gorunus = "ana"; ciz(); }
   else bagla();
@@ -1212,14 +1150,10 @@ T.ac = ac;
 T.bagla = bagla;
 })();
 
-
-/* ================= MƏFTUN PƏNCƏRƏSİ (Cəlb etmək) =================
-   Kimsə sənə məftun olanda ("valeh etməyə başladı") və ya səni tərk edəndə bildiriş
-   bildirisler/{mənim ID-m} yoluna yazılır (chatYaz). Bu hissə onu oxuyub "Cəlb etmək" pəncərəsini göstərir.
-   Oxunan bildiriş dərhal silinir, ona görə pəncərə yalnız bir dəfə çıxır.
-   Oyunçu o an oyunda deyilsə, növbəti dəfə oyuna girəndə pəncərə çıxır. "Oldu" yalnız pəncərəni bağlayır. */
+/* ================= MƏFTUN PƏNCƏRƏSİ (Cəlb etmək) ================= */
 (function () {
-if (!MEN) return;
+const me = cariUid();
+if (!me) return;
 
 const CSS = `
 .mf-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:2147482900;font-family:Roboto,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
@@ -1273,7 +1207,7 @@ function goster() {
   ov.classList.add("open");
 }
 
-onChildAdded(ref(rtdb, "bildirisler/" + MEN), s => {
+onChildAdded(ref(rtdb, "bildirisler/" + me), s => {
   const m = s.val();
   remove(s.ref).catch(() => {});
   if (!m || !MATN[m.tip]) return;
