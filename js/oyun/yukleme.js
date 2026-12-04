@@ -3,37 +3,61 @@ import { masaniBasla } from "./masa.js";
 // Masa dəyişəndə: yalnız logo və fon görünür, yükləmə barı yoxdur
 const tez = location.search.includes("masa=");
 
-// Fon naxışı
+// Fon naxışı (tək DOM əlavəsi ilə sürətli yaradılır)
 const emojiler = ["🍾", "💋", "🎁", "👑", "🎵", "❤️"];
 const naxis = document.getElementById("naxis");
-for (let i = 0; i < 120; i++) {
-  const s = document.createElement("span");
-  s.textContent = emojiler[i % emojiler.length];
-  naxis.appendChild(s);
+if (naxis) {
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < 120; i++) {
+    const s = document.createElement("span");
+    s.textContent = emojiler[i % emojiler.length];
+    frag.appendChild(s);
+  }
+  naxis.appendChild(frag);
 }
 
+let acildi = false;
 function oyunuAc() {
-  document.getElementById("yuklemeEkrani").classList.remove("aktiv");
-  document.getElementById("oyunEkrani").classList.add("aktiv");
+  if (acildi) return;
+  acildi = true;
+  const ye = document.getElementById("yuklemeEkrani");
+  const oe = document.getElementById("oyunEkrani");
+  if (ye) ye.classList.remove("aktiv");
+  if (oe) oe.classList.add("aktiv");
 }
 
 if (tez) {
-  document.querySelector(".bar").style.display = "none";
-  let acildi = false;
-  const ac = () => { if (!acildi) { acildi = true; oyunuAc(); } };
-  masaniBasla().then(ac, ac); // masa məlumatı gələn kimi açılır
-  setTimeout(ac, 4000);       // ehtiyat: ən çox 4 saniyə
+  const bar = document.querySelector(".bar");
+  if (bar) bar.style.display = "none";
+  masaniBasla().then(oyunuAc, oyunuAc);
+  setTimeout(oyunuAc, 2500);
 } else {
-  masaniBasla();
-  // İlk giriş: yükləmə barı (təxminən 3 saniyə)
-  const bar = document.getElementById("barDolu");
+  const barDolu = document.getElementById("barDolu");
   let faiz = 0;
+  let masaHazirdir = false;
+
+  masaniBasla().then(
+    () => {
+      masaHazirdir = true;
+      if (faiz >= 60) {
+        faiz = 100;
+        if (barDolu) barDolu.style.width = "100%";
+        setTimeout(oyunuAc, 120);
+      }
+    },
+    () => {
+      masaHazirdir = true;
+    }
+  );
+
   const timer = setInterval(() => {
-    faiz += 4;
-    bar.style.width = Math.min(faiz, 100) + "%";
+    faiz += masaHazirdir ? 25 : 8;
+    if (barDolu) barDolu.style.width = Math.min(faiz, 100) + "%";
     if (faiz >= 100) {
       clearInterval(timer);
-      setTimeout(oyunuAc, 300);
+      setTimeout(oyunuAc, 150);
     }
-  }, 120);
+  }, 80);
+
+  setTimeout(oyunuAc, 3200);
 }
