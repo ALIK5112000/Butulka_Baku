@@ -4,11 +4,9 @@ import { cariOyuncu } from "./yardimci.js";
 import { doc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { ref, onValue, set, onDisconnect } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
-/* ADDIM 2: Smaylik (jest) paneli. Oyunçu öz şəklinə toxunanda açılır.
+/* ADDIM 2: Smaylik (jest) paneli. Oyunçu öz şəklinə birinci toxunanda açılır, ikinci toxunanda profil kartı açılır.
    users/{uid}: smileBal = smaylik balansı, smiles = smaylik XALI (istifadə edilən smayliklərin cəmi qiyməti) */
 
-/* ---------- AYARLAR (buranı özünüz dəyişə bilərsiniz) ---------- */
-/* Bonus ürək -> jeton (smaylik) paketləri. Şəkillər images/jeton/ qovluğundadır */
 const PAKETLER = [
   { urek: 180, smayl: 450, img: "images/jeton/p450.png" },
   { urek: 30,  smayl: 75,  img: "images/jeton/p75.png" },
@@ -16,12 +14,9 @@ const PAKETLER = [
   { urek: 5,   smayl: 10,  img: "images/jeton/p10.png" },
   { urek: 3,   smayl: 3,   img: "images/jeton/p3.png" }
 ];
-/* Alma səsi: öz səs faylınız varsa yazın, məs. "sesler/smayl.mp3". null olsa hazır "sikkə" səsi çalınır */
 const SATIN_ALMA_SESI = "sesler/smayl.mp3";
 const SES_OBJ = SATIN_ALMA_SESI ? Object.assign(new Audio(SATIN_ALMA_SESI), { preload: "auto" }) : null;
 
-/* Jestlər. img = şəkil (w = eni, vw ilə), q = qiymət; emoji istəsəniz img əvəzinə e: "😍" yazın, q = qiymət (smaylik),
-   a = şəkil üstündəki hərəkət: bounce | spin | float | shake | pulse | zoom */
 const JESTLER = [
   { id: "j1", img: "images/jest/j01.png", w: 12.96, q: 1, a: "pulse" },
   { id: "j2", img: "images/jest/j02.png", w: 11.85, q: 3, a: "shake" },
@@ -99,7 +94,7 @@ const CSS = `
 .sp-bal b{font:700 3.5vw/1 Roboto,Arial,sans-serif;color:#222}
 .sp-plus{position:absolute;right:-1.85vw;top:50%;margin-top:-1.85vw;width:3.7vw;height:3.7vw;border-radius:50%;background:#a4c751;border:0;padding:0;display:flex;align-items:center;justify-content:center}
 .sp-plus svg{width:2.2vw;height:2.2vw}
-.sp-list{position:fixed;left:0;right:0;bottom:0;z-index:9990;background:#fff;overflow-y:auto;padding:2vw 0 10vw;box-sizing:border-box;font-family:Roboto,Arial,sans-serif}
+.sp-list{position:fixed;left:0;right:0;bottom:0;z-index:9990;background:#fff;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:2vw 0 10vw;box-sizing:border-box;font-family:Roboto,Arial,sans-serif}
 .sp-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
 .sp-cell{display:flex;flex-direction:column;align-items:center;padding:2.2vw 0 3.25vw}
 .sp-cell:active .sp-e{transform:scale(.9)}
@@ -153,7 +148,7 @@ const DECO = '<div class="sp-deco"><svg viewBox="0 0 844 300" fill="none" stroke
   '<circle cx="44" cy="50" r="9"/><circle cx="290" cy="30" r="8"/><circle cx="504" cy="19" r="9"/><circle cx="706" cy="91" r="9"/><circle cx="140" cy="90" r="4" fill="#fff" fill-opacity=".35"/><circle cx="609" cy="64" r="5" fill="#fff" fill-opacity=".35"/></svg></div>';
 const num = v => Number(v) || 0;
 const fmt = n => num(n).toLocaleString("ru-RU");
-const MEN = (cariOyuncu() || {}).docId || null;
+const cariUid = () => (cariOyuncu() || {}).docId || null;
 
 let tT = null;
 function toast(msg, ms) {
@@ -163,7 +158,6 @@ function toast(msg, ms) {
   clearTimeout(tT); tT = setTimeout(() => { t.style.display = "none"; }, ms || 2600);
 }
 
-/* ---------- Səs ---------- */
 function ses() {
   try {
     if (SES_OBJ) { try { SES_OBJ.currentTime = 0; } catch (e) {} SES_OBJ.volume = 1; SES_OBJ.play().catch(() => {}); return; }
@@ -182,7 +176,6 @@ function ses() {
   } catch (e) {}
 }
 
-/* ---------- Panel ---------- */
 const root = document.createElement("div");
 root.className = "sp-root";
 root.innerHTML =
@@ -212,7 +205,6 @@ PAKETLER.forEach(p => {
   const d = document.createElement("div");
   d.className = "sp-p";
   d.innerHTML = '<img src="' + p.img + '" alt="' + p.smayl + '"><button>' + UREK + p.urek + "</button>";
-  const b = d.querySelector("button");
   d.onclick = () => satinAl(p);
   pk.appendChild(d);
 });
@@ -229,11 +221,12 @@ window.addEventListener("resize", () => { if (root.classList.contains("open")) y
 
 let balUnsub = null, balNow = 0, bekle = 0;
 function ac() {
-  if (!MEN) return;
+  const uid = cariUid();
+  if (!uid) return;
   yerlesdir();
   onyukle();
   root.classList.add("open");
-  if (!balUnsub) balUnsub = onSnapshot(doc(fsdb, "users", MEN), s => {
+  if (!balUnsub) balUnsub = onSnapshot(doc(fsdb, "users", uid), s => {
     balNow = num((s.data() || {}).smileBal);
     if (!bekle) $("#spBal").textContent = fmt(balNow);
   }, () => {});
@@ -243,20 +236,25 @@ function bagla() {
   shop.classList.remove("open");
   if (balUnsub) { balUnsub(); balUnsub = null; }
 }
+function acikdir() {
+  return root.classList.contains("open");
+}
 $(".sp-x").onclick = bagla;
-$(".sp-av").onclick = () => { if (window.ProfilKart) window.ProfilKart.ac(MEN); };
+$(".sp-av").onclick = () => {
+  const uid = cariUid();
+  if (window.ProfilKart && uid) window.ProfilKart.ac(uid);
+};
 $(".sp-bal").onclick = () => shop.classList.add("open");
 $(".sp-sx").onclick = () => shop.classList.remove("open");
 shop.addEventListener("click", e => { if (e.target === shop) shop.classList.remove("open"); });
 
-window.SmaylPanel = { ac, bagla };
+window.SmaylPanel = { ac, bagla, acikdir };
 
-/* ---------- Smaylik almaq (bonus ürək -> smaylik) ---------- */
 let mesgul = false;
 
-/* alan oyunçunun öz şəklinin üstünə alınan sayda smaylik düşür (yüngül: yalnız transform/opacity) */
 function dusdur(sayi) {
-  const el = fotoTap(MEN);
+  const uid = cariUid();
+  const el = fotoTap(uid);
   const src = $(".sp-bal img.sm");
   if (!el || !src) return;
   const r = (el.querySelector(".foto") || el).getBoundingClientRect();
@@ -264,7 +262,7 @@ function dusdur(sayi) {
   if (!r.width || !s0.width) return;
   const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
   const sx = s0.left + s0.width / 2, sy = s0.top + s0.height / 2;
-  const N = Math.min(sayi, 40);                /* çox olanda da donma olmasın deyə maksimum 40 görünür */
+  const N = Math.min(sayi, 40);
   const gap = N > 1 ? Math.min(60, 1100 / (N - 1)) : 0;
   const S = innerWidth * 0.025;
   let bitdi = 0;
@@ -311,21 +309,22 @@ function urekGoster(n) {
 }
 
 async function satinAl(p) {
-  if (!MEN) return;
-  shop.classList.remove("open");               /* alışda mağaza dərhal bağlanır */
-  const lokal = urekOxu() >= p.urek;           /* ekrandakı ürək kifayətdirsə: gecikmədən göstər, serverə arxada yaz */
+  const uid = cariUid();
+  if (!uid) return;
+  shop.classList.remove("open");
+  const lokal = urekOxu() >= p.urek;
 
   if (lokal) {
     bekle++; window.__urekHold = true;
     const sigorta = setTimeout(() => { window.__urekHold = false; }, 8000);
-    ses();                                      /* toxunuş anında çalır (gecikmə yoxdur) */
+    ses();
     balNow += p.smayl;
     $("#spBal").textContent = fmt(balNow);
     urekGoster(urekOxu() - p.urek);
     dusdur(p.smayl);
     try {
       const yeni = await runTransaction(fsdb, async tx => {
-        const r = doc(fsdb, "users", MEN), s = await tx.get(r), d = s.data() || {};
+        const r = doc(fsdb, "users", uid), s = await tx.get(r), d = s.data() || {};
         if (num(d.hearts) < p.urek) throw new Error("YETMIR");
         const h = num(d.hearts) - p.urek, sb = num(d.smileBal) + p.smayl;
         tx.update(r, { hearts: h, smileBal: sb });
@@ -334,7 +333,6 @@ async function satinAl(p) {
       balNow = yeni.sb;
       if (--bekle === 0) { clearTimeout(sigorta); window.__urekHold = false; $("#spBal").textContent = fmt(balNow); urekGoster(yeni.h); }
     } catch (e) {
-      /* server qəbul etmədi: göstərilən dəyişikliyi geri qaytar */
       balNow -= p.smayl;
       if (--bekle === 0) { clearTimeout(sigorta); window.__urekHold = false; }
       $("#spBal").textContent = fmt(balNow);
@@ -345,10 +343,9 @@ async function satinAl(p) {
     return;
   }
 
-  /* ekranda ürək azdır: serverdən dəqiq yoxla */
   try {
     const yeni = await runTransaction(fsdb, async tx => {
-      const r = doc(fsdb, "users", MEN), s = await tx.get(r), d = s.data() || {};
+      const r = doc(fsdb, "users", uid), s = await tx.get(r), d = s.data() || {};
       if (num(d.hearts) < p.urek) throw new Error("YETMIR");
       const h = num(d.hearts) - p.urek, sb = num(d.smileBal) + p.smayl;
       tx.update(r, { hearts: h, smileBal: sb });
@@ -365,20 +362,20 @@ async function satinAl(p) {
   }
 }
 
-/* ---------- Jest işlətmək ---------- */
 let ozN = null;
 async function jestIsle(g) {
-  if (mesgul || !MEN) return;
+  const uid = cariUid();
+  if (mesgul || !uid) return;
   if (balNow < g.q) { toast("Smaylik çatmır, alın"); shop.classList.add("open"); return; }
   mesgul = true;
   const n = Date.now() + "-" + Math.random().toString(36).slice(2, 7);
   ozN = n;
-  const h = oyna(MEN, g);                       /* basan kimi öz şəklində dərhal görünür */
+  const h = oyna(uid, g);
   balNow -= g.q;
   $("#spBal").textContent = fmt(balNow);
   try {
     await runTransaction(fsdb, async tx => {
-      const r = doc(fsdb, "users", MEN), s = await tx.get(r), d = s.data() || {};
+      const r = doc(fsdb, "users", uid), s = await tx.get(r), d = s.data() || {};
       if (num(d.smileBal) < g.q) throw new Error("YETMIR");
 
       const nextBal = num(d.smileBal) - g.q;
@@ -386,10 +383,8 @@ async function jestIsle(g) {
       const now = Date.now();
 
       if (freezeUntil > now) {
-        /* 30 günlük dondurma aktivdir: balans azalır, amma smiles xalı artmır və 0 qalır */
         tx.update(r, { smileBal: nextBal, smiles: 0 });
       } else if (freezeUntil > 0 && freezeUntil <= now) {
-        /* Dondurma vaxtı bitibsə köhnə xalı bərpa et və yeni xalı əlavə et */
         const restored = num(d.saved_smiles) + g.q;
         tx.update(r, {
           smileBal: nextBal,
@@ -401,8 +396,7 @@ async function jestIsle(g) {
         tx.update(r, { smileBal: nextBal, smiles: num(d.smiles) + g.q });
       }
     });
-    /* hamıya göstər: n unikal olduğu üçün hər istifadə bir dəfə oynayır */
-    const r = ref(rtdb, "masalar/" + MASA_NOMRESI + "/jest/" + MEN);
+    const r = ref(rtdb, "masalar/" + MASA_NOMRESI + "/jest/" + uid);
     onDisconnect(r).remove();
     set(r, { i: g.id, n: n });
   } catch (e) {
@@ -416,8 +410,7 @@ async function jestIsle(g) {
   mesgul = false;
 }
 
-/* ---------- Hərəkət: oyunçunun şəkli üstündə (hamıda görünür) ---------- */
-const AKTIV = {};                                /* uid -> hazırda oynayan jestin idarəsi */
+const AKTIV = {};
 let oturacaqlar = {}, spin = null;
 
 const yerIndeksleri = (o) => {
@@ -425,7 +418,6 @@ const yerIndeksleri = (o) => {
   for (const k in o) if (o[k] && o[k].uid) m[o[k].uid] = k;
   return m;
 };
-/* Oyunçu yer dəyişəndə jest onunla getsin (köhnə boş yerdə qalmasın). Qısa gecikmələr: şəkil yeni yerə çəkilənə qədər */
 function yenidenYerlesdir(uid) {
   [60, 350, 900].forEach((ms) => setTimeout(() => { const h = AKTIV[uid]; if (h) h.pos(); }, ms));
 }
@@ -450,14 +442,13 @@ function fotoTap(uid) {
   for (const k in oturacaqlar) {
     if (oturacaqlar[k] && oturacaqlar[k].uid === uid) {
       const e = document.querySelector("#masa .yer-" + k);
-      if (e && e.classList.contains("dolu")) return e;   /* ekranda həqiqətən dolu görünən yer üstündür */
+      if (e && e.classList.contains("dolu")) return e;
       if (e && !ehtiyat) ehtiyat = e;
     }
   }
   return ehtiyat;
 }
 
-/* Videodan çıxarılmış animasiyalı jestlər: images/jest/jNN.webp. [müddət(san), sonda qalma(san)] */
 const ANIM = {"j01":[5.2,0.15],"j02":[3.4,0.9],"j03":[3.15,0.9],"j04":[3.65,0.9],"j05":[3.05,0.9],"j06":[4.4,0.9],"j07":[2.7,0.9],"j08":[3.3,0.9],"j09":[3.7,0.9],"j10":[3.0,0.9],"j11":[3.35,0.9],"j12":[3.2,0.9],"j13":[2.85,0.9],"j14":[2.45,0.9],"j15":[3.9,0.9],"j16":[3.85,0.9],"j17":[2.85,0.9],"j18":[3.25,0.9],"j19":[4.25,0.9],"j20":[3.45,0.9],"j21":[4.1,0.9],"j22":[4.65,0.9],"j23":[5.0,0.9],"j24":[5.1,0.9],"j25":[5.15,0.9],"j26":[4.2,0.9],"j27":[3.65,0.9],"j28":[3.1,0.9],"j29":[2.7,0.9],"j32":[2.9,0.9],"j33":[2.1,0.9],"j34":[3.75,0.9],"j35":[3.0,0.9],"j36":[4.15,0.9],"j37":[3.85,0.9],"j38":[5.1,0.9],"j39":[5.2,0.9],"j40":[4.45,0.9],"j41":[5.15,0.9],"j42":[4.75,0.9],"j43":[5.15,0.15],"j44":[4.0,0.9],"j45":[2.65,0.9],"j46":[3.35,0.9],"j47":[3.25,0.9],"j48":[3.6,0.9],"j49":[3.1,0.9],"j50":[6.35,0.15],"j51":[2.85,0.9],"j52":[3.1,0.9],"j53":[3.65,0.9],"j54":[4.0,0.9],"j55":[1.8,0.9],"j56":[2.65,0.9],"j57":[4.7,0.9],"j58":[3.75,0.9],"j59":[4.75,0.15],"j60":[5.0,0.9],"j61":[3.1,0.9]};
 const BL = {};
 const EKSIK = [];
@@ -475,7 +466,6 @@ function onyukle() {
   p.then(() => { if (EKSIK.length) toast("images/jest qovluğunda .webp yoxdur: " + EKSIK.join(", "), 12000); });
 }
 
-/* Oyunçunun şəklinin cari yeri (yoxdursa null) */
 function koordinat(uid) {
   const el = fotoTap(uid);
   if (!el) return null;
@@ -495,18 +485,16 @@ function oyna(uid, g) {
   let t1, t2, dead = false, url = null;
   const h = {
     kill() { dead = true; cancelAnimationFrame(raf); clearTimeout(t1); clearTimeout(t2); d.remove(); if (url) URL.revokeObjectURL(url); if (AKTIV[uid] === h) delete AKTIV[uid]; },
-    /* jesti oyunçunun indiki şəklinin üstünə qoy; oyunçu masadan çıxıbsa jesti sil */
     pos() {
       if (dead) return;
       const k = koordinat(uid);
       if (!k) { h.kill(); return; }
       const r = k.r, key = r.left + "|" + r.top + "|" + r.width + "|" + r.height;
-      if (key !== h.sk) {            /* yalnız yer dəyişəndə yaz */
+      if (key !== h.sk) {
         h.sk = key;
         d.style.left = r.left + "px"; d.style.top = r.top + "px";
         d.style.width = r.width + "px"; d.style.height = r.height + "px";
       }
-      /* Üstündən pəncərə açıqdırsa jest görünməsin (ağır olduğu üçün 200 msdən bir yoxlanır) */
       const now = performance.now();
       if (!h.ck || now - h.ck > 200) {
         h.ck = now;
@@ -515,13 +503,11 @@ function oyna(uid, g) {
       }
     }
   };
-  /* Kart ortaya uçanda/qayıdanda jest də onunla birlikdə hərəkət etsin */
   const izle = () => { if (dead) return; h.pos(); raf = requestAnimationFrame(izle); };
   let raf = requestAnimationFrame(izle);
   AKTIV[uid] = h;
   h.pos();
   const bit = ms => { t1 = setTimeout(() => d.classList.add("out"), Math.max(0, ms - 300)); t2 = setTimeout(h.kill, ms); };
-  /* animasiya faylı yoxdursa: statik şəkil + yüngül hərəkət */
   const sade = () => {
     const en = Math.min(80, 62 * (g.w || 11.85) / 11.85);
     const dur = { shake: .45, bounce: .8, pulse: .7, zoom: 1, float: 1.4, spin: 1 }[g.a] || .9;
@@ -538,7 +524,7 @@ function oyna(uid, g) {
   bp.then(b => {
     if (dead) return;
     if (!b) { sade(); return; }
-    url = URL.createObjectURL(b);          /* hər dəfə yeni obyekt: animasiya həmişə əvvəldən başlayır */
+    url = URL.createObjectURL(b);
     d.innerHTML = '<img class="pfj-a" src="' + url + '" alt="" draggable="false">';
     h.pos();
     if (dead) return;
@@ -552,11 +538,12 @@ let ilk = true;
 const sonN = {};
 onValue(ref(rtdb, "masalar/" + MASA_NOMRESI + "/jest"), s => {
   const v = s.val() || {};
+  const me = cariUid();
   for (const uid in v) {
     const x = v[uid];
     if (!x || sonN[uid] === x.n) continue;
     sonN[uid] = x.n;
-    if (uid === MEN && x.n === ozN) continue;
+    if (uid === me && x.n === ozN) continue;
     if (ilk) continue;
     const g = JESTLER.find(j => j.id === x.i);
     if (g) oyna(uid, g);
