@@ -57,7 +57,7 @@
   background:linear-gradient(#ef5f60 0,#f38a8e 16%,#fbd3d4 38%,#fdeeed 62%,#fff4f3 100%);
   box-shadow:0 1vw 4vw rgba(0,0,0,.35);animation:hsin .25s ease}
 .hs-modal::before{content:"";position:absolute;left:0;right:0;top:0;height:22vw;border-radius:4.4vw 4.4vw 0 0;pointer-events:none;opacity:.5;
-  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/200/svg' viewBox='0 0 300 80'><g fill='none' stroke='white' stroke-width='2' opacity='.55'><path d='M30 40s-14-9-14-19a8 8 0 0 1 14-5 8 8 0 0 1 14 5c0 10-14 19-14 19z'/><path d='M150 30s-12-8-12-16a7 7 0 0 1 12-4 7 7 0 0 1 12 4c0 8-12 16-12 16z'/><path d='M255 45s-14-9-14-19a8 8 0 0 1 14-5 8 8 0 0 1 14 5c0 10-14 19-14 19z'/><circle cx='80' cy='55' r='5'/><circle cx='210' cy='20' r='4'/></g></svg>") center top/100% auto no-repeat}
+  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 80'><g fill='none' stroke='white' stroke-width='2' opacity='.55'><path d='M30 40s-14-9-14-19a8 8 0 0 1 14-5 8 8 0 0 1 14 5c0 10-14 19-14 19z'/><path d='M150 30s-12-8-12-16a7 7 0 0 1 12-4 7 7 0 0 1 12 4c0 8-12 16-12 16z'/><path d='M255 45s-14-9-14-19a8 8 0 0 1 14-5 8 8 0 0 1 14 5c0 10-14 19-14 19z'/><circle cx='80' cy='55' r='5'/><circle cx='210' cy='20' r='4'/></g></svg>") center top/100% auto no-repeat}
 @keyframes hsin{from{transform:translateY(5vw);opacity:0}}
 .hs-title{position:relative;text-align:center;color:#fff;font:500 3.6vw/11.2vw Roboto,Arial,sans-serif;height:11.2vw}
 .hs-close{position:absolute;top:-2.6vw;right:-2.6vw;width:8.3vw;height:8.3vw;border-radius:50%;background:#fff;border:0;padding:0;
@@ -138,7 +138,6 @@
 .vp-lbl svg{width:9vw;height:9vw;flex:none}
 .hs-btn.vp-buy{width:31vw;height:9.2vw;border-radius:2.2vw;display:flex;align-items:center;justify-content:center;gap:1.2vw;font:500 4.6vw/1 Roboto,Arial,sans-serif}
 .vp-buy .coin{width:5.6vw;height:5.6vw;flex:none}
-
     </style>
 </head>
 <body>
@@ -200,7 +199,6 @@
             <button type="button" class="musiqi-btn" id="musiqiBtn1" title="Klip qoş"><img src="images/klip-ikon.png" alt="" style="width:36px;height:36px;object-fit:contain"></button>
             <button type="button" class="musiqi-btn" id="musiqiBtn2" title="Musiqi axtar"><img src="images/musiqi-ikon.png" alt="" style="width:36px;height:36px;object-fit:contain"></button>
         </div>
-        <!-- CANLI KLİP KARTI: chatın yuxarı sağ küncündə, oyun ekranının İÇİNDƏ (yükləmə ekranında görünmür) -->
         <div id="klipKart" hidden>
             <div id="klipUst">
                 <button type="button" id="klipAvatarQutu" title="Başqa mahnı seçmək üçün toxun">
@@ -209,7 +207,6 @@
                 </button>
                 <div id="klipVideo">
                     <div id="klipOynatici"></div>
-                    <!-- Toxunanda şəxsi idarə açılır (yalnız toxunan oyunçuya təsir edir, başqalarının klipi dəyişmir) -->
                     <div id="klipDokunus">
                         <div id="klipKontrol">
                             <div class="kk-ust"><button type="button" id="kkCanli">Canlı</button></div>
@@ -246,7 +243,6 @@
         </div>
     </div>
 
-    <!-- KLİP SEÇİM PƏNCƏRƏSİ -->
     <div id="klipPenceresi" hidden>
         <div class="kp-qutu">
             <button type="button" class="kp-bagla" id="kpBagla" aria-label="Bağla">✕</button>
@@ -264,7 +260,6 @@
         </div>
     </div>
 
-    <!-- KLİP TƏSDİQ PƏNCƏRƏSİ -->
     <div id="klipTesdiq" hidden>
         <div class="kt-qutu">
             <button type="button" class="kt-bagla" id="ktBagla" aria-label="Bağla">✕</button>
@@ -312,14 +307,11 @@ import { fsdb } from "./js/core/firebase.js";
 import { cariOyuncu } from "./js/oyun/yardimci.js";
 import { doc, runTransaction, getDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-/* Profildəki jeton sahəsinin adı. Bilinmirsə null saxla, aşağıdakı adaylardan özü tapır.
-   Dəqiq adı bilirsənsə yaz, məs.: const JETON_ALANI = "coins"; */
 const JETON_ALANI = null;
 const ADAYLAR = ["jeton", "jetonlar", "jetons", "coins", "coin", "tokens", "token"];
 
 const H = '<svg class="hs-h" viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="#f0541a"/></svg>';
 
-/* ---- Kartların şəkilləri (özümüz çəkdiyimiz SVG-lər) ---- */
 const HD = 'M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z';
 const hp = (x, y, s, f, r) => '<path d="' + HD + '" transform="translate(' + x + ' ' + y + ') rotate(' + (r || 0) + ') scale(' + s + ') translate(-12 -12)" fill="' + (f || '#ec5b2b') + '" stroke="#fff" stroke-opacity=".4" stroke-width=".7"/>';
 const SP = (x, y, s) => '<path d="M' + x + ' ' + (y - s) + 'L' + (x + s * .3) + ' ' + (y - s * .3) + 'L' + (x + s) + ' ' + y + 'L' + (x + s * .3) + ' ' + (y + s * .3) + 'L' + x + ' ' + (y + s) + 'L' + (x - s * .3) + ' ' + (y + s * .3) + 'L' + (x - s) + ' ' + y + 'L' + (x - s * .3) + ' ' + (y - s * .3) + 'Z" fill="#fff"/>';
@@ -426,7 +418,7 @@ function tactile(el) {
     const t = e.target.closest && e.target.closest('.hs-btn,.hs-close,.hs-sellers');
     if (!t) return;
     if (navigator.vibrate) navigator.vibrate(12);
-    const r = t.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2;   // basılan yerdən yayılan dalğa
+    const r = t.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2;
     const s = document.createElement('span');
     s.className = 'hs-rip';
     s.style.cssText = 'width:' + d + 'px;height:' + d + 'px;left:' + (e.clientX - r.left - d / 2) + 'px;top:' + (e.clientY - r.top - d / 2) + 'px';
@@ -440,7 +432,6 @@ ov.addEventListener('click', e => { if (e.target === ov && Date.now() - openedAt
 document.body.appendChild(ov);
 document.body.appendChild(toastEl);
 
-/* ---- ❤️-ə toxunanda aç (üstünü qat örtsə belə) ---- */
 function inside(el, x, y) {
   if (!el) return false;
   const r = el.getBoundingClientRect();
@@ -449,7 +440,7 @@ function inside(el, x, y) {
 }
 let lastOpen = 0;
 window.addEventListener('click', e => {
-  if (!e.isTrusted) return; // kodla edilən klikləri (məs. dugme.click()) nəzərə alma: koordinatları 0,0 olur
+  if (!e.isTrusted) return;
   if (ov.classList.contains('open') || Date.now() - lastOpen < 400) return;
   if (inside(document.getElementById('urekBtn'), e.clientX, e.clientY) || inside(document.getElementById('urekSayi'), e.clientX, e.clientY)) {
     lastOpen = Date.now();
@@ -457,7 +448,6 @@ window.addEventListener('click', e => {
   }
 }, true);
 
-/* ---- Satın alma: jeton -> bonus ürək ---- */
 function jetonAlani(p) {
   if (JETON_ALANI) return JETON_ALANI;
   for (const k of ADAYLAR) if (p[k] !== undefined && p[k] !== null && isFinite(Number(p[k]))) return k;
@@ -501,7 +491,6 @@ function uc(sx, sy, evvel, qazanc, bitdi) {
 }
 
 let mesgul = false;
-/* Ümumi axın: ürək artımını animasiya ilə göstərir. islem(ref) -> artan ürək sayını qaytarır */
 async function satinAl(btn, islem) {
   if (mesgul) return;
   const cari = cariOyuncu();
@@ -536,7 +525,6 @@ async function satinAl(btn, islem) {
   });
 }
 
-/* Jeton ilə alış */
 function al(p, btn) {
   return satinAl(btn, ref => runTransaction(fsdb, async tx => {
     const s = await tx.get(ref);
@@ -550,10 +538,9 @@ function al(p, btn) {
   }));
 }
 
-/* ================= 40 dəqiqəlik bonus ================= */
-const BONUS_SANIYE = 2400;                         // 40 dəqiqə
-const ODUL = [200, 300, 400, 500, 600, 700, 800, 900, 1000]; // 1000-dən sonra yenə 200
-const BONUS_PAKET = { hearts: 105, cost: 100 };               // yaşıl düymə: 100 jetona 105 ürək
+const BONUS_SANIYE = 2400;
+const ODUL = [200, 300, 400, 500, 600, 700, 800, 900, 1000];
+const BONUS_PAKET = { hearts: 105, cost: 100 };
 const bonus = { yuklendi: false, qalan: BONUS_SANIYE, seviyye: 0 };
 const CLOCK = '<svg viewBox="0 0 24 24" style="width:2.4vw;height:2.4vw;vertical-align:-.35vw;margin-right:.6vw"><circle cx="12" cy="13.5" r="8" fill="none" stroke="#fff" stroke-width="2.6"/><path d="M12 9v5l3 2M9.5 2.5h5" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>';
 const fmt = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
@@ -575,8 +562,8 @@ function bonusGuncelle() {
   if (!B.tag) return;
   const l = bonus.seviyye % ODUL.length;
   const hazir = bonus.yuklendi && bonus.qalan <= 0;
-  B.num.textContent = BONUS_PAKET.hearts;                    // həmişə 105 (jetonla alınır)
-  B.sub.textContent = '🎁 +' + ODUL[l] + ' ürək';          // sayğac bitəndə veriləcək bonus
+  B.num.textContent = BONUS_PAKET.hearts;
+  B.sub.textContent = '🎁 +' + ODUL[l] + ' ürək';
   B.tag.innerHTML = hazir ? 'Hazırdır' : CLOCK + fmt(bonus.qalan);
   B.btn.textContent = hazir ? 'Götür' : BONUS_PAKET.cost;
   B.btn.className = 'hs-btn ' + (hazir ? 'cyan' : 'green');
@@ -596,7 +583,7 @@ async function bonusBasla() {
     const d = (await getDoc(doc(fsdb, 'users', cari.docId))).data() || {};
     bonus.seviyye = Number.isFinite(d.bonusSeviyye) ? d.bonusSeviyye : 0;
     let q = Number.isFinite(d.bonusQalan) ? d.bonusQalan : BONUS_SANIYE;
-    try { // eyni cihazda daha dəqiq qalıq varsa (eyni səviyyə üçün) onu götür
+    try {
       const l = JSON.parse(localStorage.getItem(lk()) || 'null');
       if (l && l.l === bonus.seviyye && Number.isFinite(l.q) && l.q < q) q = l.q;
     } catch (_) {}
@@ -614,7 +601,7 @@ setInterval(() => {
   if (!bonus.yuklendi || bonus.qalan <= 0) return;
   if (document.visibilityState !== 'visible') return;
   const oe = document.getElementById('oyunEkrani');
-  if (!oe || !oe.classList.contains('aktiv')) return;   // yükləmə ekranında sayılmır
+  if (!oe || !oe.classList.contains('aktiv')) return;
   bonus.qalan = Math.max(0, bonus.qalan - dt);
   saxlaLocal();
   bonusGuncelle();
@@ -646,8 +633,6 @@ function bonusAl() {
 bonusBasla();
 bonusGuncelle();
 
-
-/* ================= VIP statusu ================= */
 const COIN = '<svg class="coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc83a" stroke="#e39a0c" stroke-width="2"/><circle cx="12" cy="12" r="6.4" fill="none" stroke="#f3a712" stroke-width="1.6"/><path d="M12 8l1.2 2.5 2.7.4-2 1.9.5 2.7L12 14.2l-2.4 1.3.5-2.7-2-1.9 2.7-.4z" fill="#fff4b8"/></svg>';
 const VS = (b) => '<svg viewBox="0 0 120 80">' + b + '</svg>';
 const kutu = (x, y, w, h, c, r) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3" fill="' + c + '" transform="rotate(' + (r || 0) + ' ' + (x + w / 2) + ' ' + (y + h / 2) + ')"/>' +
@@ -737,7 +722,7 @@ async function vipAl(gun, cost) {
       const jeton = Number(d[sahe]) || 0;
       if (jeton < cost) throw new Error('YETMIR');
       const indi = Date.now();
-      const baza = (d.vip && Number(d.vipUntil) > indi) ? Number(d.vipUntil) : indi;   // VIP varsa üstünə əlavə olunur
+      const baza = (d.vip && Number(d.vipUntil) > indi) ? Number(d.vipUntil) : indi;
       const son = baza + gun * 864e5;
       tx.update(ref, { [sahe]: jeton - cost, vip: true, vipUntil: son });
       return son;
@@ -754,21 +739,10 @@ async function vipAl(gun, cost) {
 vipOv.querySelectorAll('.vp-buy').forEach(b => { b.onclick = () => vipAl(+b.dataset.gun, +b.dataset.cost); });
 
 window.HeartShop = { open, close };
-
 </script>
 <link rel="stylesheet" href="css/urek-qara.css?v=1">
 <script type="module" src="js/oyun/urek-sekil.js?v=1"></script>
 <link rel="stylesheet" href="css/vip-qara.css?v=1">
 <script type="module" src="js/oyun/vip-sekil.js?v=1"></script>
 </body>
-<script type="module">
-for (const f of ["core/firebase", "core/config", "oyun/yardimci", "oyun/dostlar", "oyun/masalar", "oyun/masa", "oyun/panel", "oyun/raund", "oyun/chat", "oyun/klip", "oyun/klip-secim"]) {
-try { await import("./js/" + f + ".js"); }
-catch (e) {
-document.body.insertAdjacentHTML("afterbegin",
-'<div style="position:fixed;z-index:99;top:0;left:0;right:0;background:#fff;color:red;padding:8px;font-size:14px;word-break:break-all">' + f + ".js: " + e.message + "</div>");
-break;
-}
-}
-</script>
 </html>
