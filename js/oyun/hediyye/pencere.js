@@ -13,6 +13,64 @@
         }
     }
 
+    // Şəklin kənarındakı şəffaf boşluqları avtomatik kəsir ki, bütün ikonlar eyni böyüklükdə görünsün
+    const kesilmisSekilKesh = {};
+    function sekilKesmeliYukle(imgEl, src) {
+        if (!src) return;
+        if (kesilmisSekilKesh[src]) {
+            imgEl.src = kesilmisSekilKesh[src];
+            return;
+        }
+        imgEl.src = src;
+        const im = new Image();
+        im.onload = function () {
+            try {
+                const nw = im.naturalWidth;
+                const nh = im.naturalHeight;
+                if (!nw || !nh) return;
+
+                const cv = document.createElement('canvas');
+                cv.width = nw;
+                cv.height = nh;
+                const ctx = cv.getContext('2d');
+                ctx.drawImage(im, 0, 0);
+
+                const data = ctx.getImageData(0, 0, nw, nh).data;
+                let minX = nw, maxX = 0, minY = nh, maxY = 0, tapildi = false;
+
+                for (let y = 0; y < nh; y++) {
+                    for (let x = 0; x < nw; x++) {
+                        if (data[(y * nw + x) * 4 + 3] > 20) {
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                            tapildi = true;
+                        }
+                    }
+                }
+
+                if (!tapildi) return;
+                const bw = maxX - minX + 1;
+                const bh = maxY - minY + 1;
+
+                // Kənarlarda 6%-dən çox boşluq varsa kəsib böyüt
+                if (bw < nw * 0.94 || bh < nh * 0.94) {
+                    const out = document.createElement('canvas');
+                    out.width = bw;
+                    out.height = bh;
+                    out.getContext('2d').drawImage(cv, minX, minY, bw, bh, 0, 0, bw, bh);
+                    const dataUrl = out.toDataURL('image/png');
+                    kesilmisSekilKesh[src] = dataUrl;
+                    if (imgEl.isConnected) imgEl.src = dataUrl;
+                } else {
+                    kesilmisSekilKesh[src] = src;
+                }
+            } catch (e) {}
+        };
+        im.src = src;
+    }
+
     // Yeni hədiyyələrin (həm xüsusi faylların, həm də kataloq/mühərrikin) qeydiyyatı
     window.HediyyeElaveEt = function (hediyyeObyekti) {
         const movcudIndex = window.HediyyelerBaza.findIndex(h => h.id === hediyyeObyekti.id);
@@ -155,10 +213,10 @@
                 background: #f3f3f3;
             }
             .hediyye-item img {
-                width: 12vw;
-                height: 12vw;
-                max-width: 52px;
-                max-height: 52px;
+                width: 12.8vw;
+                height: 12.8vw;
+                max-width: 56px;
+                max-height: 56px;
                 object-fit: contain;
                 margin-bottom: 0.8vw;
             }
@@ -303,21 +361,29 @@
         siyahi.forEach(hediyye => {
             const item = document.createElement('div');
             item.className = 'hediyye-item';
-            item.innerHTML = `
-                <img src="${hediyye.sekil}" alt="${hediyye.ad || hediyye.id}">
-                <div class="hediyye-qiymet">
-                    <svg class="hediyye-urek" viewBox="0 0 24 24">
-                        <defs>
-                            <linearGradient id="hediyyeUrekGrad" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stop-color="#ec8139"/>
-                                <stop offset="100%" stop-color="#cc481b"/>
-                            </linearGradient>
-                        </defs>
-                        <path d="M12 21.5s-9-5.6-9-12A5 5 0 0 1 12 6.4 5 5 0 0 1 21 9.5c0 6.4-9 12-9 12z" fill="url(#hediyyeUrekGrad)"/>
-                    </svg>
-                    <span>${hediyye.qiymet}</span>
-                </div>
+
+            const img = document.createElement('img');
+            img.alt = hediyye.ad || hediyye.id;
+            sekilKesmeliYukle(img, hediyye.sekil);
+
+            const qiymetDiv = document.createElement('div');
+            qiymetDiv.className = 'hediyye-qiymet';
+            qiymetDiv.innerHTML = `
+                <svg class="hediyye-urek" viewBox="0 0 24 24">
+                    <defs>
+                        <linearGradient id="hediyyeUrekGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#ec8139"/>
+                            <stop offset="100%" stop-color="#cc481b"/>
+                        </linearGradient>
+                    </defs>
+                    <path d="M12 21.5s-9-5.6-9-12A5 5 0 0 1 12 6.4 5 5 0 0 1 21 9.5c0 6.4-9 12-9 12z" fill="url(#hediyyeUrekGrad)"/>
+                </svg>
+                <span>${hediyye.qiymet}</span>
             `;
+
+            item.appendChild(img);
+            item.appendChild(qiymetDiv);
+
             item.addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (!window.SecilmisHediyyeOyuncu) return;
