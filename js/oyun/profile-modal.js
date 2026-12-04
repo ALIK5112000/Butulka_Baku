@@ -7,6 +7,15 @@ import { topMu, topDeyis, TOP_RENG } from "./top-oyuncular.js";
 import { lentHtml } from "./lent-stiller.js";
 import "./sexsi-mesaj.js";   /* "Şəxsi mesaj" pəncərəsi + çatda Hamı/Gizli seçimi və səs yazısı (window.SexsiMesaj) */
 
+/* ================= MƏTNİN QARALANMASI / KOPYALANMASI QADAĞANDIR =================
+   Profil kartı, təpik pəncərəsi, məftun pəncərəsi və şəkil böyütmə: yazı, rəqəm və şəkillər seçilmir,
+   uzun basanda kopyala menyusu çıxmır, şəkil sürüklənmir */
+function kopyaQadaga(el) {
+  if (!el) return el;
+  ["contextmenu", "selectstart", "dragstart", "copy", "cut"].forEach(t => el.addEventListener(t, e => e.preventDefault()));
+  return el;
+}
+
 /* ================= DONMA VAXTI YOXLAMA VƏ BƏRPA ================= */
 const FREEZE_FIELD_MAP = {
   kisses: "freeze_kisses",
@@ -184,24 +193,38 @@ const CSS = `
 .pf-r .pf-ln{display:none}
 .pf-r .pf-st{height:7vw}
 .pf-r .pf-act{padding:2vw 3.9vw 0}
+/* ===== QARALANMA / KOPYALAMA QADAĞANDIR: bütün yazı, rəqəm və şəkillər (profil kartı, təpik, məftun pəncərəsi, böyüdülmüş şəkil, toast) ===== */
+.pf-ov,.pf-ov *,.pf-full,.pf-full *,.pf-toast,.tp-ov,.tp-ov *,.mf-ov,.mf-ov *{
+  -webkit-user-select:none !important;
+  -moz-user-select:none !important;
+  -ms-user-select:none !important;
+  user-select:none !important;
+  -webkit-touch-callout:none !important;
+  -webkit-tap-highlight-color:transparent;
+}
+.pf-ov img,.pf-full img,.tp-ov img,.mf-ov img{
+  -webkit-user-drag:none;
+  user-drag:none;
+}
+.pf-ov ::selection,.tp-ov ::selection,.mf-ov ::selection{background:transparent}
 `;
 const st = document.createElement("style");
 st.textContent = CSS;
 document.head.appendChild(st);
 
 const IC = {
-  dudaq: '<img src="images/profil/opucuk.png" alt="" style="width:5.7vw;height:auto;display:block">',
-  nota: '<img src="images/profil/mahni.png" alt="" style="width:4.6vw;height:auto;display:block">',
-  smayl: '<img src="images/profil/smaylik.png" alt="" style="width:4.7vw;height:auto;display:block">',
-  urek1: '<img src="images/profil/tek_urek.png" alt="" style="width:6.4vw;height:auto;display:block">',
-  urek2: '<img src="images/profil/cut_urek.png" alt="" style="width:7.4vw;height:auto;display:block">',
+  dudaq: '<img src="images/profil/opucuk.png" alt="" draggable="false" style="width:5.7vw;height:auto;display:block">',
+  nota: '<img src="images/profil/mahni.png" alt="" draggable="false" style="width:4.6vw;height:auto;display:block">',
+  smayl: '<img src="images/profil/smaylik.png" alt="" draggable="false" style="width:4.7vw;height:auto;display:block">',
+  urek1: '<img src="images/profil/tek_urek.png" alt="" draggable="false" style="width:6.4vw;height:auto;display:block">',
+  urek2: '<img src="images/profil/cut_urek.png" alt="" draggable="false" style="width:7.4vw;height:auto;display:block">',
   kubok: '<svg class="pf-trophy" viewBox="0 0 64 68"><defs><linearGradient id="pfg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#aebfd0"/><stop offset=".45" stop-color="#eef3f8"/><stop offset="1" stop-color="#93a9bf"/></linearGradient></defs><path d="M13 9C0 9 0 30 20 34M51 9c13 0 13 21-7 25" fill="none" stroke="#9db2c6" stroke-width="5" stroke-linecap="round"/><path d="M12 5h40v17c0 14-8 22-20 22S12 36 12 22z" fill="url(#pfg)" stroke="#8aa0b5" stroke-width="2"/><rect x="28" y="44" width="8" height="11" fill="#9db2c6"/><path d="M17 55h30l3 9H14z" fill="url(#pfg)" stroke="#8aa0b5" stroke-width="2"/><path d="M32 13l3.200 6.500 7.100 1-5.200 5 1.300 7.100L32 29.200l-6.400 3.400 1.300-7.100-5.200-5 7.100-1z" fill="#f6b300" stroke="#d99700" stroke-width="1.200"/></svg>',
   chev: '<svg viewBox="0 0 46 24"><path d="M6 6l17 12L40 6" fill="none" stroke="#9a9a9a" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   zoom: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/></svg>',
   qalxan: '<svg viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 5-3.400 8.600-8 10-4.600-1.400-8-5-8-10v-6z"/><path d="M12 8l1.300 2.700 3 .4-2.200 2.100.5 3-2.600-1.400-2.600 1.400.5-3-2.200-2.100 3-.4z"/></svg>',
   musiqi: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
   /* hədiyyə ikonu: ekran görüntüsündən kəsilmiş şəkil (images/profil/hediyye_icon.png), ağ xətlər şəffaf fonda */
-  hediyye: '<img src="images/profil/hediyye_icon.png" alt="" style="width:7.4vw;height:auto;display:block;pointer-events:none">',
+  hediyye: '<img src="images/profil/hediyye_icon.png" alt="" draggable="false" style="width:7.4vw;height:auto;display:block;pointer-events:none">',
   tesdiq: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M7.500 12.500l3 3 6-6.500"/></svg>',
   mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
   bosAva: '<svg viewBox="0 0 100 100" style="width:100%;height:100%;display:block"><rect width="100" height="100" fill="#dfe9f1"/><g fill="none" stroke="#b9c7d3" stroke-width="3" stroke-dasharray="5 4"><ellipse cx="50" cy="38" rx="14" ry="17"/><path d="M18 96c0-20 14-30 32-30s32 10 32 30"/></g></svg>'
@@ -226,7 +249,7 @@ const num = v => Number(v) || 0;
 let tT = null;
 function toast(msg) {
   let t = document.getElementById("pfToast");
-  if (!t) { t = document.createElement("div"); t.id = "pfToast"; t.className = "pf-toast"; document.body.appendChild(t); }
+  if (!t) { t = document.createElement("div"); t.id = "pfToast"; t.className = "pf-toast"; kopyaQadaga(t); document.body.appendChild(t); }
   t.textContent = msg; t.style.display = "block";
   clearTimeout(tT); tT = setTimeout(() => { t.style.display = "none"; }, 2600);
 }
@@ -420,6 +443,7 @@ function chatYaz(info) {
 /* ================= SIRA (real vaxt) ================= */
 const ov = document.createElement("div");
 ov.className = "pf-ov";
+kopyaQadaga(ov);
 document.body.appendChild(ov);
 
 const SIRA_SAHELERI = ["kisses", "music", "smiles", "meftunQiymet", "cutUrek"];
@@ -467,6 +491,7 @@ function topLentYenile() {
     el = document.createElement("img");
     el.className = "pf-topimg";
     el.alt = "";
+    el.draggable = false;
     let ti = 0;
     el.src = TOP_LENTLER[0];
     /* fayl tapılmasa siyahıdakı növbəti adı yoxlayır */
@@ -671,8 +696,8 @@ function sikayetAc() {
     '<div class="pf-repc"><button class="pf-repx" aria-label="Bağla">' + REP_X + "</button>" +
     REP_SATIRLAR.map(s => {
       const bs = s[0] === "blok" && bl;
-      return '<button class="pf-repr" data-a="' + s[0] + '"><i class="a"><img src="images/profil/' + s[1] + '" alt=""></i>' +
-        (bs ? "" : '<i class="b"><img src="images/profil/' + s[2] + '" alt=""></i>') +
+      return '<button class="pf-repr" data-a="' + s[0] + '"><i class="a"><img src="images/profil/' + s[1] + '" alt="" draggable="false"></i>' +
+        (bs ? "" : '<i class="b"><img src="images/profil/' + s[2] + '" alt="" draggable="false"></i>') +
         "<span>" + (bs ? "Blokdan çıxar" : s[3]) + "</span></button>";
     }).join("") +
     "</div>";
@@ -758,7 +783,7 @@ function qur() {
         '<button class="pf-btn pf-kick" style="background:#ec5440">' + IC.qalxan + "</button>" +
         '<button class="pf-btn t" style="background:#ef8c0b">Buto</button>' +
         '<button class="pf-btn" style="background:#f9a23a">' + IC.tesdiq + "</button>" +
-        '<button class="pf-btn pf-giz" aria-label="Gizli mesaj"><img src="images/profil/gizli_mesaj.png" alt=""></button>' +
+        '<button class="pf-btn pf-giz" aria-label="Gizli mesaj"><img src="images/profil/gizli_mesaj.png" alt="" draggable="false"></button>' +
         '<button class="pf-btn pf-mail" style="background:#4fa9de">' + IC.mail + "</button>" +
       "</div></div></div>" +
     "</div>";
@@ -808,9 +833,9 @@ function ciz(d) {
   if (sig.top !== sTop) {
     sig.top = sTop;
     ov.querySelector(".pf-topw").innerHTML =
-      (vipMi(d) ? '<img class="pf-vipimg" src="images/profil/vip.png" alt="">' : "") +
+      (vipMi(d) ? '<img class="pf-vipimg" src="images/profil/vip.png" alt="" draggable="false">' : "") +
       lentHtm +
-      '<div class="pf-photo"><img src="' + esc(sekil) + '" alt="" onerror="' + onerr + '">' +
+      '<div class="pf-photo"><img src="' + esc(sekil) + '" alt="" draggable="false" onerror="' + onerr + '">' +
       '<div class="pf-cap">' + esc(ad) + (yas ? ", " + esc(yas) : "") + (yer ? "<small>" + esc(yer) + "</small>" : "") + "</div>" +
       '<button class="pf-zoom' + (menimdir ? "" : " pf-sol") + '" aria-label="Böyüt">' + IC.zoom + "</button>" +
       (menimdir ? "" : '<button class="pf-rep" aria-label="Şikayət">!</button>') + "</div>";
@@ -819,7 +844,8 @@ function ciz(d) {
     ov.querySelector(".pf-zoom").onclick = () => {
       const f = document.createElement("div");
       f.className = "pf-full";
-      f.innerHTML = '<img src="' + esc(sekil) + '" alt="">';
+      f.innerHTML = '<img src="' + esc(sekil) + '" alt="" draggable="false">';
+      kopyaQadaga(f);
       f.onclick = () => f.remove();
       document.body.appendChild(f);
     };
@@ -856,7 +882,7 @@ function ciz(d) {
     let mAva, mAd;
     if (!mVar) { mAva = IC.bosAva; mAd = "Məftun yoxdur"; }
     else if (mOK) {
-      mAva = '<img style="width:100%;height:100%;object-fit:cover;display:block" src="' + esc(blokluMu(mD.uid) ? IGNORE_IMG : (mD.avatar || NOPHOTO)) + '" alt="" onerror="' + onerr + '">';
+      mAva = '<img style="width:100%;height:100%;object-fit:cover;display:block" src="' + esc(blokluMu(mD.uid) ? IGNORE_IMG : (mD.avatar || NOPHOTO)) + '" alt="" draggable="false" onerror="' + onerr + '">';
       mAd = 'Məftun <u style="color:' + (topMu(mD.uid) ? TOP_RENG : adRengi(mD)) + '">' + esc(mD.ad) + "</u>";
     } else { mAva = IC.bosAva; mAd = "Məftun ..."; }
 
@@ -868,7 +894,7 @@ function ciz(d) {
     ov.querySelector(".pf-userw").innerHTML =
       '<div class="pf-user"><div class="pf-ava" style="overflow:hidden">' + mAva + "</div>" +
       '<div class="pf-info"><div class="pf-name">' + mAd + "</div>" +
-      '<div class="pf-heart"><img src="images/profil/tek_urek.png" alt="" style="width:7.2vw;height:auto;display:block;margin-right:2.1vw"><b class="pf-hv"></b>' + R("meftunQiymet") + "</div>" +
+      '<div class="pf-heart"><img src="images/profil/tek_urek.png" alt="" draggable="false" style="width:7.2vw;height:auto;display:block;margin-right:2.1vw"><b class="pf-hv"></b>' + R("meftunQiymet") + "</div>" +
       dugme + "</div></div>";
 
     if (mOK) {
@@ -1122,6 +1148,7 @@ const OK =
 /* ================= PƏNCƏRƏ ================= */
 const ov = document.createElement("div");
 ov.className = "tp-ov";
+kopyaQadaga(ov);
 document.body.appendChild(ov);
 
 let gorunus = "ana";
@@ -1132,7 +1159,7 @@ function anaHtml() {
     '<div class="tp-head"><button class="tp-q" aria-label="Məlumat">?</button><h3>Təpik vur və qoru</h3></div>' +
     '<p class="tp-txt">Təpik vur və qoru ilə oyunçunu masadan kənarlaşdıra, eləcə də ya özünüzü, ya da digər oyunçunu kənarlaşdırılmaqdan qoruya bilərsiniz.</p>' +
     '<div class="tp-pb"><span class="tp-sh">' + QALXAN + '</span><div class="tp-bar"></div>' + OK + "</div>" +
-    '<div class="tp-price">Aktivləşdirmənin qiyməti:<img src="images/profil/tek_urek.png" alt=""><b>' + (Number(T.qiymet) || 0) + "</b></div>" +
+    '<div class="tp-price">Aktivləşdirmənin qiyməti:<img src="images/profil/tek_urek.png" alt="" draggable="false"><b>' + (Number(T.qiymet) || 0) + "</b></div>" +
     '<button class="tp-oldu">Oldu</button>' +
   "</div>";
 }
@@ -1216,6 +1243,7 @@ document.head.appendChild(st);
 
 const ov = document.createElement("div");
 ov.className = "mf-ov";
+kopyaQadaga(ov);
 document.body.appendChild(ov);
 
 const MATN = { ol: "səni valeh etməyə başladı istəyir", terk: "səni tərk etdi istəyir" };
@@ -1231,8 +1259,8 @@ function goster() {
     '<div class="mf-card">' +
       '<div class="mf-head"><h3>Cəlb etmək</h3></div>' +
       '<div class="mf-body">' +
-        '<div class="mf-pw"><img class="mf-ph" src="' + esc(n.avatar || NOPHOTO) + '" alt="" onerror="' + onerr + '"><div class="mf-pn">' + ad + "</div></div>" +
-        '<p class="mf-tx">' + ad + " " + esc(MATN[n.tip]) + ' <img src="images/profil/tek_urek.png" alt=""><b>' + (Number(n.q) || 0) + "</b></p>" +
+        '<div class="mf-pw"><img class="mf-ph" src="' + esc(n.avatar || NOPHOTO) + '" alt="" draggable="false" onerror="' + onerr + '"><div class="mf-pn">' + ad + "</div></div>" +
+        '<p class="mf-tx">' + ad + " " + esc(MATN[n.tip]) + ' <img src="images/profil/tek_urek.png" alt="" draggable="false"><b>' + (Number(n.q) || 0) + "</b></p>" +
       "</div>" +
       '<button class="mf-ok">Oldu</button>' +
     "</div>";
