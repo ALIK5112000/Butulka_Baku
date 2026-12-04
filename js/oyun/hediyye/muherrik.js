@@ -81,8 +81,8 @@ function sekilOlcu(src, cb) {
         gx = sx / n / cw;
         gy = sy / n / ch;
         dolu = n / (cw * ch);
-        bw = Math.max(0.25, (x1 - x0 + 1) / cw);
-        bh = Math.max(0.25, (y1 - y0 + 1) / ch);
+        bw = Math.max(0.20, (x1 - x0 + 1) / cw);
+        bh = Math.max(0.20, (y1 - y0 + 1) / ch);
         minY = y0 / ch;
         maxY = (y1 + 1) / ch;
       }
@@ -661,7 +661,7 @@ const SekilUstu = (() => {
   return { oynat, solsun, temizleUid };
 })();
 
-/* ==================== ZONA 3: KƏNAR ALT / İÇKİLƏR (Kokteyl, Viski və s.) ==================== */
+/* ==================== ZONA 3: KƏNAR ALT / İÇKİLƏR (Kokteyl, Viski, Süd, Şərab, Kofe, Çay) ==================== */
 // Öz-özünə HEÇ VAXT solmur. Yalnız həmin zonaya yeni içki gələndə əvvəlki solur.
 const KenarAlt = (() => {
   const qalan = {};
@@ -675,7 +675,7 @@ const KenarAlt = (() => {
   const noqte = (el, ox, oy) => {
     const r = el.getBoundingClientRect();
     const cx = r.left + r.width / 2;
-    return { x: cx + ox * r.width, y: r.top + r.height / 2 + oy * r.height, w: r.width };
+    return { x: cx + ox * r.width, y: r.top + r.height / 2 + oy * r.height, w: r.width, h: r.height, r };
   };
 
   function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
@@ -725,7 +725,6 @@ const KenarAlt = (() => {
       if (l) { const ix = l.indexOf(sp); if (ix >= 0) l.splice(ix, 1); }
     };
 
-    // Şəkil ölçülərini asinxron başlat, amma animasiyanı GÖZLƏTMƏDƏN dərhal başlat!
     sekilOlcu(ucanSrc, () => {});
 
     const kadr = (ts) => {
@@ -749,41 +748,54 @@ const KenarAlt = (() => {
         return requestAnimationFrame(kadr);
       }
 
-      const bit = noqte(a, 0.56, 0.27);
-      const g = avatarTap(kimdenUid);
-      const bas = (g && gorunur(g)) ? noqte(g, 0.16, -0.30) : { x: innerWidth / 2, y: innerHeight * 0.65, w: bit.w };
-
-      const s = clamp(ms / 4600, 0, 1);
-      const p = Math.sin(s * Math.PI / 2);
-      const cx = lerp(bas.x, bit.x, p);
-      const cy = lerp(bas.y, bit.y, p);
+      const ar = a.getBoundingClientRect();
+      const avW = ar.width;
+      const avH = ar.height;
 
       const m = olcuKesh[ucanSrc];
       const nisbet = (m && m.hazir && m.nw && m.nh)
         ? (m.nw / m.nh)
         : ((img.naturalWidth && img.naturalHeight) ? (img.naturalWidth / img.naturalHeight) : (519 / 730));
-      const gorunenH = (m && m.hazir && m.bh) ? m.bh : 0.86;
+      const gorunenH = (m && m.hazir && m.bh) ? m.bh : 0.88;
       const gorunenW = (m && m.hazir && m.bw) ? m.bw : 0.72;
+      const altBosluq = (m && m.hazir) ? (1 - m.maxY) : 0.05;
 
-      // Bütün içkilər viski boyda (görünən hündürlüyü avatarın ~46%-i, eni isə max ~42%-i)
-      const hedefH = bit.w * (cfg.boy || 0.46);
-      let h = hedefH / gorunenH;
+      // Şəkillərdən birəbir ölçülən standart boy:
+      // Süd stəkanı = 0.62, Şərab = 0.71, Kofe = 0.55 (kataloqda boy verilməyibsə 0.62)
+      const hedefBoy = cfg.boy || 0.62;
+      let h = (avH * hedefBoy) / gorunenH;
       let w = h * nisbet;
-      if (w * gorunenW > bit.w * 0.44) {
-        w = (bit.w * 0.44) / gorunenW;
+
+      // Çox enli obyektlər (məsələn çay nəlbəkisi) avatarın yanından həddən artıq daşmasın
+      if (w * gorunenW > avW * 0.56) {
+        w = (avW * 0.56) / gorunenW;
         h = w / nisbet;
       }
 
+      const s = clamp(ms / 4600, 0, 1);
+      const p = Math.sin(s * Math.PI / 2);
       const k = clamp((s - 0.6) / 0.4, 0, 1);
-      const miqyas = lerp(1.18, 1.0, k);
+      const miqyas = lerp(1.16, 1.0, k);
       w *= miqyas;
       h *= miqyas;
+
+      // Bitiş nöqtəsi: içkinin görünən alt kənarı avatarın aşağı kənarı ilə düz eyni xətdə (bottom = ar.bottom + 0.01*avH),
+      // mərkəzi isə avatarın sağ kənarında (ar.left + avW * 1.07) dayanır.
+      const sonX = ar.left + avW * (cfg.ofsetX ?? 1.07);
+      const sonAltY = ar.bottom + avH * (cfg.ofsetY ?? 0.015);
+      const sonY = sonAltY - h * (1 - altBosluq) + h / 2;
+
+      const g = avatarTap(kimdenUid);
+      const bas = (g && gorunur(g)) ? noqte(g, 0.16, -0.30) : { x: innerWidth / 2, y: innerHeight * 0.65 };
+
+      const cx = lerp(bas.x, sonX, p);
+      const cy = lerp(bas.y, sonY, p);
 
       // Dolma effekti: yalnız içkinin görünən hissəsi üzrə aşağıdan yuxarıya dolur
       if (dolmaVar) {
         const dolma = clamp((s - 0.30) / 0.70, 0, 1);
-        const y0 = (m && m.hazir) ? m.minY : 0.08;
-        const y1 = (m && m.hazir) ? m.maxY : 0.92;
+        const y0 = (m && m.hazir) ? m.minY : 0.06;
+        const y1 = (m && m.hazir) ? m.maxY : 0.94;
         const kesikFaiz = (y0 + (1 - dolma) * (y1 - y0)) * 100;
         const ustKesik = clamp(Math.round(kesikFaiz), 0, 100);
         img.style.clipPath = ustKesik > 0 ? `inset(${ustKesik}% 0 0 0)` : 'none';
@@ -814,14 +826,14 @@ const KenarAlt = (() => {
           if (sp.urek.el.parentNode) sp.urek.el.parentNode.removeChild(sp.urek.el);
           sp.urek = null;
         } else {
-          const uw = bit.w * 0.18;
-          const uy = bit.y - 0.24 * bit.w - 0.30 * bit.w * Math.sin(q * Math.PI / 2);
+          const uw = avW * 0.18;
+          const uy = (sonY - h * 0.35) - 0.30 * avW * Math.sin(q * Math.PI / 2);
           const ue = sp.urek.el;
           ue.style.width = uw + 'px';
           ue.style.height = (uw * 29 / 32) + 'px';
           ue.style.opacity = (q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6) * alpha;
           ue.style.visibility = 'visible';
-          ue.style.transform = `translate(${bit.x - uw / 2}px,${uy - uw * 29 / 64}px)`;
+          ue.style.transform = `translate(${sonX - uw / 2}px,${uy - uw * 29 / 64}px)`;
         }
       }
       requestAnimationFrame(kadr);
@@ -857,7 +869,6 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
       if (dayandi) return;
       const paketId = Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 6);
 
-      // 1. Dərhal animasiyanı başlat və RTDB-yə göndər (0 gecikmə)
       if (cfg.zona === 'bas_ustu') {
         goruldu.forEach((k) => { if (k.startsWith(`bas_${alanUid}_`)) goruldu.delete(k); });
         goruldu.add(`bas_${alanUid}_${paketId}`);
@@ -896,7 +907,6 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
         }
       }
 
-      // 2. Arxa planda ürək əməliyyatını icra et; uğursuz olarsa geri al
       if (!lokal && cfg.zona !== 'sekil_ustu') {
         urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
           if (!ok) {
@@ -929,7 +939,6 @@ onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
   Object.keys(data).forEach((uid) => {
     const uNode = data[uid] || {};
 
-    // 1. Baş-üstü (Tac, Papaq)
     if (uNode.basUstu && uNode.basUstu.vaxt) {
       const b = uNode.basUstu;
       const cfg = KATALOG_MAP[b.id];
@@ -942,7 +951,6 @@ onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
       }
     }
 
-    // 2. Kənar-alt (Kokteyl, Viski) — daimi qalır, yalnız yenisi gələndə solur
     if (uNode.kenarAlt && uNode.kenarAlt.vaxt) {
       const ka = uNode.kenarAlt;
       const cfg = KATALOG_MAP[ka.id];
@@ -955,7 +963,6 @@ onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
       }
     }
 
-    // 3. Şəkil-üstü (Öpüş, Gül, Pomidor, Çiyələk və s.)
     Object.keys(uNode).forEach((tip) => {
       if (tip === 'basUstu' || tip === 'kenarAlt' || SOLDURMAYANLAR.has(tip)) return;
       const cfg = KATALOG_MAP[tip];
@@ -1011,7 +1018,6 @@ window.addEventListener('oyuncuYerDeyisdi', (e) => {
 /* ==================== PƏNCƏRƏYƏ QEYDİYYAT + ÖNCƏDƏN KEŞ ==================== */
 function hamsiniQeydiyyatEt() {
   HEDIYYE_KATALOQ.forEach((cfg) => {
-    // Bütün şəkilləri oyun açılan kimi arxa planda keşlə ki, göndərəndə 0 gecikmə olsun
     if (cfg.sekil) sekilOlcu(cfg.sekil, () => {});
     if (cfg.ucanSekil && cfg.ucanSekil !== cfg.sekil) sekilOlcu(cfg.ucanSekil, () => {});
     if (cfg.bosSekil) sekilOlcu(cfg.bosSekil, () => {});
