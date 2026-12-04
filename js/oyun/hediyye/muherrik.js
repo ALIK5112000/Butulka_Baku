@@ -40,14 +40,14 @@ function sesCal(src, gecikmeMs = 0) {
 
 const olcuKesh = {};
 function sekilOlcu(src, cb) {
-  if (!src) return cb({ nw: 100, nh: 100, gx: 0.5, gy: 0.5, dolu: 0.62 });
+  if (!src) return cb({ nw: 100, nh: 100, gx: 0.5, gy: 0.5, dolu: 0.62, bw: 1, bh: 1 });
   let m = olcuKesh[src];
   if (m && m.hazir) return cb(m);
   if (m) { m.gozle.push(cb); return; }
   m = olcuKesh[src] = { hazir: false, gozle: [cb] };
 
-  const bitir = (nw, nh, gx, gy, dolu) => {
-    Object.assign(m, { nw, nh, gx, gy, dolu, hazir: true });
+  const bitir = (nw, nh, gx, gy, dolu, bw, bh) => {
+    Object.assign(m, { nw, nh, gx, gy, dolu, bw, bh, hazir: true });
     const q = m.gozle; m.gozle = [];
     q.forEach((fn) => { try { fn(m); } catch (e) {} });
   };
@@ -55,7 +55,7 @@ function sekilOlcu(src, cb) {
   const im = new Image();
   im.onload = () => {
     const nw = im.naturalWidth || 100, nh = im.naturalHeight || 100;
-    let gx = 0.5, gy = 0.5, dolu = 0.62;
+    let gx = 0.5, gy = 0.5, dolu = 0.62, bw = 1, bh = 1;
     try {
       const sc = Math.min(1, 160 / Math.max(nw, nh));
       const cw = Math.max(1, Math.round(nw * sc)), ch = Math.max(1, Math.round(nh * sc));
@@ -65,16 +65,29 @@ function sekilOlcu(src, cb) {
       cx.drawImage(im, 0, 0, cw, ch);
       const px = cx.getImageData(0, 0, cw, ch).data;
       let n = 0, sx = 0, sy = 0;
+      let minX = cw, maxX = 0, minY = ch, maxY = 0;
       for (let y = 0; y < ch; y++) {
         for (let x = 0; x < cw; x++) {
-          if (px[(y * cw + x) * 4 + 3] >= 90) { n++; sx += x + 0.5; sy += y + 0.5; }
+          if (px[(y * cw + x) * 4 + 3] >= 90) {
+            n++; sx += x + 0.5; sy += y + 0.5;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
         }
       }
-      if (n > 20) { gx = sx / n / cw; gy = sy / n / ch; dolu = n / (cw * ch); }
+      if (n > 20) {
+        gx = sx / n / cw;
+        gy = sy / n / ch;
+        dolu = n / (cw * ch);
+        bw = Math.max(0.25, (maxX - minX + 1) / cw);
+        bh = Math.max(0.25, (maxY - minY + 1) / ch);
+      }
     } catch (e) {}
-    bitir(nw, nh, gx, gy, dolu);
+    bitir(nw, nh, gx, gy, dolu, bw, bh);
   };
-  im.onerror = () => bitir(100, 100, 0.5, 0.5, 0.62);
+  im.onerror = () => bitir(100, 100, 0.5, 0.5, 0.62, 1, 1);
   im.src = src;
 }
 
@@ -672,12 +685,13 @@ const KenarAlt = (() => {
     (qalan[alanUid] || []).forEach((sp) => { if (sp.sol0 === null) sp.sol0 = now; });
 
     const dolmaVar = cfg.effekt === 'dolma' && !!cfg.bosSekil;
+    const ucanSrc = cfg.ucanSekil || cfg.sekil;
 
     const wrap = document.createElement('div');
     wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;visibility:hidden;';
 
     const img = document.createElement('img');
-    img.src = cfg.ucanSekil || cfg.sekil;
+    img.src = ucanSrc;
     img.alt = '';
     img.draggable = false;
     img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;';
@@ -709,85 +723,91 @@ const KenarAlt = (() => {
       if (l) { const ix = l.indexOf(sp); if (ix >= 0) l.splice(ix, 1); }
     };
 
-    const kadr = (ts) => {
-      if (sp.olu || !wrap.isConnected) return bitir();
-      if (t0 === null) t0 = ts - baslangicMs;
-      const ms = ts - t0;
+    sekilOlcu(ucanSrc, (m) => {
+      const nisbet = (m.nw && m.nh) ? (m.nw / m.nh) : (519 / 730);
+      const doldur = Math.max(m.bw || 1, m.bh || 1);
+      const baza = cfg.olcu || (0.36 / doldur);
 
-      // Oyunçu masadan çıxıbsa təmizlə
-      if (!document.querySelector(`.yer.dolu[data-uid="${alanUid}"]`)) return bitir();
+      const kadr = (ts) => {
+        if (sp.olu || !wrap.isConnected) return bitir();
+        if (t0 === null) t0 = ts - baslangicMs;
+        const ms = ts - t0;
 
-      let alpha = 1;
-      if (sp.sol0 !== null) {
-        alpha = clamp(1 - (ts - sp.sol0) / 1000, 0, 1);
-        if (alpha <= 0) return bitir();
-      }
+        // Oyunçu masadan çıxıbsa təmizlə
+        if (!document.querySelector(`.yer.dolu[data-uid="${alanUid}"]`)) return bitir();
 
-      const a = avatarTap(alanUid);
-      if (!a || !gorunur(a)) {
-        wrap.style.visibility = 'hidden';
-        if (sp.urek) sp.urek.el.style.visibility = 'hidden';
-        return requestAnimationFrame(kadr);
-      }
-
-      const bit = noqte(a, 0.56, 0.27);
-      const g = avatarTap(kimdenUid);
-      const bas = (g && gorunur(g)) ? noqte(g, 0.16, -0.30) : { x: innerWidth / 2, y: innerHeight * 0.65, w: bit.w };
-
-      const s = clamp(ms / 4600, 0, 1);
-      const p = Math.sin(s * Math.PI / 2);
-      const cx = lerp(bas.x, bit.x, p);
-      const cy = lerp(bas.y, bit.y, p);
-
-      const k = clamp((s - 0.6) / 0.4, 0, 1);
-      const w = bit.w * lerp(0.43, 0.36, k);
-      const h = w / (519 / 730);
-
-      // Dolma effekti: uçuşun 35%-dən 100%-nə qədər aşağıdan yuxarıya dolur
-      if (dolmaVar) {
-        const dolma = clamp((s - 0.35) / 0.65, 0, 1);
-        const ustKesik = Math.round((1 - dolma) * 100);
-        img.style.clipPath = ustKesik > 0 ? `inset(${ustKesik}% 0 0 0)` : 'none';
-        if (bosImg) bosImg.style.opacity = ustKesik > 0 ? '1' : '0';
-      }
-
-      wrap.style.width = w + 'px';
-      wrap.style.height = h + 'px';
-      wrap.style.opacity = alpha;
-      wrap.style.visibility = 'visible';
-      wrap.style.transform = `translate(${cx - w / 2}px,${cy - h / 2}px)`;
-
-      if (!enmeOldu && ms >= 4900) {
-        enmeOldu = true;
-        sesCal(cfg.sesDus);
-        if ((cfg.urekBonus || 0) > 0) {
-          const he = document.createElement('div');
-          he.innerHTML = UREK_SVG;
-          he.style.cssText = 'position:fixed;left:0;top:0;z-index:100000;pointer-events:none;';
-          document.body.appendChild(he);
-          sp.urek = { el: he, t0: ts };
+        let alpha = 1;
+        if (sp.sol0 !== null) {
+          alpha = clamp(1 - (ts - sp.sol0) / 1000, 0, 1);
+          if (alpha <= 0) return bitir();
         }
-      }
 
-      if (sp.urek) {
-        const q = clamp((ts - sp.urek.t0) / 900, 0, 1);
-        if (q >= 1) {
-          if (sp.urek.el.parentNode) sp.urek.el.parentNode.removeChild(sp.urek.el);
-          sp.urek = null;
-        } else {
-          const uw = bit.w * 0.18;
-          const uy = bit.y - 0.24 * bit.w - 0.30 * bit.w * Math.sin(q * Math.PI / 2);
-          const ue = sp.urek.el;
-          ue.style.width = uw + 'px';
-          ue.style.height = (uw * 29 / 32) + 'px';
-          ue.style.opacity = (q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6) * alpha;
-          ue.style.visibility = 'visible';
-          ue.style.transform = `translate(${bit.x - uw / 2}px,${uy - uw * 29 / 64}px)`;
+        const a = avatarTap(alanUid);
+        if (!a || !gorunur(a)) {
+          wrap.style.visibility = 'hidden';
+          if (sp.urek) sp.urek.el.style.visibility = 'hidden';
+          return requestAnimationFrame(kadr);
         }
-      }
+
+        const bit = noqte(a, 0.56, 0.27);
+        const g = avatarTap(kimdenUid);
+        const bas = (g && gorunur(g)) ? noqte(g, 0.16, -0.30) : { x: innerWidth / 2, y: innerHeight * 0.65, w: bit.w };
+
+        const s = clamp(ms / 4600, 0, 1);
+        const p = Math.sin(s * Math.PI / 2);
+        const cx = lerp(bas.x, bit.x, p);
+        const cy = lerp(bas.y, bit.y, p);
+
+        const k = clamp((s - 0.6) / 0.4, 0, 1);
+        const w = bit.w * lerp(baza * 1.19, baza, k);
+        const h = w / nisbet;
+
+        // Dolma effekti: uçuşun 35%-dən 100%-nə qədər aşağıdan yuxarıya dolur
+        if (dolmaVar) {
+          const dolma = clamp((s - 0.35) / 0.65, 0, 1);
+          const ustKesik = Math.round((1 - dolma) * 100);
+          img.style.clipPath = ustKesik > 0 ? `inset(${ustKesik}% 0 0 0)` : 'none';
+          if (bosImg) bosImg.style.opacity = ustKesik > 0 ? '1' : '0';
+        }
+
+        wrap.style.width = w + 'px';
+        wrap.style.height = h + 'px';
+        wrap.style.opacity = alpha;
+        wrap.style.visibility = 'visible';
+        wrap.style.transform = `translate(${cx - w / 2}px,${cy - h / 2}px)`;
+
+        if (!enmeOldu && ms >= 4900) {
+          enmeOldu = true;
+          sesCal(cfg.sesDus);
+          if ((cfg.urekBonus || 0) > 0) {
+            const he = document.createElement('div');
+            he.innerHTML = UREK_SVG;
+            he.style.cssText = 'position:fixed;left:0;top:0;z-index:100000;pointer-events:none;';
+            document.body.appendChild(he);
+            sp.urek = { el: he, t0: ts };
+          }
+        }
+
+        if (sp.urek) {
+          const q = clamp((ts - sp.urek.t0) / 900, 0, 1);
+          if (q >= 1) {
+            if (sp.urek.el.parentNode) sp.urek.el.parentNode.removeChild(sp.urek.el);
+            sp.urek = null;
+          } else {
+            const uw = bit.w * 0.18;
+            const uy = bit.y - 0.24 * bit.w - 0.30 * bit.w * Math.sin(q * Math.PI / 2);
+            const ue = sp.urek.el;
+            ue.style.width = uw + 'px';
+            ue.style.height = (uw * 29 / 32) + 'px';
+            ue.style.opacity = (q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6) * alpha;
+            ue.style.visibility = 'visible';
+            ue.style.transform = `translate(${bit.x - uw / 2}px,${uy - uw * 29 / 64}px)`;
+          }
+        }
+        requestAnimationFrame(kadr);
+      };
       requestAnimationFrame(kadr);
-    };
-    requestAnimationFrame(kadr);
+    });
   }
 
   function temizleUid(uid) {
