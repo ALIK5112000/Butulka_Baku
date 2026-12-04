@@ -32,7 +32,7 @@ export const HEDIYYE_KATALOQ = [
     zona: 'kenar_alt',
     effekt: 'dolma',
     qiymet: 1,
-    urekBonus: 1,
+    urekBonus: 0,
     sira: 4,
     sekil: 'images/hediyye/viski_pencere.png',
     bosSekil: 'images/hediyye/viski_bos.png',
