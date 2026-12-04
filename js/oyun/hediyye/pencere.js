@@ -6,6 +6,12 @@
 
     function menimUidTap() {
         try {
+            if (typeof window.cariOyuncu === 'function') {
+                const u = window.cariOyuncu();
+                if (u && u.docId) return String(u.docId);
+            }
+        } catch (e) {}
+        try {
             const c = JSON.parse(localStorage.getItem('currentUser'));
             return c && c.docId ? String(c.docId) : null;
         } catch (e) {
@@ -72,9 +78,6 @@
             } catch (e) {
                 kesilmisSekilKesh[src] = src;
             }
-        };
-        im.onerror = function () {
-            // Şəkil yüklənməsə belə kəsilmiş keşə salmırıq ki, sonra yenidən cəhd edə bilsin
         };
         im.src = src;
     }
@@ -524,6 +527,8 @@
     });
     window.addEventListener('blur', butunBarmaqlariTemizle);
 
+    let sonToxunusVaxti = 0;
+
     function profilKartiniAc(uid) {
         if (!uid) return;
         if (window.ProfilKart && typeof window.ProfilKart.ac === 'function') {
@@ -532,9 +537,29 @@
         }
     }
 
+    function smaylBagla() {
+        if (window.SmaylPanel && typeof window.SmaylPanel.bagla === 'function') {
+            window.SmaylPanel.bagla();
+        }
+    }
+
+    function smaylAc() {
+        if (window.SmaylPanel && typeof window.SmaylPanel.ac === 'function') {
+            window.SmaylPanel.ac();
+        }
+    }
+
     function smaylAciqdirmi() {
+        if (window.SmaylPanel && typeof window.SmaylPanel.acikdir === 'function') {
+            return !!window.SmaylPanel.acikdir();
+        }
         const spRoot = document.querySelector('.sp-root');
         return !!(spRoot && spRoot.classList.contains('open'));
+    }
+
+    function hediyyePenceresiAciqdirmi() {
+        const alt = document.getElementById('hediyye-alt-pencere');
+        return !!(alt && alt.style.display === 'flex');
     }
 
     window.HediyyePenceresiAc = function (oyuncuMelumat) {
@@ -542,9 +567,7 @@
         butunBarmaqlariTemizle();
         htmlYarat();
         olculeriYenile();
-        if (window.SmaylPanel && typeof window.SmaylPanel.bagla === 'function') {
-            window.SmaylPanel.bagla();
-        }
+        smaylBagla();
         window.SecilmisHediyyeOyuncu = oyuncuMelumat;
 
         const adSpan = document.getElementById('hediyye-hedef-ad');
@@ -568,25 +591,11 @@
         window.SecilmisHediyyeOyuncu = null;
     };
 
-    let sonToxunusVaxti = 0;
-    let ilkToxunusVaxti = 0;
-
-    function profilKoruyucu() {
-        const P = window.ProfilKart;
-        if (!P || P.__korunur || typeof P.ac !== 'function') return;
-        const orig = P.ac;
-        P.ac = function () {
-            if (!window.__profilIcaze && Date.now() - ilkToxunusVaxti < 700) return;
-            return orig.apply(this, arguments);
-        };
-        P.__korunur = true;
-    }
-
     function toxunusIdareEt(e) {
         if (e.type !== 'pointerdown') return;
 
         const yerEl = e.target.closest ? e.target.closest('.yer.dolu') : null;
-        const pencereAciqdir = document.getElementById('hediyye-alt-pencere')?.style.display === 'flex';
+        const pencereAciqdir = hediyyePenceresiAciqdirmi();
 
         if (yerEl) {
             const toxunulanUid = yerEl.dataset.uid || (yerEl._oyuncu && yerEl._oyuncu.uid);
@@ -596,30 +605,30 @@
             e.stopPropagation();
 
             const indi = Date.now();
-            if (indi - sonToxunusVaxti < 120) return;
+            if (indi - sonToxunusVaxti < 130) return;
             sonToxunusVaxti = indi;
 
             const menimUid = menimUidTap();
 
+            // 1. Oyunçu öz şəklinə toxunanda: 1-ci dəfə smaylik pəncərəsi, 2-ci dəfə profil kartı
             if (menimUid && String(toxunulanUid) === String(menimUid)) {
-                if (pencereAciqdir) window.HediyyePenceresiBagla();
+                if (pencereAciqdir) {
+                    window.HediyyePenceresiBagla();
+                }
 
                 if (smaylAciqdirmi()) {
-                    if (window.SmaylPanel && typeof window.SmaylPanel.bagla === 'function') {
-                        window.SmaylPanel.bagla();
-                    }
+                    smaylBagla();
                     profilKartiniAc(menimUid);
                     return;
                 }
 
-                if (window.SmaylPanel && typeof window.SmaylPanel.ac === 'function') {
-                    window.SmaylPanel.ac();
-                }
+                smaylAc();
                 return;
             }
 
-            if (smaylAciqdirmi() && window.SmaylPanel && typeof window.SmaylPanel.bagla === 'function') {
-                window.SmaylPanel.bagla();
+            // 2. Başqasının şəklinə toxunanda: 1-ci dəfə hədiyyə pəncərəsi, 2-ci dəfə profil kartı
+            if (smaylAciqdirmi()) {
+                smaylBagla();
             }
 
             if (pencereAciqdir && window.SecilmisHediyyeOyuncu && String(window.SecilmisHediyyeOyuncu.uid) === String(toxunulanUid)) {
@@ -632,8 +641,6 @@
                 uid: toxunulanUid,
                 ad: yerEl.querySelector('.ad')?.textContent || 'Oyunçu'
             };
-            profilKoruyucu();
-            ilkToxunusVaxti = Date.now();
             window.HediyyePenceresiAc(oyuncuMelumat);
             return;
         }
