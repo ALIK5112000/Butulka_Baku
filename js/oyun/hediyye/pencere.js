@@ -23,6 +23,7 @@
         }
         imgEl.src = src;
         const im = new Image();
+        im.crossOrigin = 'anonymous';
         im.onload = function () {
             try {
                 const nw = im.naturalWidth;
@@ -50,7 +51,10 @@
                     }
                 }
 
-                if (!tapildi) return;
+                if (!tapildi) {
+                    kesilmisSekilKesh[src] = src;
+                    return;
+                }
                 const bw = maxX - minX + 1;
                 const bh = maxY - minY + 1;
 
@@ -65,7 +69,12 @@
                 } else {
                     kesilmisSekilKesh[src] = src;
                 }
-            } catch (e) {}
+            } catch (e) {
+                kesilmisSekilKesh[src] = src;
+            }
+        };
+        im.onerror = function () {
+            // Şəkil yüklənməsə belə kəsilmiş keşə salmırıq ki, sonra yenidən cəhd edə bilsin
         };
         im.src = src;
     }
@@ -120,7 +129,8 @@
         } else {
             window.HediyyelerBaza.push(hediyyeObyekti);
         }
-        if (document.getElementById('hediyye-grid-list')) {
+        const alt = document.getElementById('hediyye-alt-pencere');
+        if (document.getElementById('hediyye-grid-list') && alt && alt.style.display === 'flex') {
             hediyyeSiyahisiniCek();
         }
     };
@@ -235,6 +245,7 @@
             #hediyye-grid-list {
                 flex: 1;
                 overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
                 padding: 2.5vw 2vw 12vw 2vw;
                 display: grid;
                 grid-template-columns: repeat(5, 1fr);
@@ -398,7 +409,6 @@
         butunBarmaqlariTemizle();
         const grid = document.getElementById('hediyye-grid-list');
         if (!grid) return;
-        grid.innerHTML = '';
 
         const siyahi = [...window.HediyyelerBaza].sort((a, b) => siraOnceliyi(a) - siraOnceliyi(b));
 
@@ -406,6 +416,8 @@
             grid.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; color:#999; padding:8vw 0; font-size:3.5vw;">Hədiyyələr yüklənir...</div>`;
             return;
         }
+
+        const frag = document.createDocumentFragment();
 
         siyahi.forEach(hediyye => {
             const item = document.createElement('div');
@@ -495,8 +507,11 @@
                 e.preventDefault();
             });
 
-            grid.appendChild(item);
+            frag.appendChild(item);
         });
+
+        grid.innerHTML = '';
+        grid.appendChild(frag);
     }
 
     window.addEventListener('pointerup', (e) => {
@@ -523,6 +538,7 @@
     }
 
     window.HediyyePenceresiAc = function (oyuncuMelumat) {
+        if (!oyuncuMelumat || !oyuncuMelumat.uid) return;
         butunBarmaqlariTemizle();
         htmlYarat();
         olculeriYenile();
@@ -537,8 +553,10 @@
         }
 
         hediyyeSiyahisiniCek();
-        document.getElementById('hediyye-ust-bar').style.display = 'flex';
-        document.getElementById('hediyye-alt-pencere').style.display = 'flex';
+        const ust = document.getElementById('hediyye-ust-bar');
+        const alt = document.getElementById('hediyye-alt-pencere');
+        if (ust) ust.style.display = 'flex';
+        if (alt) alt.style.display = 'flex';
     };
 
     window.HediyyePenceresiBagla = function () {
@@ -564,25 +582,21 @@
         P.__korunur = true;
     }
 
-    function hadiseniBlokla(e) {
-        e.stopImmediatePropagation();
-        e.stopPropagation();
-        if (e.cancelable) e.preventDefault();
-    }
-
     function toxunusIdareEt(e) {
+        if (e.type !== 'pointerdown') return;
+
         const yerEl = e.target.closest ? e.target.closest('.yer.dolu') : null;
         const pencereAciqdir = document.getElementById('hediyye-alt-pencere')?.style.display === 'flex';
 
         if (yerEl) {
-            const toxunulanUid = yerEl.dataset.uid;
+            const toxunulanUid = yerEl.dataset.uid || (yerEl._oyuncu && yerEl._oyuncu.uid);
             if (!toxunulanUid) return;
 
-            hadiseniBlokla(e);
-            if (e.type !== 'pointerdown') return;
+            e.stopImmediatePropagation();
+            e.stopPropagation();
 
             const indi = Date.now();
-            if (indi - sonToxunusVaxti < 150) return;
+            if (indi - sonToxunusVaxti < 120) return;
             sonToxunusVaxti = indi;
 
             const menimUid = menimUidTap();
@@ -634,9 +648,7 @@
         }
     }
 
-    ['pointerdown', 'touchstart', 'mousedown', 'click'].forEach(evName => {
-        window.addEventListener(evName, toxunusIdareEt, { capture: true, passive: false });
-    });
+    window.addEventListener('pointerdown', toxunusIdareEt, { capture: true });
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', htmlYarat);
