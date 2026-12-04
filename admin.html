@@ -132,19 +132,6 @@
         .bub small { display:block; font-size:9px; opacity:.6; text-align:right; margin-top:3px; }
         .bub.pl { align-self:flex-start; background:#1e223d; }
         .bub.ad { align-self:flex-end; background:#2563eb; }
-
-        /* Hədiyyə yükləmə qutuları */
-        .file-box {
-            background: #0e1020; border: 1px dashed rgba(255,255,255,0.2);
-            border-radius: 10px; padding: 9px 11px; margin-bottom: 8px;
-        }
-        .file-box label { display: block; font-size: 11px; font-weight: 700; color: #93c5fd; margin-bottom: 5px; }
-        .file-box input[type="file"] { width: 100%; font-size: 11px; color: #cbd5e1; }
-        .gift-admin-row {
-            display: flex; align-items: center; justify-content: space-between; gap: 10px;
-            background: #0e1020; padding: 8px 10px; border-radius: 10px; margin-bottom: 6px;
-        }
-        .gift-admin-row img { width: 38px; height: 38px; object-fit: contain; background: #171b33; border-radius: 8px; padding: 3px; flex: none; }
     </style>
 </head>
 <body>
@@ -438,68 +425,6 @@
                 </div>
             </div>
 
-            <!-- 14. YENİ HƏDİYYƏ ƏLAVƏ ET / SİL -->
-            <div class="acc-item" data-roles="admin">
-                <button class="acc-btn" onclick="toggleAcc(this)">
-                    <span>🎁 14. Yeni Hədiyyə Əlavə Et / Sil</span>
-                    <span class="arrow">▼</span>
-                </button>
-                <div class="acc-body">
-                    <p class="hint">GitHub koduna girmədən birbaşa buradan yeni hədiyyə əlavə et. Oyunda yalnız <b>Kokteyl</b> qarşı tərəfə bonus verir, buradan əlavə edilənlər bonus vermir.</p>
-
-                    <div class="sub-box">
-                        <div class="sub-title">➕ Yeni Hədiyyə Yarat</div>
-
-                        <div class="g-2">
-                            <input type="text" id="ghAdInp" class="inp" placeholder="Hədiyyənin adı (məs: Pivə)">
-                            <input type="number" id="ghQiymetInp" class="inp" value="1" min="1" placeholder="Qiymət (Ürək)">
-                        </div>
-
-                        <div class="g-2">
-                            <select id="ghZonaInp" class="inp" onchange="updateGiftFormUI()">
-                                <option value="kenar_alt">🍹 Kənar Alt (İçki zonası)</option>
-                                <option value="sekil_ustu">🎯 Şəkil Üstü (Avatar üstü)</option>
-                                <option value="bas_ustu">👑 Baş Üstü (Tac / Papaq)</option>
-                            </select>
-
-                            <select id="ghEffektInp" class="inp" onchange="updateGiftFormUI()">
-                                <option value="dolma">🥃 Dolma effekti (Uçarkən dolur)</option>
-                                <option value="duz">✨ Düz uçuş (Fırlanmadan)</option>
-                                <option value="firlanan">🌀 Fırlanan uçuş</option>
-                            </select>
-                        </div>
-
-                        <div class="file-box">
-                            <label>1️⃣ Əsas Şəkil (Dolu halı — həm pəncərədə, həm qonanda görünür) *</label>
-                            <input type="file" id="ghMainImgInp" accept="image/*">
-                        </div>
-
-                        <div class="file-box" id="ghBosBox">
-                            <label>2️⃣ Boş Stəkan Şəkli (İstəyə bağlı — boş qoysan dolu şəkli özü dolduracaq)</label>
-                            <input type="file" id="ghBosImgInp" accept="image/*">
-                        </div>
-
-                        <div class="g-2">
-                            <div class="file-box">
-                                <label>🔊 Uçuş Səsi (.mp3)</label>
-                                <input type="file" id="ghSesAtInp" accept="audio/*">
-                            </div>
-                            <div class="file-box">
-                                <label>🔊 Qonma Səsi (.mp3)</label>
-                                <input type="file" id="ghSesDusInp" accept="audio/*">
-                            </div>
-                        </div>
-
-                        <button class="btn c-green w-100" id="ghSaveBtn" onclick="saveAdminGift()">💾 Hədiyyəni Oyuna Əlavə Et</button>
-                    </div>
-
-                    <div class="sub-box" style="margin-bottom:0;">
-                        <div class="sub-title">📦 Paneldən Əlavə Edilmiş Hədiyyələr</div>
-                        <div id="adminGiftsList"><div class="hint">Yüklənir...</div></div>
-                    </div>
-                </div>
-            </div>
-
         </div>
     </div>
 
@@ -600,7 +525,6 @@
                 document.getElementById("transferLogsBox").style.display = "block";
                 listenLogs();
                 listenMaintenance();
-                listenAdminGifts();
             }
 
             document.querySelectorAll(".acc-item").forEach(item => {
@@ -1176,136 +1100,6 @@
             if (on && !icazeli.length) return alert("Ən azı 1 icazəli ID yaz!");
             await set(ref(rtdb, "sistem/texniki"), { aktiv: on, icazeli, vaxt: Date.now() });
             alert(on ? "🛠️ Texniki işlər rejimi açıldı!" : "✅ Oyun hamıya açıldı!");
-        };
-
-        // 14. YENİ HƏDİYYƏ ƏLAVƏ ET / SİL
-        window.updateGiftFormUI = function() {
-            const zona = document.getElementById("ghZonaInp").value;
-            const effekt = document.getElementById("ghEffektInp").value;
-            document.getElementById("ghBosBox").style.display = (zona === "kenar_alt" && effekt === "dolma") ? "block" : "none";
-        };
-        updateGiftFormUI();
-
-        function imageToDataUrl(file, maxSide = 280) {
-            return new Promise((resolve, reject) => {
-                if (!file) return resolve("");
-                const reader = new FileReader();
-                reader.onload = () => {
-                    const img = new Image();
-                    img.onload = () => {
-                        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
-                        const w = Math.max(1, Math.round(img.width * scale));
-                        const h = Math.max(1, Math.round(img.height * scale));
-                        const cv = document.createElement("canvas");
-                        cv.width = w; cv.height = h;
-                        cv.getContext("2d").drawImage(img, 0, 0, w, h);
-                        resolve(cv.toDataURL("image/png"));
-                    };
-                    img.onerror = () => resolve(reader.result);
-                    img.src = reader.result;
-                };
-                reader.onerror = () => reject(new Error("Şəkil oxunmadı"));
-                reader.readAsDataURL(file);
-            });
-        }
-
-        function audioToDataUrl(file) {
-            return new Promise((resolve, reject) => {
-                if (!file) return resolve("");
-                if (file.size > 1500 * 1024) {
-                    return reject(new Error("Səs faylı 1.5 MB-dan böyükdür, qısa .mp3 seçin."));
-                }
-                const reader = new FileReader();
-                reader.onload = () => resolve(reader.result);
-                reader.onerror = () => reject(new Error("Səs faylı oxunmadı"));
-                reader.readAsDataURL(file);
-            });
-        }
-
-        window.saveAdminGift = async function() {
-            const btn = document.getElementById("ghSaveBtn");
-            try {
-                const ad = document.getElementById("ghAdInp").value.trim();
-                const qiymet = Math.max(1, parseInt(document.getElementById("ghQiymetInp").value, 10) || 1);
-                const zona = document.getElementById("ghZonaInp").value;
-                const effekt = document.getElementById("ghEffektInp").value;
-                const mainFile = document.getElementById("ghMainImgInp").files[0];
-                const bosFile = document.getElementById("ghBosImgInp").files[0];
-                const sesAtFile = document.getElementById("ghSesAtInp").files[0];
-                const sesDusFile = document.getElementById("ghSesDusInp").files[0];
-
-                if (!ad) return alert("Hədiyyənin adını yazın!");
-                if (!mainFile) return alert("Əsas şəkli seçin!");
-
-                btn.disabled = true;
-                btn.textContent = "⏳ Yüklənir...";
-
-                const sekilData = await imageToDataUrl(mainFile, 280);
-                const bosData = (zona === "kenar_alt" && effekt === "dolma" && bosFile)
-                    ? await imageToDataUrl(bosFile, 280) : "";
-                const sesAtData = await audioToDataUrl(sesAtFile);
-                const sesDusData = await audioToDataUrl(sesDusFile);
-
-                const id = "custom_" + Date.now().toString(36);
-                const payload = {
-                    id,
-                    ad,
-                    zona,
-                    effekt,
-                    tip: effekt === "duz" ? "duz" : "firlanan",
-                    qiymet,
-                    urekBonus: 0, // Yalnız Kokteyl bonus verir, digərləri 0
-                    sira: 20,
-                    sekil: sekilData,
-                    ucanSekil: sekilData,
-                    bosSekil: bosData,
-                    sesAt: sesAtData,
-                    sesDus: sesDusData,
-                    createdAt: Date.now()
-                };
-
-                await set(ref(rtdb, `sistem/hediyyeKataloq/${id}`), payload);
-
-                document.getElementById("ghAdInp").value = "";
-                document.getElementById("ghMainImgInp").value = "";
-                document.getElementById("ghBosImgInp").value = "";
-                document.getElementById("ghSesAtInp").value = "";
-                document.getElementById("ghSesDusInp").value = "";
-                alert(`✅ "${ad}" hədiyyəsi əlavə olundu! Oyunda dərhal görünəcək.`);
-            } catch (err) {
-                alert("❌ Xəta: " + err.message);
-            } finally {
-                btn.disabled = false;
-                btn.textContent = "💾 Hədiyyəni Oyuna Əlavə Et";
-            }
-        };
-
-        function listenAdminGifts() {
-            onValue(ref(rtdb, "sistem/hediyyeKataloq"), (snap) => {
-                const box = document.getElementById("adminGiftsList");
-                const val = snap.val() || {};
-                const list = Object.values(val).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-                if (!list.length) {
-                    box.innerHTML = `<div class="hint">Hələ paneldən hədiyyə əlavə edilməyib.</div>`;
-                    return;
-                }
-                const zonaAd = { kenar_alt: "İçki zonası", sekil_ustu: "Şəkil üstü", bas_ustu: "Baş üstü" };
-                box.innerHTML = list.map(g => `
-                    <div class="gift-admin-row">
-                        <img src="${g.sekil}">
-                        <div style="flex:1;min-width:0;">
-                            <div style="font-size:13px;font-weight:800;">${esc(g.ad)} <span style="color:#fbbf24;">(${g.qiymet} ❤️)</span></div>
-                            <div style="font-size:11px;color:#94a3b8;">${zonaAd[g.zona] || g.zona} • ${g.effekt || "adi"}</div>
-                        </div>
-                        <button class="btn c-red" style="padding:6px 10px;" onclick="deleteAdminGift('${g.id}', '${esc(g.ad)}')">Sil</button>
-                    </div>
-                `).join("");
-            });
-        }
-
-        window.deleteAdminGift = async function(id, ad) {
-            if (!confirm(`"${ad}" hədiyyəsini silmək istəyirsiniz?`)) return;
-            await remove(ref(rtdb, `sistem/hediyyeKataloq/${id}`));
         };
 
         init();
