@@ -28,7 +28,16 @@ const serverVaxt = () => Date.now() + serverOfset;
 onValue(ref(rtdb, '.info/serverTimeOffset'), (s) => { serverOfset = Number(s.val()) || 0; });
 
 /* ==================== AÇIQ PƏNCƏRƏ YOXLAMASI (BÜTÜN PƏNCƏRƏLƏR) ==================== */
+let _pcSon = 0, _pcNetice = false;
 function herHansiPencereAciqdirmi() {
+  const n = performance.now();
+  if (n - _pcSon < 250) return _pcNetice;
+  _pcSon = n;
+  _pcNetice = _pencereHesabla();
+  return _pcNetice;
+}
+
+function _pencereHesabla() {
   if (window.__pencereAciqdir || window.__modalAciqdir) return true;
 
   const namizedler = document.querySelectorAll(
@@ -173,7 +182,23 @@ function eyniSekil(a, b) {
   return a.slice(-b.length) === b || b.slice(-a.length) === a;
 }
 
+const _atKesh = new Map();
+let _atVaxt = 0;
 function avatarTap(uid) {
+  if (uid == null) return null;
+  const n = performance.now();
+  if (n - _atVaxt > 50) { _atKesh.clear(); _atVaxt = n; }
+  const key = String(uid);
+  if (_atKesh.has(key)) {
+    const c = _atKesh.get(key);
+    if (!c || c.isConnected) return c;
+  }
+  const r = _avatarTapHesabla(uid);
+  _atKesh.set(key, r);
+  return r;
+}
+
+function _avatarTapHesabla(uid) {
   if (uid == null) return null;
   const s = String(uid).replace(/"/g, '');
 
@@ -502,13 +527,20 @@ const SekilUstu = (() => {
 
   function izleDongu() {
     const pencereAciq = herHansiPencereAciqdirmi();
+    const yaz = [];
+    // 1-ci mərhələ: yalnız oxu
     for (let i = qonmuslar.length - 1; i >= 0; i--) {
       const it = qonmuslar[i];
       if (!it.el || !it.el.isConnected) { qonmuslar.splice(i, 1); continue; }
-      if (pencereAciq) { it.el.style.visibility = 'hidden'; continue; }
+      if (pencereAciq) { yaz.push([it, null]); continue; }
       const hedefEl = avatarTap(it.uid);
-      if (!hedefEl || !gorunur(hedefEl)) { it.el.style.visibility = 'hidden'; continue; }
-      const r = hedefEl.getBoundingClientRect();
+      if (!hedefEl || !gorunur(hedefEl)) { yaz.push([it, null]); continue; }
+      yaz.push([it, hedefEl.getBoundingClientRect()]);
+    }
+    // 2-ci mərhələ: yalnız yaz
+    for (let j = 0; j < yaz.length; j++) {
+      const it = yaz[j][0], r = yaz[j][1];
+      if (!r) { it.el.style.visibility = 'hidden'; continue; }
       it.el.style.visibility = 'visible';
       it.yerlestir(r, r.left + r.width * it.rx, r.top + r.height * it.ry);
     }
