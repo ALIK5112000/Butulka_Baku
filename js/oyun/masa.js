@@ -49,27 +49,6 @@ async function senediOxuGuvenli(docRef, cehdSayi = 2) {
   }
 }
 
-if (masa) {
-  const frag = document.createDocumentFragment();
-  for (let i = 0; i < OTURACAQ_SAYI; i++) {
-    const d = document.createElement("div");
-    d.className = "yer yer-" + i + (ALT_YERLER.includes(i) ? " alt-yer" : "");
-    d.innerHTML = '<div class="foto"></div><div class="ad"></div>';
-
-    d.querySelector(".foto").addEventListener("click", () => {
-      const o = d._oyuncu;
-      if (!o || !o.uid) return;
-      if (typeof window.HediyyePenceresiAc === "function") {
-        window.HediyyePenceresiAc(o);
-      }
-    });
-
-    frag.appendChild(d);
-    yerler.push(d);
-  }
-  masa.appendChild(frag);
-}
-
 let aktivOyuncu = null;
 let sonData = {};
 let xamData = {};
@@ -77,6 +56,7 @@ let ayrilma = {};
 let offset = 0;
 let oturmusam = false;
 let berpaTimer = null;
+let ozSmaylAciqdir = false;
 
 const cariIstifadeciOxu = () => {
   try { return JSON.parse(localStorage.getItem("currentUser")) || null; } catch (e) { return null; }
@@ -88,10 +68,87 @@ const girisVar = () => {
 };
 
 const menimUid = () => {
-  if (aktivOyuncu && aktivOyuncu.uid) return aktivOyuncu.uid;
+  if (aktivOyuncu && aktivOyuncu.uid) return String(aktivOyuncu.uid);
   const c = cariIstifadeciOxu();
-  return (c && c.docId) || null;
+  return (c && c.docId) ? String(c.docId) : null;
 };
+
+function smaylPanelAciqdir() {
+  const S = window.SmaylPanel;
+  const rootEl = document.querySelector(".sp-root");
+  const byClass = !!(rootEl && (rootEl.classList.contains("open") || getComputedStyle(rootEl).display !== "none"));
+  const byApi = !!(S && typeof S.acikdir === "function" && S.acikdir());
+  return byClass || byApi || ozSmaylAciqdir;
+}
+
+function ozSekleToxunanda(uid) {
+  const S = window.SmaylPanel;
+  const H = window.HediyyePanel;
+
+  if (typeof window.HediyyePenceresiBagla === "function") {
+    window.HediyyePenceresiBagla();
+  }
+  if (H && typeof H.bagla === "function") {
+    H.bagla();
+  }
+
+  // Smayl pəncərəsi açıqdırsa -> bağla və öz profil kartını aç
+  if (smaylPanelAciqdir()) {
+    ozSmaylAciqdir = false;
+    if (S && typeof S.bagla === "function") S.bagla();
+    if (window.ProfilKart && typeof window.ProfilKart.ac === "function") {
+      window.ProfilKart.ac(uid);
+    }
+    return;
+  }
+
+  // 1-ci toxunuş -> smayl pəncərəsini aç
+  if (S && typeof S.ac === "function") {
+    ozSmaylAciqdir = true;
+    S.ac();
+    return;
+  }
+
+  if (window.ProfilKart && typeof window.ProfilKart.ac === "function") {
+    window.ProfilKart.ac(uid);
+  }
+}
+
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.closest && e.target.closest(".sp-x")) {
+    ozSmaylAciqdir = false;
+  }
+});
+
+if (masa) {
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < OTURACAQ_SAYI; i++) {
+    const d = document.createElement("div");
+    d.className = "yer yer-" + i + (ALT_YERLER.includes(i) ? " alt-yer" : "");
+    d.innerHTML = '<div class="foto"></div><div class="ad"></div>';
+
+    d.querySelector(".foto").addEventListener("click", (e) => {
+      const o = d._oyuncu;
+      if (!o || !o.uid) return;
+
+      if (String(o.uid) === String(menimUid())) {
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        ozSekleToxunanda(o.uid);
+        return;
+      }
+
+      ozSmaylAciqdir = false;
+      if (typeof window.HediyyePenceresiAc === "function") {
+        window.HediyyePenceresiAc(o);
+      }
+    }, true);
+
+    frag.appendChild(d);
+    yerler.push(d);
+  }
+  masa.appendChild(frag);
+}
 
 onValue(ref(rtdb, ".info/serverTimeOffset"), (s) => { offset = s.val() || 0; });
 onValue(ref(rtdb, ayrYol), (s) => {
