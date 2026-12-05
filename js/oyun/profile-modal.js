@@ -608,20 +608,11 @@ function duymeHal() {
 }
 setInterval(() => { if (ov.classList.contains("open")) { duymeHal(); siraSync(); } }, 300);
 
-function musiqiAc() {
-  const uid = ownerUid;
-  if (!uid || !masadaMi(uid)) return;
-  bagla();
-  if (window.SmaylPanel) window.SmaylPanel.bagla();
-  if (window.HediyyePanel && typeof window.HediyyePanel.acMusiqi === "function") window.HediyyePanel.acMusiqi(uid);
-}
-
-function hediyyeAc() {
-  const uid = ownerUid, me = cariUid();
-  if (!uid || uid === me || !masadaMi(uid)) return;
-  bagla();
-  if (window.SmaylPanel) window.SmaylPanel.bagla();
-  if (window.HediyyePanel) window.HediyyePanel.ac(uid);
+/* Hədiyyə və smaylik pəncərələrini bağlayır (yazı yazmaq / gizli mesaj üçün çat sahəsi açılmalıdır) */
+function altPencereleriBagla() {
+  if (typeof window.HediyyePenceresiBagla === "function") window.HediyyePenceresiBagla();
+  if (window.HediyyePanel && typeof window.HediyyePanel.bagla === "function") window.HediyyePanel.bagla();
+  if (window.SmaylPanel && typeof window.SmaylPanel.bagla === "function") window.SmaylPanel.bagla();
 }
 
 /* ================= "!" DÜYMƏSİ: BLOK ET / ŞİKAYƏT PƏNCƏRƏSİ ================= */
@@ -694,8 +685,7 @@ function gizliMesaj() {
   if (!uid || uid === me || !masadaMi(uid)) return;
   if (!window.SexsiMesaj) return;
   bagla();
-  if (window.HediyyePanel) window.HediyyePanel.bagla();
-  if (window.SmaylPanel) window.SmaylPanel.bagla();
+  altPencereleriBagla();
   window.SexsiMesaj.ac({ uid, ad });
 }
 
@@ -704,8 +694,7 @@ function mesajYaz() {
   if (!uid || uid === me || !ad) return;
   if (!masadaMi(uid)) return;
   bagla();
-  if (window.HediyyePanel) window.HediyyePanel.bagla();
-  if (window.SmaylPanel) window.SmaylPanel.bagla();
+  altPencereleriBagla();
   if (typeof window.CatHedef === "function") window.CatHedef(ad, uid);
   else {
     const inp = document.getElementById("mesajInput");
@@ -934,66 +923,19 @@ onValue(ref(rtdb, "masalar/" + MASA_NOMRESI + "/raund/spin"), s => {
   if (spin) { onYukle(spin.qu); onYukle(spin.ou); }
 });
 
-let ozNovbeProfil = false;
-
+/* ================= MASADA TOXUNUŞLAR =================
+   Oturacaqdakı oyunçulara toxunuşu (hədiyyə pəncərəsi / smaylik / profil kartı)
+   TƏK yerdə - js/oyun/hediyye/pencere.js idarə edir (pointerdown).
+   Burada yalnız bunlar qalır:
+   1) ortadakı (butulka fırlananda) oyunçulara toxunuş - eyni qaydanı pencere.js-dəki
+      window.OyuncuyaToxun funksiyası ilə icra edir
+   2) masanın boş yerinə toxunanda smaylik panelinin bağlanması */
 function smaylAciqdirMi() {
   const S = window.SmaylPanel;
   const rootEl = document.querySelector(".sp-root");
   const byClass = !!(rootEl && (rootEl.classList.contains("open") || getComputedStyle(rootEl).display !== "none"));
   const byApi = !!(S && typeof S.acikdir === "function" && S.acikdir());
-  return byClass || byApi || ozNovbeProfil;
-}
-
-function ackart(uid) {
-  const me = cariUid();
-  const S = window.SmaylPanel, H = window.HediyyePanel;
-  const yeni = typeof window.HediyyePenceresiAc === "function";
-
-  if (String(uid) === String(me)) {
-    if (yeni && typeof window.HediyyePenceresiBagla === "function") window.HediyyePenceresiBagla();
-    if (H && typeof H.bagla === "function") H.bagla();
-
-    if (smaylAciqdirMi()) {
-      ozNovbeProfil = false;
-      if (S && typeof S.bagla === "function") S.bagla();
-      window.ProfilKart.ac(uid);
-      return;
-    }
-
-    if (S && typeof S.ac === "function") {
-      ozNovbeProfil = true;
-      S.ac();
-      return;
-    }
-
-    window.ProfilKart.ac(uid);
-    return;
-  }
-
-  ozNovbeProfil = false;
-
-  if (yeni) {
-    if (S && typeof S.bagla === "function") S.bagla();
-    const sec = window.SecilmisHediyyeOyuncu;
-    const hedAlt = document.getElementById("hediyye-alt-pencere");
-    const hedAciq = !!(hedAlt && getComputedStyle(hedAlt).display !== "none");
-    if (hedAciq && sec && String(sec.uid) === String(uid)) {
-      if (typeof window.HediyyePenceresiBagla === "function") window.HediyyePenceresiBagla();
-      window.ProfilKart.ac(uid);
-      return;
-    }
-    const dd = udata[uid];
-    window.HediyyePenceresiAc({ uid, ad: (dd && dd.username) || "Oyunçu" });
-    return;
-  }
-
-  if (H) {
-    if (S && typeof S.bagla === "function") S.bagla();
-    if (typeof H.modu === "function" && H.modu()) { H.isaretle(uid); return; }
-    if ((typeof H.hedef === "function" ? H.hedef() : null) !== uid) { H.ac(uid); return; }
-  }
-
-  window.ProfilKart.ac(uid);
+  return byClass || byApi;
 }
 
 const icinde = (el, x, y) => {
@@ -1018,7 +960,7 @@ function kliklenenOyunucuTap(e) {
     for (let i = 0; i < ortalar.length && i < 2; i++) {
       const el = ortalar[i];
       if (el.classList.contains("goster") && uidler[i] && icinde(el, x, y)) {
-        return uidler[i];
+        return { uid: uidler[i], orta: true };
       }
     }
   }
@@ -1028,13 +970,13 @@ function kliklenenOyunucuTap(e) {
     if (!m) continue;
     const o = oturacaqlar[m[1]];
     if (o && o.uid && icinde(el, x, y)) {
-      return o.uid;
+      return { uid: o.uid, orta: false };
     }
   }
 
   const yerData = e.target && e.target.closest ? e.target.closest("[data-uid]") : null;
   if (yerData && yerData.dataset && yerData.dataset.uid) {
-    return yerData.dataset.uid;
+    return { uid: yerData.dataset.uid, orta: false };
   }
 
   return null;
@@ -1042,32 +984,30 @@ function kliklenenOyunucuTap(e) {
 
 window.addEventListener("click", e => {
   if (ov.classList.contains("open")) return;
-  if (window.__pencereAciqdir) return;
 
-  if (e.target && e.target.closest && e.target.closest(".sp-x")) {
-    ozNovbeProfil = false;
-    return;
-  }
+  const t = e.target;
+  if (!t || !t.closest) return;
+  if (!t.closest("#masa, #taxta")) return;
 
-  if (e.target && e.target.closest && !e.target.closest("#masa, #taxta")) return;
-
-  const uid = kliklenenOyunucuTap(e);
-  if (uid) {
+  const hit = kliklenenOyunucuTap(e);
+  if (hit) {
     e.stopImmediatePropagation();
-    ackart(uid);
+    if (hit.orta && typeof window.OyuncuyaToxun === "function") {
+      const dd = udata[hit.uid];
+      window.OyuncuyaToxun(hit.uid, { uid: hit.uid, ad: (dd && dd.username) || "Oyunçu" });
+    }
     return;
   }
 
-  const panelAcik = smaylAciqdirMi() || !!document.querySelector(".hd-root.open");
-  const panelIci = e.target && e.target.closest ? e.target.closest(".sp-root, .hd-root, .pf-ov, .hp-pencere, #hediyye-alt-pencere") : null;
-  const masa = document.getElementById("masa");
-  if (panelAcik && !panelIci && masa) {
+  if (t.closest(".sp-root, .hd-root, .pf-ov, .hp-pencere, #hediyye-alt-pencere")) return;
+
+  if (smaylAciqdirMi() || document.querySelector(".hd-root.open")) {
+    const masa = document.getElementById("masa");
+    if (!masa) return;
     const r = masa.getBoundingClientRect();
     if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-      ozNovbeProfil = false;
-      if (window.SmaylPanel) window.SmaylPanel.bagla();
-      if (window.HediyyePanel) window.HediyyePanel.bagla();
-      if (typeof window.HediyyePenceresiBagla === "function") window.HediyyePenceresiBagla();
+      if (window.SmaylPanel && typeof window.SmaylPanel.bagla === "function") window.SmaylPanel.bagla();
+      if (window.HediyyePanel && typeof window.HediyyePanel.bagla === "function") window.HediyyePanel.bagla();
     }
   }
 }, true);
