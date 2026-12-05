@@ -640,22 +640,57 @@
     // Profil kartı faylı (ortadakı oyunçular üçün) bu funksiyanı çağırır
     window.OyuncuyaToxun = oyuncuToxunuldu;
 
+    // Toxunuş oyunçu şəklinin üstündəki başqa qata (hədiyyə effekti, tac, çərçivə və s.) düşəndə
+    // brauzer elementi oturacaq kimi görmür. Bu halda oyunçunu koordinatla tapırıq.
+    function koordinatlaYerTap(x, y) {
+        if (typeof x !== 'number' || typeof y !== 'number') return null;
+        const yerler = document.querySelectorAll('#masa .yer.dolu');
+        for (const el of yerler) {
+            const hedefler = [el.querySelector('.foto'), el.querySelector('img'), el];
+            for (const t of hedefler) {
+                if (!t) continue;
+                const r = t.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0 && x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4) {
+                    return el;
+                }
+            }
+        }
+        return null;
+    }
+
+    function yerdenUid(yerEl) {
+        const o = yerEl._oyuncu;
+        const d = yerEl.dataset || {};
+        return d.uid || d.docId || (o && (o.uid || o.docId)) || null;
+    }
+
+    function yerdenMelumat(yerEl, uid) {
+        const o = yerEl._oyuncu;
+        if (o && o.uid) return o;
+        const adEl = yerEl.querySelector ? yerEl.querySelector('.ad') : null;
+        const ad = (o && (o.ad || o.name || o.username)) || (adEl && adEl.textContent) || 'Oyunçu';
+        return Object.assign({}, o || {}, { uid, ad });
+    }
+
     function toxunusIdareEt(e) {
         if (e.type !== 'pointerdown') return;
+        const hedef = e.target;
+        if (!hedef || !hedef.closest) return;
 
-        const yerEl = e.target.closest ? e.target.closest('.yer.dolu') : null;
+        let yerEl = hedef.closest('.yer.dolu');
+
+        if (!yerEl && hedef.closest('#masa, #taxta') && !hedef.closest('#masa .orta, #taxta .orta')) {
+            yerEl = koordinatlaYerTap(e.clientX, e.clientY);
+        }
 
         if (yerEl) {
-            const toxunulanUid = yerEl.dataset.uid || (yerEl._oyuncu && yerEl._oyuncu.uid);
+            const toxunulanUid = yerdenUid(yerEl);
             if (!toxunulanUid) return;
 
             e.stopImmediatePropagation();
             e.stopPropagation();
 
-            oyuncuToxunuldu(toxunulanUid, yerEl._oyuncu || {
-                uid: toxunulanUid,
-                ad: yerEl.querySelector('.ad')?.textContent || 'Oyunçu'
-            });
+            oyuncuToxunuldu(toxunulanUid, yerdenMelumat(yerEl, toxunulanUid));
             return;
         }
 
