@@ -215,7 +215,8 @@ function yerlesdir() {
   const top = $(".sp-top"), list = $(".sp-list");
   top.style.top = (ur && ur.height > 0 ? ur.top : 0) + "px";
   top.style.height = (ur && ur.height > 0 ? ur.height : innerWidth * 0.124) + "px";
-  list.style.top = (cr && cr.height > 0 ? cr.top : innerHeight * 0.55) + "px";
+  const listTop = (cr && cr.height > 20 && cr.top < innerHeight * 0.88) ? cr.top : innerHeight * 0.55;
+  list.style.top = listTop + "px";
 }
 window.addEventListener("resize", () => { if (root.classList.contains("open")) yerlesdir(); });
 
@@ -223,6 +224,8 @@ let balUnsub = null, balNow = 0, bekle = 0;
 function ac() {
   const uid = cariUid();
   if (!uid) return;
+  if (typeof window.HediyyePenceresiBagla === "function") window.HediyyePenceresiBagla();
+  if (window.HediyyePanel && typeof window.HediyyePanel.bagla === "function") window.HediyyePanel.bagla();
   yerlesdir();
   onyukle();
   root.classList.add("open");
@@ -242,7 +245,10 @@ function acikdir() {
 $(".sp-x").onclick = bagla;
 $(".sp-av").onclick = () => {
   const uid = cariUid();
-  if (window.ProfilKart && uid) window.ProfilKart.ac(uid);
+  if (window.ProfilKart && uid) {
+    bagla();
+    window.ProfilKart.ac(uid);
+  }
 };
 $(".sp-bal").onclick = () => shop.classList.add("open");
 $(".sp-sx").onclick = () => shop.classList.remove("open");
