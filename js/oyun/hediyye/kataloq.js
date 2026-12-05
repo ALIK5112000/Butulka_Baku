@@ -21,6 +21,26 @@ export const HEDIYYE_KATALOQ = [
     sesAt: 'sesler/tibb.mp3',
     sesDus: 'sesler/tibb_dusme.mp3'
   },
+  {
+    id: 'kovboy',
+    ad: 'Kovboy papağı',
+    zona: 'bas_ustu',
+    qiymet: 1,
+    sira: 8,
+    sekil: 'images/hediyye/kovboy.webp',
+    sesAt: 'sesler/kovboy.mp3',
+    sesDus: 'sesler/kovboy_dusme.mp3'
+  },
+  {
+    id: 'kapitan',
+    ad: 'Kapitan papağı',
+    zona: 'bas_ustu',
+    qiymet: 2,
+    sira: 9,
+    sekil: 'images/hediyye/kapitan.webp',
+    sesAt: 'sesler/kapitan.mp3',
+    sesDus: 'sesler/kapitan_dusme.mp3'
+  },
 
   // ==================== 2. KƏNAR ALT / İÇKİLƏR VƏ TİPİNDƏ OLANLAR ====================
   {
@@ -128,14 +148,14 @@ export const HEDIYYE_KATALOQ = [
   },
   {
     id: 'pive',
-    ad: 'Pivə',
+    ad: 'pive',
     zona: 'kenar_alt',
     effekt: 'dolma',
     boy: 0.62,
     qiymet: 1,
     urekBonus: 0,
     sira: 10,
-    sekil: 'images/hediyye/pive.webp',
+    sekil: 'images/hediyye/Pive.webp',
     bosSekil: 'images/hediyye/pive_bos.webp',
     ucanSekil: 'images/hediyye/pive.webp',
     sesAt: 'sesler/pive.mp3',
