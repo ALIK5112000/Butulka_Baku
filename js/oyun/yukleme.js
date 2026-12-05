@@ -3,7 +3,7 @@ import { masaniBasla } from "./masa.js";
 // Fon naxışı (tək DOM əlavəsi ilə sürətli yaradılır)
 const emojiler = ["🍾", "💋", "🎁", "👑", "🎵", "❤️"];
 const naxis = document.getElementById("naxis");
-if (naxis) {
+if (naxis && !naxis.hasChildNodes()) {
   const frag = document.createDocumentFragment();
   for (let i = 0; i < 120; i++) {
     const s = document.createElement("span");
@@ -17,44 +17,58 @@ let acildi = false;
 let timer = null;
 let fallbackTimer = null;
 
+function yuklemeniSil() {
+  const ye = document.getElementById("yuklemeEkrani");
+  if (ye) {
+    ye.classList.remove("aktiv");
+    ye.style.display = "none";
+    ye.remove(); // DOM-dan tam silinir, bir daha görünməz
+  }
+}
+
 function oyunuAc() {
-  if (acildi || window.__oyunYuklendi) return;
+  if (acildi) return;
   acildi = true;
   window.__oyunYuklendi = true;
 
-  if (timer) {
-    clearInterval(timer);
-    timer = null;
-  }
-  if (fallbackTimer) {
-    clearTimeout(fallbackTimer);
-    fallbackTimer = null;
-  }
+  try {
+    sessionStorage.setItem("oyunYuklendi", "1");
+  } catch (e) {}
+
+  clearInterval(timer);
+  clearTimeout(fallbackTimer);
+  timer = null;
+  fallbackTimer = null;
 
   const barDolu = document.getElementById("barDolu");
   if (barDolu) barDolu.style.width = "100%";
 
-  const ye = document.getElementById("yuklemeEkrani");
   const oe = document.getElementById("oyunEkrani");
-
   if (oe) oe.classList.add("aktiv");
-  if (ye) {
-    ye.classList.remove("aktiv");
-    ye.style.display = "none";
-  }
+
+  yuklemeniSil();
+}
+
+function masaniBirDefeBasla() {
+  if (window.__masaBaslandi) return window.__masaBaslandi;
+  window.__masaBaslandi = Promise.resolve()
+    .then(() => masaniBasla())
+    .catch(() => {});
+  return window.__masaBaslandi;
 }
 
 (function yuklemeniBaslat() {
-  if (window.__oyunYuklendi) {
+  // Artıq yüklənibsə: yükləmə ekranı heç göstərilmir
+  let evvelYuklenib = false;
+  try {
+    evvelYuklenib = sessionStorage.getItem("oyunYuklendi") === "1";
+  } catch (e) {}
+
+  if (window.__oyunYuklendi || evvelYuklenib) {
+    masaniBirDefeBasla();
     oyunuAc();
     return;
   }
-
-  const ye = document.getElementById("yuklemeEkrani");
-  if (ye) ye.style.display = "";
-
-  const bar = document.querySelector(".bar");
-  if (bar) bar.style.display = "";
 
   const barDolu = document.getElementById("barDolu");
   let faiz = 0;
@@ -62,14 +76,9 @@ function oyunuAc() {
 
   if (barDolu) barDolu.style.width = "0%";
 
-  masaniBasla().then(
-    () => {
-      masaHazirdir = true;
-    },
-    () => {
-      masaHazirdir = true;
-    }
-  );
+  masaniBirDefeBasla().then(() => {
+    masaHazirdir = true;
+  });
 
   timer = setInterval(() => {
     if (acildi) {
@@ -77,7 +86,7 @@ function oyunuAc() {
       return;
     }
 
-    // Masa hazırdırsa bar daha sürətli 100%-ə dolur, deyilsə 92%-də gözləyir
+    // Masa hazırdırsa bar sürətlə 100%-ə dolur, deyilsə 92%-də gözləyir
     if (masaHazirdir) {
       faiz += 20;
     } else if (faiz < 92) {
