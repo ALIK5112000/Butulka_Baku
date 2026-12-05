@@ -78,7 +78,8 @@ function smaylPanelAciqdir() {
   const rootEl = document.querySelector(".sp-root");
   const byClass = !!(rootEl && (rootEl.classList.contains("open") || getComputedStyle(rootEl).display !== "none"));
   const byApi = !!(S && typeof S.acikdir === "function" && S.acikdir());
-  return byClass || byApi || ozSmaylAciqdir;
+  // Real vəziyyətə baxırıq; köhnə ozSmaylAciqdir bayrağı bəzən ilişib qalırdı
+  return byClass || byApi;
 }
 
 function ozSekleToxunanda(uid) {
