@@ -121,7 +121,7 @@ const CSS = `
 .sp-fly{position:fixed;left:0;top:0;z-index:10010;pointer-events:none;will-change:transform,opacity}
 .sp-fly img.sm{width:5vw;height:5vw;display:block}
 .sp-plus-n{position:fixed;z-index:10011;pointer-events:none;font:700 5vw/1 Roboto,Arial,sans-serif;color:#ffd54a;text-shadow:0 .3vw .8vw rgba(0,0,0,.55);will-change:transform,opacity}
-.sp-t{position:fixed;left:50%;bottom:24vw;transform:translateX(-50%);max-width:80vw;text-align:center;z-index:20000;background:rgba(35,35,35,.92);color:#fff;font:500 3.5vw/1.3 Roboto,Arial,sans-serif;padding:2.6vw 4.6vw;border-radius:3vw}
+.sp-t{pointer-events:none;position:fixed;left:50%;bottom:24vw;transform:translateX(-50%);max-width:80vw;text-align:center;z-index:20000;background:rgba(35,35,35,.92);color:#fff;font:500 3.5vw/1.3 Roboto,Arial,sans-serif;padding:2.6vw 4.6vw;border-radius:3vw}
 .pfj{position:fixed;z-index:9000;pointer-events:none;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .pfj-m{display:block;transform-origin:50% 60%;will-change:transform}
 .pfj-m img{display:block;width:100%;height:auto;-webkit-user-drag:none;animation:pfj-in .28s cubic-bezier(.2,1.4,.4,1) both}
@@ -467,9 +467,12 @@ let onyukluDone = false;
 function onyukle() {
   if (onyukluDone) return;
   onyukluDone = true;
-  let p = Promise.resolve();
-  JESTLER.forEach(g => { p = p.then(() => animBlob(g)); });
-  p.then(() => { if (EKSIK.length) toast("images/jest qovluğunda .webp yoxdur: " + EKSIK.join(", "), 12000); });
+  // Toxunuşlarla yarışmasın deyə 5 san gecikmə və fayllar arasında fasilə
+  setTimeout(() => {
+    let p = Promise.resolve();
+    JESTLER.forEach(g => { p = p.then(() => animBlob(g)).then(() => new Promise(r => setTimeout(r, 150))); });
+    p.then(() => { if (EKSIK.length) toast("images/jest qovluğunda .webp yoxdur: " + EKSIK.join(", "), 12000); });
+  }, 5000);
 }
 
 function koordinat(uid) {
@@ -509,7 +512,12 @@ function oyna(uid, g) {
       }
     }
   };
-  const izle = () => { if (dead) return; h.pos(); raf = requestAnimationFrame(izle); };
+  const izle = () => {
+    if (dead) return;
+    const n = performance.now();
+    if (!h.ls || n - h.ls > 40) { h.ls = n; h.pos(); }
+    raf = requestAnimationFrame(izle);
+  };
   let raf = requestAnimationFrame(izle);
   AKTIV[uid] = h;
   h.pos();
