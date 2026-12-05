@@ -834,9 +834,10 @@ const KenarAlt = (() => {
     wrap.appendChild(img);
     document.body.appendChild(wrap);
 
-    const yeniSp = { el: wrap, sol0: null, urek: null, olu: false };
+    // endi = içki artıq çatıb (qonub). Uçan içkilər solmur, yalnız qonanlar solur.
+    const yeniSp = { el: wrap, sol0: null, urek: null, olu: false, endi: false };
     (qalan[alanUid] || []).forEach((sp) => {
-      if (sp.sol0 === null) sp.sol0 = now;
+      if (sp.sol0 === null && sp.endi) sp.sol0 = now;
     });
     (qalan[alanUid] = qalan[alanUid] || []).push(yeniSp);
 
@@ -847,6 +848,7 @@ const KenarAlt = (() => {
     if (baslangicMs < 500 && !opts.oturmus) sesCal(cfg.sesAt);
 
     let t0 = null, enmeOldu = opts.oturmus || false;
+    yeniSp.endi = enmeOldu;
     let sonAr = gorunur(ilkHedef) ? ilkHedef.getBoundingClientRect() : null;
 
     const bitir = () => {
@@ -941,6 +943,12 @@ const KenarAlt = (() => {
 
       if (!enmeOldu && ms >= 4900) {
         enmeOldu = true;
+        yeniSp.endi = true;
+        // Özündən sonra yeni içki atılıbsa, çatan kimi solmağa başlasın
+        const lst = qalan[alanUid] || [];
+        if (yeniSp.sol0 === null && lst.indexOf(yeniSp) < lst.length - 1) {
+          yeniSp.sol0 = ts;
+        }
         sesCal(cfg.sesDus);
         if ((cfg.urekBonus || 0) > 0) {
           const he = document.createElement('div');
