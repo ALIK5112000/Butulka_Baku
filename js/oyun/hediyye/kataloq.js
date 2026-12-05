@@ -7,7 +7,7 @@ export const HEDIYYE_KATALOQ = [
     zona: 'bas_ustu',
     qiymet: 3,
     sira: 6,
-    sekil: 'images/hediyye/tac.png',
+    sekil: 'images/hediyye/Code_Generated_Image.webp',
     sesAt: 'sesler/tac_ucus.mp3',
     sesDus: 'sesler/tac_dusme.mp3'
   },
