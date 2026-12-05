@@ -934,6 +934,8 @@ onValue(ref(rtdb, "masalar/" + MASA_NOMRESI + "/raund/spin"), s => {
   if (spin) { onYukle(spin.qu); onYukle(spin.ou); }
 });
 
+let ozNovbeProfil = false;
+
 function ackart(uid) {
   const me = cariUid();
   const S = window.SmaylPanel, H = window.HediyyePanel;
@@ -942,50 +944,71 @@ function ackart(uid) {
 
   if (uid === me) {
     if (yeni && typeof window.HediyyePenceresiBagla === "function") window.HediyyePenceresiBagla();
-    if (H) H.bagla();
-    if (smaylAciq) {
-      if (S) S.bagla();
+    if (H && typeof H.bagla === "function") H.bagla();
+    if (smaylAciq || ozNovbeProfil) {
+      ozNovbeProfil = false;
+      if (S && typeof S.bagla === "function") S.bagla();
       window.ProfilKart.ac(uid);
       return;
     }
-    if (S) { S.ac(); return; }
-  } else if (yeni) {
-    if (S) S.bagla();
+    if (S && typeof S.ac === "function") {
+      ozNovbeProfil = true;
+      S.ac();
+      return;
+    }
+    window.ProfilKart.ac(uid);
+    return;
+  }
+
+  ozNovbeProfil = false;
+
+  if (yeni) {
+    if (S && typeof S.bagla === "function") S.bagla();
     const sec = window.SecilmisHediyyeOyuncu;
-    const hedAciq = document.getElementById("hediyye-alt-pencere")?.style.display === "flex";
+    const hedAlt = document.getElementById("hediyye-alt-pencere");
+    const hedAciq = !!(hedAlt && getComputedStyle(hedAlt).display !== "none");
     if (hedAciq && sec && String(sec.uid) === String(uid)) {
-      window.HediyyePenceresiBagla();
+      if (typeof window.HediyyePenceresiBagla === "function") window.HediyyePenceresiBagla();
       window.ProfilKart.ac(uid);
       return;
     }
     const dd = udata[uid];
     window.HediyyePenceresiAc({ uid, ad: (dd && dd.username) || "Oyunçu" });
     return;
-  } else if (H) {
-    if (S) S.bagla();
+  }
+
+  if (H) {
+    if (S && typeof S.bagla === "function") S.bagla();
     if (typeof H.modu === "function" && H.modu()) { H.isaretle(uid); return; }
     if ((typeof H.hedef === "function" ? H.hedef() : null) !== uid) { H.ac(uid); return; }
   }
+
   window.ProfilKart.ac(uid);
 }
 
 const icinde = (el, x, y) => {
-  const r = (el.querySelector(".foto") || el).getBoundingClientRect();
-  return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  if (!el) return false;
+  const targets = [el.querySelector(".foto"), el.querySelector("img"), el].filter(Boolean);
+  for (const t of targets) {
+    const r = t.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4) {
+      return true;
+    }
+  }
+  return false;
 };
 
-window.addEventListener("click", e => {
-  if (ov.classList.contains("open")) return;
-  if (e.target && e.target.closest && !e.target.closest("#masa, #taxta")) return;
+function kliklenenOyunucuTap(e) {
+  if (!e || e.clientX == null || e.clientY == null) return null;
+  const x = e.clientX, y = e.clientY;
 
   if (spin) {
     const ortalar = document.querySelectorAll("#masa .orta");
     const uidler = [spin.qu, spin.ou];
     for (let i = 0; i < ortalar.length && i < 2; i++) {
       const el = ortalar[i];
-      if (el.classList.contains("goster") && uidler[i] && icinde(el, e.clientX, e.clientY)) {
-        ackart(uidler[i]);
-        return;
+      if (el.classList.contains("goster") && uidler[i] && icinde(el, x, y)) {
+        return uidler[i];
       }
     }
   }
@@ -994,21 +1017,41 @@ window.addEventListener("click", e => {
     const m = /yer-(\d+)/.exec(el.className);
     if (!m) continue;
     const o = oturacaqlar[m[1]];
-    if (o && o.uid && icinde(el, e.clientX, e.clientY)) {
-      if (typeof window.HediyyePenceresiAc === "function") return;
-      ackart(o.uid);
-      return;
+    if (o && o.uid && icinde(el, x, y)) {
+      return o.uid;
     }
   }
 
+  const yerData = e.target && e.target.closest ? e.target.closest("[data-uid]") : null;
+  if (yerData && yerData.dataset && yerData.dataset.uid) {
+    return yerData.dataset.uid;
+  }
+
+  return null;
+}
+
+window.addEventListener("click", e => {
+  if (ov.classList.contains("open")) return;
+  if (window.__pencereAciqdir) return;
+  if (e.target && e.target.closest && !e.target.closest("#masa, #taxta")) return;
+
+  const uid = kliklenenOyunucuTap(e);
+  if (uid) {
+    e.stopImmediatePropagation();
+    ackart(uid);
+    return;
+  }
+
   const panelAcik = document.querySelector(".sp-root.open, .hd-root.open");
-  const panelIci = e.target && e.target.closest ? e.target.closest(".sp-root, .hd-root, .pf-ov") : null;
+  const panelIci = e.target && e.target.closest ? e.target.closest(".sp-root, .hd-root, .pf-ov, .hp-pencere, #hediyye-alt-pencere") : null;
   const masa = document.getElementById("masa");
   if (panelAcik && !panelIci && masa) {
     const r = masa.getBoundingClientRect();
     if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+      ozNovbeProfil = false;
       if (window.SmaylPanel) window.SmaylPanel.bagla();
       if (window.HediyyePanel) window.HediyyePanel.bagla();
+      if (typeof window.HediyyePenceresiBagla === "function") window.HediyyePenceresiBagla();
     }
   }
 }, true);
