@@ -936,26 +936,36 @@ onValue(ref(rtdb, "masalar/" + MASA_NOMRESI + "/raund/spin"), s => {
 
 let ozNovbeProfil = false;
 
+function smaylAciqdirMi() {
+  const S = window.SmaylPanel;
+  const rootEl = document.querySelector(".sp-root");
+  const byClass = !!(rootEl && (rootEl.classList.contains("open") || getComputedStyle(rootEl).display !== "none"));
+  const byApi = !!(S && typeof S.acikdir === "function" && S.acikdir());
+  return byClass || byApi || ozNovbeProfil;
+}
+
 function ackart(uid) {
   const me = cariUid();
   const S = window.SmaylPanel, H = window.HediyyePanel;
   const yeni = typeof window.HediyyePenceresiAc === "function";
-  const smaylAciq = !!(document.querySelector(".sp-root.open") || (S && typeof S.acikdir === "function" && S.acikdir()));
 
-  if (uid === me) {
+  if (String(uid) === String(me)) {
     if (yeni && typeof window.HediyyePenceresiBagla === "function") window.HediyyePenceresiBagla();
     if (H && typeof H.bagla === "function") H.bagla();
-    if (smaylAciq || ozNovbeProfil) {
+
+    if (smaylAciqdirMi()) {
       ozNovbeProfil = false;
       if (S && typeof S.bagla === "function") S.bagla();
       window.ProfilKart.ac(uid);
       return;
     }
+
     if (S && typeof S.ac === "function") {
       ozNovbeProfil = true;
       S.ac();
       return;
     }
+
     window.ProfilKart.ac(uid);
     return;
   }
@@ -1033,6 +1043,12 @@ function kliklenenOyunucuTap(e) {
 window.addEventListener("click", e => {
   if (ov.classList.contains("open")) return;
   if (window.__pencereAciqdir) return;
+
+  if (e.target && e.target.closest && e.target.closest(".sp-x")) {
+    ozNovbeProfil = false;
+    return;
+  }
+
   if (e.target && e.target.closest && !e.target.closest("#masa, #taxta")) return;
 
   const uid = kliklenenOyunucuTap(e);
@@ -1042,7 +1058,7 @@ window.addEventListener("click", e => {
     return;
   }
 
-  const panelAcik = document.querySelector(".sp-root.open, .hd-root.open");
+  const panelAcik = smaylAciqdirMi() || !!document.querySelector(".hd-root.open");
   const panelIci = e.target && e.target.closest ? e.target.closest(".sp-root, .hd-root, .pf-ov, .hp-pencere, #hediyye-alt-pencere") : null;
   const masa = document.getElementById("masa");
   if (panelAcik && !panelIci && masa) {
