@@ -11,6 +11,16 @@ export const HEDIYYE_KATALOQ = [
     sesAt: 'sesler/tac_ucus.mp3',
     sesDus: 'sesler/tac_dusme.mp3'
   },
+  {
+    id: 'tibb',
+    ad: 'Tibb papağı',
+    zona: 'bas_ustu',
+    qiymet: 1,
+    sira: 7,
+    sekil: 'images/hediyye/tibb.webp',
+    sesAt: 'sesler/tibb.mp3',
+    sesDus: 'sesler/tibb_dusme.mp3'
+  },
 
   // ==================== 2. KƏNAR ALT / İÇKİLƏR VƏ TİPİNDƏ OLANLAR ====================
   {
@@ -118,14 +128,14 @@ export const HEDIYYE_KATALOQ = [
   },
   {
     id: 'pive',
-    ad: 'pive',
+    ad: 'Pivə',
     zona: 'kenar_alt',
     effekt: 'dolma',
     boy: 0.62,
     qiymet: 1,
     urekBonus: 0,
     sira: 10,
-    sekil: 'images/hediyye/Pive.webp',
+    sekil: 'images/hediyye/pive.webp',
     bosSekil: 'images/hediyye/pive_bos.webp',
     ucanSekil: 'images/hediyye/pive.webp',
     sesAt: 'sesler/pive.mp3',
@@ -173,6 +183,34 @@ export const HEDIYYE_KATALOQ = [
     ucanSekil: 'images/hediyye/ayi.webp',
     sesAt: 'sesler/ayi.mp3',
     sesDus: 'sesler/ayi_dusme.mp3'
+  },
+  {
+    id: 'dondurma',
+    ad: 'Dondurma',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.58,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 14,
+    sekil: 'images/hediyye/dondurma.webp',
+    ucanSekil: 'images/hediyye/dondurma.webp',
+    sesAt: 'sesler/dondurma.mp3',
+    sesDus: 'sesler/dondurma_dusme.mp3'
+  },
+  {
+    id: 'guldan',
+    ad: 'Guldan',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.62,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 15,
+    sekil: 'images/hediyye/guldan.webp',
+    ucanSekil: 'images/hediyye/guldan.webp',
+    sesAt: 'sesler/guldan.mp3',
+    sesDus: 'sesler/guldan_dusme.mp3'
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
