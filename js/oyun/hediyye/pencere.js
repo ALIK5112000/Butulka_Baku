@@ -247,8 +247,11 @@
 
             #hediyye-grid-list {
                 flex: 1;
+                min-height: 0;
                 overflow-y: auto;
+                overflow-x: hidden;
                 -webkit-overflow-scrolling: touch;
+                overscroll-behavior: contain;
                 padding: 2.5vw 2vw 12vw 2vw;
                 display: grid;
                 grid-template-columns: repeat(5, 1fr);
@@ -265,7 +268,7 @@
                 padding: 0.8vw 0.4vw;
                 border-radius: 2vw;
                 transition: transform 0.1s ease, background 0.1s ease;
-                touch-action: none;
+                touch-action: pan-y;
             }
             .hediyye-item:active,
             .hediyye-item.basili-aktiv {
@@ -391,12 +394,11 @@
             }
         });
 
+        // Profil ikonuna basanda hədiyyə pəncərəsi AÇIQ qalır, profil kartı üstündən açılır
         document.getElementById('hediyye-profil-ac-btn').addEventListener('click', () => {
             const hedef = window.SecilmisHediyyeOyuncu;
             if (!hedef) return;
-            const uid = hedef.uid;
-            window.HediyyePenceresiBagla();
-            profilKartiniAc(uid);
+            profilKartiniAc(hedef.uid);
         });
     }
 
@@ -501,6 +503,7 @@
                 barmaqTemizle(pid, true);
             });
 
+            // Sürüşdürmə başlayanda brauzer pointercancel göndərir - hədiyyə göndərilmir
             item.addEventListener('pointercancel', (e) => {
                 const pid = e.pointerId != null ? e.pointerId : 'mouse';
                 barmaqTemizle(pid, false);
@@ -610,14 +613,15 @@
 
             const menimUid = menimUidTap();
 
-            // 1. Oyunçu öz şəklinə toxunanda: 1-ci dəfə smaylik pəncərəsi, 2-ci dəfə profil kartı
+            // 1. Oyunçu ÖZ şəklinə toxunanda:
+            //    1-ci toxunuş -> smaylik pəncərəsi açılır
+            //    2-ci toxunuş -> smaylik pəncərəsi AÇIQ qalır, üstündən profil kartı açılır
             if (menimUid && String(toxunulanUid) === String(menimUid)) {
                 if (pencereAciqdir) {
                     window.HediyyePenceresiBagla();
                 }
 
                 if (smaylAciqdirmi()) {
-                    smaylBagla();
                     profilKartiniAc(menimUid);
                     return;
                 }
@@ -626,13 +630,14 @@
                 return;
             }
 
-            // 2. Başqasının şəklinə toxunanda: 1-ci dəfə hədiyyə pəncərəsi, 2-ci dəfə profil kartı
+            // 2. BAŞQASININ şəklinə toxunanda:
+            //    1-ci toxunuş -> hədiyyə pəncərəsi açılır
+            //    2-ci toxunuş -> hədiyyə pəncərəsi AÇIQ qalır, üstündən profil kartı açılır
             if (smaylAciqdirmi()) {
                 smaylBagla();
             }
 
             if (pencereAciqdir && window.SecilmisHediyyeOyuncu && String(window.SecilmisHediyyeOyuncu.uid) === String(toxunulanUid)) {
-                window.HediyyePenceresiBagla();
                 profilKartiniAc(toxunulanUid);
                 return;
             }
@@ -645,11 +650,12 @@
             return;
         }
 
+        // Hədiyyə pəncərəsi yalnız masanın boş yerinə toxunanda bağlanır.
+        // Profil kartına və ya başqa pəncərələrə toxunmaq onu bağlamır.
         if (pencereAciqdir) {
-            const icinde = e.target.closest('#hediyye-alt-pencere') ||
-                           e.target.closest('#hediyye-ust-bar') ||
-                           e.target.closest('#masa .orta');
-            if (!icinde) {
+            const masada = e.target.closest ? e.target.closest('#masa') : null;
+            const ortada = e.target.closest ? e.target.closest('#masa .orta') : null;
+            if (masada && !ortada) {
                 window.HediyyePenceresiBagla();
             }
         }
