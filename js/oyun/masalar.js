@@ -203,8 +203,20 @@ yer.addEventListener("click", (e) => {
 
 yer.addEventListener("click", (e) => { if (e.target === yer) bagla(); });
 let unsubs = [];
-const ac = (html) => { bagla(); yer.innerHTML = html; yer.style.display = "block"; };
-function bagla() { unsubs.forEach((f) => f()); unsubs = []; sonYenile = null; yer.style.display = "none"; yer.innerHTML = ""; }
+const ac = (html) => {
+  bagla();
+  window.__pencereAciqdir = true;
+  yer.innerHTML = html;
+  yer.style.display = "block";
+};
+function bagla() {
+  unsubs.forEach((f) => f());
+  unsubs = [];
+  sonYenile = null;
+  window.__pencereAciqdir = false;
+  yer.style.display = "none";
+  yer.innerHTML = "";
+}
 function nomreOxu(v) {
   v = String(v).trim();
   if (!/^\d{1,6}$/.test(v) || +v < 1) return null;
