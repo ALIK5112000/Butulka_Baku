@@ -21,6 +21,13 @@ const kkDokunus = $("klipDokunus");
 const kkOyna = $("kkOyna");
 const kkSeek = $("kkSeek");
 
+const klipPenceresi = $("klipPenceresi");
+const kpBagla = $("kpBagla");
+const kpBaslik = $("kpBaslik");
+const kpAxtarQutu = $("kpAxtarQutu");
+const kpAxtarInput = $("kpAxtarInput");
+const kpSiyahi = $("kpSiyahi");
+
 const ID_RE = /^[\w-]{11}$/;
 const HALQA_UZUN = 2 * Math.PI * 33;
 const klipRef = ref(rtdb, `masalar/${MASA_NOMRESI}/aktivKlip`);
@@ -67,14 +74,12 @@ export async function reytingArtiraBiler(uid, tip) {
 
     const now = indi();
     if (now < fUntil) {
-      // Hələ 30 günlük dondurma müddəti bitməyib: xal artmasın və 0 qalsın
       if (Number(d[cfg.stat] || 0) !== 0) {
         await updateDoc(uRef, { [cfg.stat]: 0 }).catch(() => {});
       }
       return false;
     }
 
-    // 30 gün bitibsə, köhnə xalı avtomatik bərpa et
     const savedVal = Number(d[cfg.saved] || 0);
     await updateDoc(uRef, {
       [cfg.stat]: savedVal,
@@ -104,6 +109,7 @@ const musiqiSeviyyesi = () => {
 
 function sesUI() {
   const v = sessiz ? 0 : ses;
+  if (!sesInp || !sesBtn) return;
   sesInp.value = v;
   sesInp.style.setProperty("--d", v + "%");
   sesBtn.classList.toggle("sessiz", sessiz);
@@ -119,31 +125,87 @@ function sesiTetbiqEt() {
     }
   } catch (e) {}
 }
-// Klip seçim pəncərəsi açılanda chatdakı klipin səsi kəsilir, bağlananda avtomatik qayıdır (yalnız bu oyunçuda)
 export function secimSesi(acik) {
   secimAcik = !!acik;
   sesiTetbiqEt();
 }
-sesInp.addEventListener("input", () => {
-  const v = Number(sesInp.value);
-  sessiz = v === 0;
-  if (v > 0) ses = v;
-  lsYaz("klipSes", ses); lsYaz("klipSessiz", sessiz ? "1" : "0");
-  sesUI(); sesiTetbiqEt();
-});
-sesBtn.addEventListener("click", () => {
-  sessiz = !sessiz;
-  lsYaz("klipSessiz", sessiz ? "1" : "0");
-  sesUI(); sesiTetbiqEt();
-});
+if (sesInp) {
+  sesInp.addEventListener("input", () => {
+    const v = Number(sesInp.value);
+    sessiz = v === 0;
+    if (v > 0) ses = v;
+    lsYaz("klipSes", ses); lsYaz("klipSessiz", sessiz ? "1" : "0");
+    sesUI(); sesiTetbiqEt();
+  });
+}
+if (sesBtn) {
+  sesBtn.addEventListener("click", () => {
+    sessiz = !sessiz;
+    lsYaz("klipSessiz", sessiz ? "1" : "0");
+    sesUI(); sesiTetbiqEt();
+  });
+}
 sesUI();
 
+// ---------- klip pəncərəsini açmaq / bağlamaq ----------
+const TAB_BASLIQLARI = {
+  popular: "Populyar kliplər",
+  favorites: "Sevimli kliplər",
+  history: "Son qoşulanlar",
+  search: "Klip axtar"
+};
+
+function klipPenceresiniAc(tab = "popular") {
+  if (!klipPenceresi) return;
+  klipPenceresi.hidden = false;
+  klipPenceresi.style.display = "";
+  secimSesi(true);
+  tabSec(tab);
+}
+
+function klipPenceresiniBagla() {
+  if (!klipPenceresi) return;
+  klipPenceresi.hidden = true;
+  secimSesi(false);
+}
+
+function tabSec(tab) {
+  if (!klipPenceresi) return;
+  const tablar = klipPenceresi.querySelectorAll(".kp-tab");
+  tablar.forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === tab));
+  if (kpBaslik) kpBaslik.textContent = TAB_BASLIQLARI[tab] || "Kliplər";
+  if (kpAxtarQutu) kpAxtarQutu.hidden = tab !== "search";
+  if (tab === "search" && kpAxtarInput) {
+    setTimeout(() => kpAxtarInput.focus(), 50);
+  }
+  if (typeof window.KlipTabYukle === "function") {
+    window.KlipTabYukle(tab, kpSiyahi, kpAxtarInput ? kpAxtarInput.value : "");
+  } else if (kpSiyahi && !kpSiyahi.children.length) {
+    kpSiyahi.innerHTML = `<div style="padding:16px;text-align:center;opacity:.8">Klip siyahısı hazırlanır...</div>`;
+  }
+}
+
+const btn1 = $("musiqiBtn1");
+const btn2 = $("musiqiBtn2");
+if (btn1) btn1.addEventListener("click", (e) => { e.stopPropagation(); klipPenceresiniAc("popular"); });
+if (btn2) btn2.addEventListener("click", (e) => { e.stopPropagation(); klipPenceresiniAc("search"); });
+if (kpBagla) kpBagla.addEventListener("click", (e) => { e.stopPropagation(); klipPenceresiniBagla(); });
+if (klipPenceresi) {
+  klipPenceresi.addEventListener("click", (e) => {
+    if (e.target === klipPenceresi) klipPenceresiniBagla();
+    const tabBtn = e.target.closest && e.target.closest(".kp-tab");
+    if (tabBtn && tabBtn.dataset.tab) tabSec(tabBtn.dataset.tab);
+  });
+}
+
 // ---------- ölçü: 1-ci toxunuş 1x, 2-ci 2x, 3-cü orijinala qayıt ----------
-$("klipOlcuBtn").addEventListener("click", () => {
-  zoom = (zoom + 1) % 3;
-  kart.classList.remove("z1", "z2");
-  if (zoom) kart.classList.add("z" + zoom);
-});
+if ($("klipOlcuBtn")) {
+  $("klipOlcuBtn").addEventListener("click", () => {
+    zoom = (zoom + 1) % 3;
+    kart.classList.remove("z1", "z2");
+    if (zoom) kart.classList.add("z" + zoom);
+  });
+}
 
 // ---------- yardımçılar ----------
 const sekiller = {};
@@ -152,9 +214,8 @@ function profilSekli(uid) {
   return sekiller[uid];
 }
 
-// Oyun ekranı görünənə qədər (yükləmə ekranı bitənə qədər) klip nə göstərilir, nə də səslənir
 const oyunGorunur = new Promise((res) => {
-  if (oyunEkrani.classList.contains("aktiv")) return res();
+  if (!oyunEkrani || oyunEkrani.classList.contains("aktiv")) return res();
   const mo = new MutationObserver(() => {
     if (oyunEkrani.classList.contains("aktiv")) { mo.disconnect(); res(); }
   });
@@ -162,6 +223,7 @@ const oyunGorunur = new Promise((res) => {
 });
 
 function halqaYaz(nisbet) {
+  if (!halqa) return;
   halqa.style.strokeDashoffset = String(HALQA_UZUN * (1 - Math.min(1, Math.max(0, nisbet))));
 }
 
@@ -197,7 +259,6 @@ function oynaticiAl() {
   return oynaticiVeId;
 }
 
-// Brauzer səsli avtooynatmanı blokladı: səssiz başlat, ilk toxunuşda səsi aç
 function blok() {
   if (!aktiv || !oynatici) return;
   try { oynatici.mute(); oynatici.playVideo(); } catch (e) {}
@@ -212,7 +273,6 @@ document.addEventListener("pointerdown", () => {
   try { if (oynatici && oynatici.playVideo) oynatici.playVideo(); } catch (e) {}
 }, true);
 
-// Video bu saytda oynadıla bilmir (sahibi icazə vermir və s.): klipi bağla, qoşan oyunçuya ürəyi qaytar
 function oynadilmadi() {
   const d = aktiv;
   if (!d) return;
@@ -230,14 +290,16 @@ function oynadilmadi() {
 // ---------- klipin başlaması / dayanması ----------
 async function baslat(d) {
   aktiv = d;
-  panel.classList.add("gizli");               // klip çalanda musiqi düymələri görünmür
+  if (panel) panel.classList.add("gizli");
   await oyunGorunur;
   if (aktiv !== d) return;
   serbestSifir();
-  kart.hidden = false;
-  chatYeri.classList.add("klip-var");        // az mesaj olanda mesajlar aşağıda durur, kartın altına düşmür
-  avatar.src = "images/avatar/nophoto.svg";
-  profilSekli(d.djUid).then((u) => { if (aktiv === d && u) avatar.src = u; });
+  if (kart) kart.hidden = false;
+  if (chatYeri) chatYeri.classList.add("klip-var");
+  if (avatar) {
+    avatar.src = "images/avatar/nophoto.svg";
+    profilSekli(d.djUid).then((u) => { if (aktiv === d && u) avatar.src = u; });
+  }
   halqaYaz(0);
 
   const p = await oynaticiAl();
@@ -260,16 +322,17 @@ function dayandir() {
   clearInterval(dovr);
   clearTimeout(blokTimer);
   sesliGozle = false;
-  kart.classList.remove("klik-gozle");
+  if (kart) {
+    kart.classList.remove("klik-gozle");
+    kart.hidden = true;
+  }
   try { if (oynatici && oynatici.stopVideo) oynatici.stopVideo(); } catch (e) {}
-  kart.hidden = true;
-  chatYeri.classList.remove("klip-var");
+  if (chatYeri) chatYeri.classList.remove("klip-var");
   serbestSifir();
-  panel.classList.remove("gizli");
+  if (panel) panel.classList.remove("gizli");
 }
 
 function klipBitirDb(id) {
-  // Yalnız həmin klip hələ də aktivdirsə sil (yeni klipi səhvən silməsin)
   return runTransaction(klipRef, (cur) => (cur && cur.klipId === id ? null : undefined)).catch(() => {});
 }
 function bitir(d) {
@@ -277,14 +340,12 @@ function bitir(d) {
   return klipBitirDb(d.klipId);
 }
 
-// Telefon klipi arxa plana atıb/sistem pauza edibsə və ya geri qalıbsa real vaxta çək
 function senkron() {
   const p = oynatici, d = aktiv;
   if (!p || !d || document.visibilityState !== "visible") return;
   try {
     const st = p.getPlayerState();
     if (serbest) {
-      // Oyunçu özü irəli-geri edib / pauza edib: real vaxta ÇƏKMİRİK. Yalnız sistem pauza edibsə davam etdir.
       if (st === 2 && !lokalPauza && !sesliGozle) p.playVideo();
       return;
     }
@@ -340,33 +401,35 @@ function cariVaxt() {
 function serbestSifir() {
   serbest = false; lokalPauza = false; suruk = false;
   clearTimeout(kkTimer);
-  kart.classList.remove("serbest", "kk-acik", "oynayir");
+  if (kart) kart.classList.remove("serbest", "kk-acik", "oynayir");
 }
 function serbestYaz(b) {
   serbest = b;
-  kart.classList.toggle("serbest", b);
+  if (kart) kart.classList.toggle("serbest", b);
 }
 function kkYenile() {
-  if (!aktiv || !oynatici) return;
+  if (!aktiv || !oynatici || !kart) return;
   let st = -1;
   try { st = oynatici.getPlayerState(); } catch (e) {}
   kart.classList.toggle("oynayir", st === 1 || st === 3);
   if (!kart.classList.contains("kk-acik") || suruk) return;
   const m = muddetAl(), c = Math.min(cariVaxt(), m || Infinity);
-  kkSeek.max = String(Math.max(1, Math.floor(m)));
-  kkSeek.value = String(Math.floor(c));
-  kkSeek.style.setProperty("--d", (m ? (c / m) * 100 : 0) + "%");
-  $("kkVaxt").textContent = vq(c);
-  $("kkMuddet").textContent = vq(m);
+  if (kkSeek) {
+    kkSeek.max = String(Math.max(1, Math.floor(m)));
+    kkSeek.value = String(Math.floor(c));
+    kkSeek.style.setProperty("--d", (m ? (c / m) * 100 : 0) + "%");
+  }
+  if ($("kkVaxt")) $("kkVaxt").textContent = vq(c);
+  if ($("kkMuddet")) $("kkMuddet").textContent = vq(m);
 }
 function kkGoster(ac) {
   clearTimeout(kkTimer);
+  if (!kart) return;
   kart.classList.toggle("kk-acik", ac);
   if (!ac) return;
   kkYenile();
   kkTimer = setTimeout(() => { if (suruk) return kkGoster(true); kart.classList.remove("kk-acik"); }, 4500);
 }
-// Seek: özü üçün (başqalarına təsir etmir). Real vaxta yaxınsa yenə "canlı" sayılır.
 function lokalSeek(t) {
   const p = oynatici, d = aktiv;
   if (!p || !d) return;
@@ -377,61 +440,66 @@ function lokalSeek(t) {
   kkYenile();
 }
 function stateDeyisdi(st) {
-  kart.classList.toggle("oynayir", st === 1 || st === 3);
+  if (kart) kart.classList.toggle("oynayir", st === 1 || st === 3);
   if (st !== 0 || !aktiv) return;
-  // Video özü üçün bitdi. Yalnız real vaxt də bitibsə klip hamı üçün silinir;
-  // özü irəli çəkibsə (serbest) başqalarının klipini bitirmir.
   const m = muddetAl();
   if (!serbest && (m <= 0 || kecen(aktiv) >= m - 5)) bitir(aktiv);
 }
 
-kkDokunus.addEventListener("click", (e) => {
-  if (e.target.closest("button, input")) return;
-  kkGoster(!kart.classList.contains("kk-acik"));
-});
-kkOyna.addEventListener("click", () => {
-  const p = oynatici;
-  if (!p || !aktiv) return;
-  let st = -1;
-  try { st = p.getPlayerState(); } catch (e) {}
-  if (st === 1 || st === 3) {
-    lokalPauza = true; serbestYaz(true);
-    try { p.pauseVideo(); } catch (e) {}
-    kart.classList.remove("oynayir");
-  } else {
-    lokalPauza = false;
-    sesliGozle = false; kart.classList.remove("klik-gozle"); sesiTetbiqEt();
-    try { p.playVideo(); } catch (e) {}
-    serbestYaz(Math.abs(cariVaxt() - kecen(aktiv)) > YAXIN);
-    kart.classList.add("oynayir");
-  }
-  kkGoster(true);
-});
-$("kkGeri").addEventListener("click", () => { lokalSeek(cariVaxt() - 10); kkGoster(true); });
-$("kkIrali").addEventListener("click", () => { lokalSeek(cariVaxt() + 10); kkGoster(true); });
-$("kkCanli").addEventListener("click", () => {
-  const p = oynatici, d = aktiv;
-  if (!p || !d) return;
-  lokalPauza = false; serbestYaz(false);
-  try { p.seekTo(kecen(d), true); p.playVideo(); } catch (e) {}
-  kkGoster(true);
-});
-kkSeek.addEventListener("input", () => {
-  suruk = true;
-  const m = muddetAl(), v = Number(kkSeek.value);
-  $("kkVaxt").textContent = vq(v);
-  kkSeek.style.setProperty("--d", (m ? (v / m) * 100 : 0) + "%");
-});
-kkSeek.addEventListener("change", () => {
-  suruk = false;
-  lokalSeek(Number(kkSeek.value));
-  kkGoster(true);
-});
+if (kkDokunus) {
+  kkDokunus.addEventListener("click", (e) => {
+    if (e.target.closest("button, input")) return;
+    kkGoster(!kart.classList.contains("kk-acik"));
+  });
+}
+if (kkOyna) {
+  kkOyna.addEventListener("click", () => {
+    const p = oynatici;
+    if (!p || !aktiv) return;
+    let st = -1;
+    try { st = p.getPlayerState(); } catch (e) {}
+    if (st === 1 || st === 3) {
+      lokalPauza = true; serbestYaz(true);
+      try { p.pauseVideo(); } catch (e) {}
+      kart.classList.remove("oynayir");
+    } else {
+      lokalPauza = false;
+      sesliGozle = false; kart.classList.remove("klik-gozle"); sesiTetbiqEt();
+      try { p.playVideo(); } catch (e) {}
+      serbestYaz(Math.abs(cariVaxt() - kecen(aktiv)) > YAXIN);
+      kart.classList.add("oynayir");
+    }
+    kkGoster(true);
+  });
+}
+if ($("kkGeri")) $("kkGeri").addEventListener("click", () => { lokalSeek(cariVaxt() - 10); kkGoster(true); });
+if ($("kkIrali")) $("kkIrali").addEventListener("click", () => { lokalSeek(cariVaxt() + 10); kkGoster(true); });
+if ($("kkCanli")) {
+  $("kkCanli").addEventListener("click", () => {
+    const p = oynatici, d = aktiv;
+    if (!p || !d) return;
+    lokalPauza = false; serbestYaz(false);
+    try { p.seekTo(kecen(d), true); p.playVideo(); } catch (e) {}
+    kkGoster(true);
+  });
+}
+if (kkSeek) {
+  kkSeek.addEventListener("input", () => {
+    suruk = true;
+    const m = muddetAl(), v = Number(kkSeek.value);
+    if ($("kkVaxt")) $("kkVaxt").textContent = vq(v);
+    kkSeek.style.setProperty("--d", (m ? (v / m) * 100 : 0) + "%");
+  });
+  kkSeek.addEventListener("change", () => {
+    suruk = false;
+    lokalSeek(Number(kkSeek.value));
+    kkGoster(true);
+  });
+}
 
 // ---------- klip qoşmaq (ürək çıxılır) ----------
 export const klipCalirMi = () => !!aktiv;
 
-// Seçim pəncərəsi üçün: klip çalır? mənimdir? başqasınındırsa neçə saniyə gözləmək lazımdır?
 export function klipDurumu() {
   const cari = cariOyuncu();
   if (!aktiv) return { calir: false, benim: false, qalan: 0 };
@@ -447,8 +515,6 @@ export async function klipQos(klip, opts = {}) {
   if (!cari || !cari.docId) { xeberVer("Oyunçu məlumatı tapılmadı"); return false; }
   if (!klip || !ID_RE.test(String(klip.videoId))) { xeberVer("Klip tapılmadı"); return false; }
 
-  // Başqasının klipi başlayandan 60 saniyə keçməyibsə qoşmaq olmaz (klipi qoşan oyunçu istənilən an qoşa bilər).
-  // Ürək çıxılmamışdan əvvəl bazadakı ən son məlumata baxırıq (pəncərə açıq qalarkən kimsə klip qoşmuş ola bilər).
   try {
     const t = (await get(klipRef)).val();
     if (t && ID_RE.test(String(t.videoId)) && t.djUid !== cari.docId) {
@@ -457,7 +523,6 @@ export async function klipQos(klip, opts = {}) {
     }
   } catch (e) {}
 
-  // Hədiyyə panelindən kiminsə adına qoşulursa (Hediye.js bunu window.__klipHedef-ə yazır)
   const hedef = window.__klipHedef || null;
 
   const uRef = doc(fsdb, "users", cari.docId);
@@ -488,9 +553,9 @@ export async function klipQos(klip, opts = {}) {
       djAd: ad,
       startedAt: serverTimestamp()
     });
-    // Chatda: qoşan oyunçunun şəkli + klipin adı (+ kiminsə adına qoşulubsa ox və onun şəkli) — bütün masa görür
     await push(ref(rtdb, chatYol), { isMusicNotice: true, uid: cari.docId, ad, metn: title, hedef, vaxt: serverTimestamp() });
     window.__klipHedef = null;
+    klipPenceresiniBagla();
   } catch (e) {
     updateDoc(uRef, { hearts: increment(KLIP_QIYMETI) }).catch(() => {});
     xeberVer("Klip qoşula bilmədi, ürəklər geri qaytarıldı");
@@ -503,21 +568,21 @@ export async function klipQos(klip, opts = {}) {
 let dinleyirik = false;
 onValue(ref(rtdb, ".info/serverTimeOffset"), (s) => {
   offset = s.val() || 0;
-  if (dinleyirik) return;       // server saatı məlum olduqdan SONRA klipi dinləməyə başla
+  if (dinleyirik) return;
   dinleyirik = true;
   onValue(klipRef, (s) => {
     const d = s.val();
     if (!d || !ID_RE.test(String(d.videoId))) {
-      if (aktiv) dayandir(); else panel.classList.remove("gizli");
+      if (aktiv) dayandir(); else if (panel) panel.classList.remove("gizli");
       return;
     }
-    if (aktiv && aktiv.klipId === d.klipId) { aktiv.startedAt = d.startedAt; return; }  // eyni klip, vaxt dəqiqləşdi
-    if (Number(d.durationSec) > 0 && kecen(d) >= Number(d.durationSec) + 3) {           // klip çoxdan bitib
+    if (aktiv && aktiv.klipId === d.klipId) { aktiv.startedAt = d.startedAt; return; }
+    if (Number(d.durationSec) > 0 && kecen(d) >= Number(d.durationSec) + 3) {
       klipBitirDb(d.klipId);
       if (aktiv) dayandir();
       return;
     }
-    if (aktiv) dayandir();                                                               // yeni klip köhnənin yerinə
+    if (aktiv) dayandir();
     baslat(d);
   });
 });
