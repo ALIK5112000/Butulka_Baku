@@ -594,11 +594,56 @@
         window.SecilmisHediyyeOyuncu = null;
     };
 
+    // Oyunçuya toxunuş məntiqi: həm oturacaqdakı, həm ortadakı (butulka fırlananda) şəkillər üçün eyni qayda
+    function oyuncuToxunuldu(toxunulanUid, oyuncuMelumat) {
+        if (!toxunulanUid) return;
+
+        const indi = Date.now();
+        if (indi - sonToxunusVaxti < 130) return;
+        sonToxunusVaxti = indi;
+
+        const pencereAciqdir = hediyyePenceresiAciqdirmi();
+        const menimUid = menimUidTap();
+
+        // 1. Oyunçu ÖZ şəklinə toxunanda:
+        //    1-ci toxunuş -> smaylik pəncərəsi açılır
+        //    2-ci toxunuş -> smaylik pəncərəsi AÇIQ qalır, üstündən profil kartı açılır
+        if (menimUid && String(toxunulanUid) === String(menimUid)) {
+            if (pencereAciqdir) {
+                window.HediyyePenceresiBagla();
+            }
+
+            if (smaylAciqdirmi()) {
+                profilKartiniAc(menimUid);
+                return;
+            }
+
+            smaylAc();
+            return;
+        }
+
+        // 2. BAŞQASININ şəklinə toxunanda:
+        //    1-ci toxunuş -> hədiyyə pəncərəsi açılır
+        //    2-ci toxunuş -> hədiyyə pəncərəsi AÇIQ qalır, üstündən profil kartı açılır
+        if (smaylAciqdirmi()) {
+            smaylBagla();
+        }
+
+        if (pencereAciqdir && window.SecilmisHediyyeOyuncu && String(window.SecilmisHediyyeOyuncu.uid) === String(toxunulanUid)) {
+            profilKartiniAc(toxunulanUid);
+            return;
+        }
+
+        window.HediyyePenceresiAc(oyuncuMelumat && oyuncuMelumat.uid ? oyuncuMelumat : { uid: toxunulanUid, ad: 'Oyunçu' });
+    }
+
+    // Profil kartı faylı (ortadakı oyunçular üçün) bu funksiyanı çağırır
+    window.OyuncuyaToxun = oyuncuToxunuldu;
+
     function toxunusIdareEt(e) {
         if (e.type !== 'pointerdown') return;
 
         const yerEl = e.target.closest ? e.target.closest('.yer.dolu') : null;
-        const pencereAciqdir = hediyyePenceresiAciqdirmi();
 
         if (yerEl) {
             const toxunulanUid = yerEl.dataset.uid || (yerEl._oyuncu && yerEl._oyuncu.uid);
@@ -607,52 +652,16 @@
             e.stopImmediatePropagation();
             e.stopPropagation();
 
-            const indi = Date.now();
-            if (indi - sonToxunusVaxti < 130) return;
-            sonToxunusVaxti = indi;
-
-            const menimUid = menimUidTap();
-
-            // 1. Oyunçu ÖZ şəklinə toxunanda:
-            //    1-ci toxunuş -> smaylik pəncərəsi açılır
-            //    2-ci toxunuş -> smaylik pəncərəsi AÇIQ qalır, üstündən profil kartı açılır
-            if (menimUid && String(toxunulanUid) === String(menimUid)) {
-                if (pencereAciqdir) {
-                    window.HediyyePenceresiBagla();
-                }
-
-                if (smaylAciqdirmi()) {
-                    profilKartiniAc(menimUid);
-                    return;
-                }
-
-                smaylAc();
-                return;
-            }
-
-            // 2. BAŞQASININ şəklinə toxunanda:
-            //    1-ci toxunuş -> hədiyyə pəncərəsi açılır
-            //    2-ci toxunuş -> hədiyyə pəncərəsi AÇIQ qalır, üstündən profil kartı açılır
-            if (smaylAciqdirmi()) {
-                smaylBagla();
-            }
-
-            if (pencereAciqdir && window.SecilmisHediyyeOyuncu && String(window.SecilmisHediyyeOyuncu.uid) === String(toxunulanUid)) {
-                profilKartiniAc(toxunulanUid);
-                return;
-            }
-
-            const oyuncuMelumat = yerEl._oyuncu || {
+            oyuncuToxunuldu(toxunulanUid, yerEl._oyuncu || {
                 uid: toxunulanUid,
                 ad: yerEl.querySelector('.ad')?.textContent || 'Oyunçu'
-            };
-            window.HediyyePenceresiAc(oyuncuMelumat);
+            });
             return;
         }
 
         // Hədiyyə pəncərəsi yalnız masanın boş yerinə toxunanda bağlanır.
         // Profil kartına və ya başqa pəncərələrə toxunmaq onu bağlamır.
-        if (pencereAciqdir) {
+        if (hediyyePenceresiAciqdirmi()) {
             const masada = e.target.closest ? e.target.closest('#masa') : null;
             const ortada = e.target.closest ? e.target.closest('#masa .orta') : null;
             if (masada && !ortada) {
