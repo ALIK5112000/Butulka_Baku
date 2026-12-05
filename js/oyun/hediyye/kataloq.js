@@ -118,7 +118,7 @@ export const HEDIYYE_KATALOQ = [
   },
   {
     id: 'pive',
-    ad: 'Pivə',
+    ad: 'pive',
     zona: 'kenar_alt',
     effekt: 'dolma',
     boy: 0.62,
