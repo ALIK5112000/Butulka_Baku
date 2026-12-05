@@ -1,7 +1,7 @@
 // Klip seçim pəncərəsi: 🔥 populyar, ⭐ sevimli, 🕒 son qoşulanlar, 🔍 YouTube axtarışı + təsdiq pəncərəsi.
 import { KLIP_QIYMETI } from "../core/config.js";
 import { axtar, populyar, kicikSekil, isit, POPULYAR_SABIT } from "./klip-axtaris.js";
-import { klipQos, klipCalirMi, klipDurumu, secimSesi } from "./klip.js";
+import { klipQos, klipDurumu, secimSesi } from "./klip.js";
 
 const $ = (id) => document.getElementById(id);
 const pen = $("klipPenceresi");
@@ -12,9 +12,20 @@ const inp = $("kpAxtarInput");
 const tesdiq = $("klipTesdiq");
 const tablar = [...document.querySelectorAll(".kp-tab")];
 
-// Boz geri sayım düyməsi (başqasının klipi 60 saniyə çalmayıbsa "İfa etdir" əvəzinə görünür)
+// Pəncərə görünməsi və boz geri sayım düyməsi üçün dəqiq qaydalar
 const gozleStil = document.createElement("style");
-gozleStil.textContent = "#ktIfa.gozle{background:#c4c4c4!important;border-color:#c4c4c4!important;color:#fff!important;opacity:1!important;box-shadow:none!important}";
+gozleStil.textContent = `
+  #klipPenceresi[hidden], #klipTesdiq[hidden] { display: none !important; }
+  #klipPenceresi:not([hidden]) { display: flex !important; z-index: 9500 !important; }
+  #klipTesdiq:not([hidden]) { display: flex !important; z-index: 9600 !important; }
+  #ktIfa.gozle {
+    background: #c4c4c4 !important;
+    border-color: #c4c4c4 !important;
+    color: #fff !important;
+    opacity: 1 !important;
+    box-shadow: none !important;
+  }
+`;
 document.head.appendChild(gozleStil);
 
 const FAV = "bb_fav_clips";
@@ -51,6 +62,7 @@ function dq(s) {
 
 // ---------- siyahı ----------
 function goster(items, bosYazi) {
+  if (!siyahi) return;
   siyahi.textContent = "";
   const l = (items || []).filter((c) => c && ID_RE.test(String(c.videoId)));
   siyahi.classList.toggle("bos", !l.length);
@@ -83,12 +95,14 @@ function goster(items, bosYazi) {
 }
 
 function mesaj(metn) {
+  if (!siyahi) return;
   siyahi.classList.add("bos");
   siyahi.textContent = metn;
 }
 
 // YouTube axtarışı cavab verməyəndə: səhv mesajı + yenidən cəhd + yerli (sevimli/tarixçə/populyar) uyğunluqlar
 function axtarisXetasi(q) {
+  if (!siyahi) return;
   siyahi.textContent = "";
   siyahi.classList.add("bos");
   siyahi.append(el("div", "kp-xeta", "YouTube axtarışı hazırda cavab vermir."));
@@ -110,7 +124,6 @@ function axtarisXetasi(q) {
     const alt = el("div", "kp-yerli-baslik", "Yadda saxlanılanlardan tapılanlar:");
     const qutu = el("div", "kp-yerli-qutu");
     siyahi.append(alt, qutu);
-    // goster() siyahını təmizləyir, ona görə eyni kartları əl ilə düzürük
     yerli.slice(0, 8).forEach((c) => {
       const kart = el("div", "kp-kart");
       const resim = el("div", "kp-resim");
@@ -129,16 +142,16 @@ async function tabGoster(tab) {
   aktivTab = tab;
   const n = ++sayac;
   tablar.forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === tab));
-  baslik.textContent = BASLIQLAR[tab];
-  axtarQutu.hidden = tab !== "search";
+  if (baslik) baslik.textContent = BASLIQLAR[tab] || "";
+  if (axtarQutu) axtarQutu.hidden = tab !== "search";
 
   if (tab === "favorites") return goster(oxu(FAV));
   if (tab === "history") return goster(oxu(TAR));
   if (tab === "search") {
-    if (inp.value.trim().length >= 2) return axtarIsle(inp.value);
+    if (inp && inp.value.trim().length >= 2) return axtarIsle(inp.value);
     mesaj("Mahnı və ya müğənni adını yaz");
-    isit();                       // açıq mənbələrin siyahısını öncədən hazırla
-    setTimeout(() => inp.focus(), 80);
+    isit();
+    if (inp) setTimeout(() => inp.focus(), 80);
     return;
   }
   mesaj("Yüklənir...");
@@ -157,87 +170,95 @@ async function axtarIsle(q) {
   }
 }
 
-inp.addEventListener("input", () => {
-  clearTimeout(axtarTimer);
-  const q = inp.value.trim();
-  if (q.length < 2) { sayac++; mesaj("Mahnı və ya müğənni adını yaz"); return; }
-  axtarTimer = setTimeout(() => axtarIsle(q), 700);
-});
-inp.addEventListener("keydown", (e) => {
-  if (e.key !== "Enter") return;
-  e.preventDefault();
-  clearTimeout(axtarTimer);
-  if (inp.value.trim().length >= 2) { axtarIsle(inp.value); inp.blur(); }
-});
+if (inp) {
+  inp.addEventListener("input", () => {
+    clearTimeout(axtarTimer);
+    const q = inp.value.trim();
+    if (q.length < 2) { sayac++; mesaj("Mahnı və ya müğənni adını yaz"); return; }
+    axtarTimer = setTimeout(() => axtarIsle(q), 700);
+  });
+  inp.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    clearTimeout(axtarTimer);
+    if (inp.value.trim().length >= 2) { axtarIsle(inp.value); inp.blur(); }
+  });
+}
 tablar.forEach((b) => b.addEventListener("click", () => tabGoster(b.dataset.tab)));
 
 // ---------- aç / bağla ----------
 function ac(tab) {
+  if (!pen) return;
   pen.hidden = false;
-  secimSesi(true);          // seçərkən chatdakı klipin səsi (yalnız səndə) kəsilir
+  secimSesi(true);
   tabGoster(tab);
 }
 function bagla() {
+  if (!pen) return;
   pen.hidden = true;
   sayac++;
-  secimSesi(false);         // pəncərədən çıxdın: chatdakı klipin səsi avtomatik qayıdır
+  secimSesi(false);
 }
-$("kpBagla").addEventListener("click", bagla);
-pen.addEventListener("click", (e) => { if (e.target === pen) bagla(); });
-$("musiqiBtn1").addEventListener("click", () => ac("popular"));
-$("musiqiBtn2").addEventListener("click", () => ac("search"));
-$("klipAvatarQutu").addEventListener("click", () => ac("popular"));   // klip çalanda şəkilə toxun = başqa mahnı seç
+if ($("kpBagla")) $("kpBagla").addEventListener("click", bagla);
+if (pen) pen.addEventListener("click", (e) => { if (e.target === pen) bagla(); });
+if ($("musiqiBtn1")) $("musiqiBtn1").addEventListener("click", () => ac("popular"));
+if ($("musiqiBtn2")) $("musiqiBtn2").addEventListener("click", () => ac("search"));
+if ($("klipAvatarQutu")) $("klipAvatarQutu").addEventListener("click", () => ac("popular"));
 
 // ---------- təsdiq pəncərəsi ----------
 let secilen = null;
 let ifaTimer = null;
 
-// "İfa etdir" düyməsi: başqasının klipi 60 saniyə çalmayıbsa boz geri sayım (00:54), yoxsa yaşıl "İfa etdir"
 function ifaYenile() {
   const d = klipDurumu();
   const gozle = d.calir && !d.benim && d.qalan > 0;
   const b = $("ktIfa");
+  if (!b) return;
   b.classList.toggle("gozle", gozle);
   b.disabled = gozle;
   b.textContent = gozle ? dq(d.qalan) : "İfa etdir";
-  $("ktXeber").hidden = !d.calir || gozle;
+  if ($("ktXeber")) $("ktXeber").hidden = !d.calir || gozle;
 }
 
 function tesdiqAc(c) {
+  if (!tesdiq) return;
   secilen = c;
   const onizle = $("ktOnizle");
-  onizle.textContent = "";
-  const fr = document.createElement("iframe");
-  fr.src = "https://www.youtube-nocookie.com/embed/" + c.videoId + "?rel=0&playsinline=1&modestbranding=1";
-  fr.allow = "encrypted-media; picture-in-picture";
-  onizle.appendChild(fr);
-
-  $("ktQiymet").textContent = String(KLIP_QIYMETI);
-  $("ktMetn").textContent = ` üçün “${c.title}” musiqi hər kəs üçün ifa edilsin?`;
+  if (onizle) {
+    onizle.textContent = "";
+    const fr = document.createElement("iframe");
+    fr.src = "https://www.youtube-nocookie.com/embed/" + c.videoId + "?rel=0&playsinline=1&modestbranding=1";
+    fr.allow = "encrypted-media; picture-in-picture";
+    onizle.appendChild(fr);
+  }
+  if ($("ktQiymet")) $("ktQiymet").textContent = String(KLIP_QIYMETI);
+  if ($("ktMetn")) $("ktMetn").textContent = ` üçün “${c.title}” musiqi hər kəs üçün ifa edilsin?`;
   ifaYenile();
   clearInterval(ifaTimer);
-  ifaTimer = setInterval(ifaYenile, 500);   // sayğac canlı işləyir, 0 olanda düymə yaşıla çevrilir
+  ifaTimer = setInterval(ifaYenile, 500);
   tesdiq.hidden = false;
 }
 function tesdiqBagla() {
   clearInterval(ifaTimer);
-  tesdiq.hidden = true;
-  $("ktOnizle").textContent = "";   // önizləmə videosu dayansın
+  if (tesdiq) tesdiq.hidden = true;
+  if ($("ktOnizle")) $("ktOnizle").textContent = "";
   secilen = null;
 }
-$("ktBagla").addEventListener("click", tesdiqBagla);
-$("ktLegv").addEventListener("click", tesdiqBagla);
-tesdiq.addEventListener("click", (e) => { if (e.target === tesdiq) tesdiqBagla(); });
-$("ktIfa").addEventListener("click", async () => {
-  const c = secilen;
-  if (!c) return;
-  const d = klipDurumu();
-  if (d.calir && !d.benim && d.qalan > 0) return;   // hələ gözləmə vaxtıdır
-  $("ktIfa").disabled = true;
-  const ok = await klipQos(c);
-  tesdiqBagla();
-  if (ok) {
-    yaz(TAR, [sade(c), ...oxu(TAR).filter((x) => x.videoId !== c.videoId)].slice(0, 30));
-    bagla();
-  }
-});
+if ($("ktBagla")) $("ktBagla").addEventListener("click", tesdiqBagla);
+if ($("ktLegv")) $("ktLegv").addEventListener("click", tesdiqBagla);
+if (tesdiq) tesdiq.addEventListener("click", (e) => { if (e.target === tesdiq) tesdiqBagla(); });
+if ($("ktIfa")) {
+  $("ktIfa").addEventListener("click", async () => {
+    const c = secilen;
+    if (!c) return;
+    const d = klipDurumu();
+    if (d.calir && !d.benim && d.qalan > 0) return;
+    $("ktIfa").disabled = true;
+    const ok = await klipQos(c);
+    tesdiqBagla();
+    if (ok) {
+      yaz(TAR, [sade(c), ...oxu(TAR).filter((x) => x.videoId !== c.videoId)].slice(0, 30));
+      bagla();
+    }
+  });
+}
