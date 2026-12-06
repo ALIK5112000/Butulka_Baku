@@ -1,4 +1,17 @@
-/* js/oyun/hediyye/muherrik.js — Vahid Hədiyyə Mühərriki (3 Müstəqil Zona + Dolma Effekti) */
+/* js/oyun/hediyye/muherrik.js — Vahid Hədiyyə Mühərriki
+ *
+ * Üç müstəqil zona:
+ *   1. BasUstu   — baş üstü (tac, papaq, bantik və s.)       → canvas
+ *   2. SekilUstu — şəkil üstü (uçan / düz / opus hədiyyələr) → DOM <img>
+ *   3. KenarAlt  — kənar alt (içkilər, dolma effekti)        → DOM <div>
+ *
+ * Bölmələr:
+ *   - Ümumi köməkçilər (vaxt, pəncərə yoxlaması, səs, şəkil ölçüsü, avatar tapma)
+ *   - Ürək (Firestore) əməliyyatları
+ *   - Zonalar
+ *   - Firebase sinxronu və göndərmə
+ *   - Qlobal qeydiyyat
+ */
 import { rtdb, fsdb } from '../../core/firebase.js';
 import { MASA_NOMRESI } from '../../core/config.js';
 import { cariOyuncu, toast } from '../yardimci.js';
@@ -10,16 +23,29 @@ import {
   doc, getDoc, runTransaction as fsTransaction, increment, collection, query, where, getDocs
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
+/* ==================== SABİTLƏR ==================== */
 const MASA_KODU   = String(MASA_NOMRESI);
 const YAPISAN_YOL = `masalar/${MASA_KODU}/hediyyeYapisan`;
 const OPUS_YOL    = `masalar/${MASA_KODU}/opus`;
 const OTUR_YOL    = `masalar/${MASA_KODU}/oturacaqlar`;
 
+/** Hədiyyə kimi solmayan, eyni qovluqdakı digər növlər. */
 const SOLDURMAYANLAR = new Set(['klip', 'mahni', 'musiqi', 'ses', 'mesaj', 'gizli']);
 
+/** Təzə hədiyyə bu müddət ərzində oturacaq/DB yoxlamasından qorunur (yarış vəziyyətinin qarşısı). */
+const TAZE_MS = 8000;
+/** Bundan köhnə hədiyyə artıq "oturmuş" sayılır və animasiyasız qoyulur (saniyə). */
+const BAS_KENAR_OTURMUS_SN = 5.2;
+const SEKIL_OTURMUS_SN = 5.5;
+const OPUS_SAYGAC_MS = 4870;
+
+/* ==================== KÖMƏKÇİLƏR ==================== */
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp  = (a, b, t) => a + (b - a) * t;
 const rnd   = (a, b) => a + Math.random() * (b - a);
+
+const sil = (el) => { if (el && el.parentNode) el.parentNode.removeChild(el); };
+const uidSec = (uid) => String(uid).replace(/"/g, '');
 
 let serverOfset = 0;
 let atilmaSayi = 0;
@@ -27,8 +53,19 @@ let paketSaygaci = 0;
 const serverVaxt = () => Date.now() + serverOfset;
 onValue(ref(rtdb, '.info/serverTimeOffset'), (s) => { serverOfset = Number(s.val()) || 0; });
 
-/* ==================== AÇIQ PƏNCƏRƏ YOXLAMASI ==================== */
-let _pcSon = 0, _pcNetice = false;
+function yeniPaketId(onEk = '') {
+  paketSaygaci = (paketSaygaci + 1) % 1000000;
+  const vaxt = Date.now().toString(36);
+  const say = paketSaygaci.toString(36).padStart(4, '0');
+  const tesadufi = Math.random().toString(36).slice(2, 7);
+  return `${onEk}${vaxt}_${say}_${tesadufi}`;
+}
+
+/* -------------------- Açıq pəncərə yoxlaması -------------------- */
+let _pcSon = 0;
+let _pcNetice = false;
+
+/** Modal / pəncərə açıqdırsa hədiyyələr müvəqqəti gizlədilir (silinmir). */
 function herHansiPencereAciqdirmi() {
   const n = performance.now();
   if (n - _pcSon < 250) return _pcNetice;
@@ -60,99 +97,93 @@ function _pencereHesabla() {
 
     const r = el.getBoundingClientRect();
     const z = parseInt(cs.zIndex, 10) || 0;
-    const ekranOrtusu = (r.width >= innerWidth * 0.65 && r.height >= innerHeight * 0.50);
-
-    if (z >= 100 && ekranOrtusu) {
-      return true;
-    }
+    const ekranOrtusu = r.width >= innerWidth * 0.65 && r.height >= innerHeight * 0.50;
+    if (z >= 100 && ekranOrtusu) return true;
   }
   return false;
 }
 
-function yeniPaketId(onEk = '') {
-  paketSaygaci = (paketSaygaci + 1) % 1000000;
-  const vaxt = Date.now().toString(36);
-  const say = paketSaygaci.toString(36).padStart(4, '0');
-  const rndStr = Math.random().toString(36).slice(2, 7);
-  return `${onEk}${vaxt}_${say}_${rndStr}`;
-}
-
-/* ==================== SƏS VƏ ŞƏKİL KEŞİ ==================== */
+/* -------------------- Səs -------------------- */
 const sesKes = {};
 function sesCal(src, gecikmeMs = 0) {
-  if (!src) return 0;
-  return setTimeout(() => {
+  if (!src) return;
+  setTimeout(() => {
     try {
       const a = sesKes[src] || (sesKes[src] = new Audio(src));
       const c = a.cloneNode();
       c.volume = 1;
       const p = c.play();
       if (p && p.catch) p.catch(() => {});
-    } catch (e) {}
+    } catch (e) { /* səs oynanmadısa animasiya davam edir */ }
   }, Math.max(0, gecikmeMs));
 }
 
+/* -------------------- Şəkil ölçüsü (görünən hissə, ağırlıq mərkəzi) -------------------- */
 const olcuKesh = {};
+const ILKIN_OLCU = { nw: 100, nh: 100, gx: 0.5, gy: 0.5, dolu: 0.62, bw: 1, bh: 1, minY: 0, maxY: 1 };
+
 function sekilOlcu(src, cb) {
-  if (!src) return cb({ nw: 100, nh: 100, gx: 0.5, gy: 0.5, dolu: 0.62, bw: 1, bh: 1, minY: 0, maxY: 1 });
+  if (!src) return cb({ ...ILKIN_OLCU });
   let m = olcuKesh[src];
   if (m && m.hazir) return cb(m);
   if (m) { m.gozle.push(cb); return; }
   m = olcuKesh[src] = { hazir: false, gozle: [cb] };
 
-  const bitir = (nw, nh, gx, gy, dolu, bw, bh, minY, maxY) => {
-    Object.assign(m, { nw, nh, gx, gy, dolu, bw, bh, minY, maxY, hazir: true });
-    const q = m.gozle; m.gozle = [];
-    q.forEach((fn) => { try { fn(m); } catch (e) {} });
+  const bitir = (netice) => {
+    Object.assign(m, netice, { hazir: true });
+    const q = m.gozle;
+    m.gozle = [];
+    q.forEach((fn) => { try { fn(m); } catch (e) { /* tək callback xətası digərlərini dayandırmasın */ } });
   };
 
   const im = new Image();
   im.onload = () => {
-    const nw = im.naturalWidth || 100, nh = im.naturalHeight || 100;
-    let gx = 0.5, gy = 0.5, dolu = 0.62, bw = 1, bh = 1, minY = 0, maxY = 1;
+    const netice = { ...ILKIN_OLCU, nw: im.naturalWidth || 100, nh: im.naturalHeight || 100 };
     try {
-      const sc = Math.min(1, 140 / Math.max(nw, nh));
-      const cw = Math.max(1, Math.round(nw * sc)), ch = Math.max(1, Math.round(nh * sc));
+      const sc = Math.min(1, 140 / Math.max(netice.nw, netice.nh));
+      const cw = Math.max(1, Math.round(netice.nw * sc));
+      const ch = Math.max(1, Math.round(netice.nh * sc));
       const cv = document.createElement('canvas');
-      cv.width = cw; cv.height = ch;
+      cv.width = cw;
+      cv.height = ch;
       const cx = cv.getContext('2d');
       cx.drawImage(im, 0, 0, cw, ch);
       const px = cx.getImageData(0, 0, cw, ch).data;
+
       let n = 0, sx = 0, sy = 0;
       let x0 = cw, x1 = 0, y0 = ch, y1 = 0;
       for (let y = 0; y < ch; y++) {
         for (let x = 0; x < cw; x++) {
-          if (px[(y * cw + x) * 4 + 3] >= 90) {
-            n++; sx += x + 0.5; sy += y + 0.5;
-            if (x < x0) x0 = x;
-            if (x > x1) x1 = x;
-            if (y < y0) y0 = y;
-            if (y > y1) y1 = y;
-          }
+          if (px[(y * cw + x) * 4 + 3] < 90) continue;
+          n++; sx += x + 0.5; sy += y + 0.5;
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
         }
       }
       if (n > 20) {
-        gx = sx / n / cw;
-        gy = sy / n / ch;
-        dolu = n / (cw * ch);
-        bw = Math.max(0.20, (x1 - x0 + 1) / cw);
-        bh = Math.max(0.20, (y1 - y0 + 1) / ch);
-        minY = y0 / ch;
-        maxY = (y1 + 1) / ch;
+        netice.gx = sx / n / cw;
+        netice.gy = sy / n / ch;
+        netice.dolu = n / (cw * ch);
+        netice.bw = Math.max(0.20, (x1 - x0 + 1) / cw);
+        netice.bh = Math.max(0.20, (y1 - y0 + 1) / ch);
+        netice.minY = y0 / ch;
+        netice.maxY = (y1 + 1) / ch;
       }
-    } catch (e) {}
-    bitir(nw, nh, gx, gy, dolu, bw, bh, minY, maxY);
+    } catch (e) { /* canvas oxuna bilmirsə ilkin ölçülərlə davam */ }
+    bitir(netice);
   };
-  im.onerror = () => bitir(100, 100, 0.5, 0.5, 0.62, 1, 1, 0, 1);
+  im.onerror = () => bitir({ ...ILKIN_OLCU });
   im.src = src;
 }
 
-/* ==================== AVATAR TAPMA ==================== */
-function fotoOf(el) {
+/* -------------------- Avatar tapma -------------------- */
+const fotoOf = (el) => {
   if (!el) return null;
   if (el.classList && el.classList.contains('foto')) return el;
   return el.querySelector('.foto') || el;
-}
+};
 
 function gorunur(el) {
   if (!el || el.isConnected === false) return false;
@@ -183,8 +214,16 @@ function eyniSekil(a, b) {
   return a.slice(-b.length) === b || b.slice(-a.length) === a;
 }
 
+/** Oyunçunun DOM-da (orta və ya oturacaq) mövcud olub-olmadığı. */
+function avatarVarmi(uid) {
+  const s = uidSec(uid);
+  return !!(document.querySelector(`.yer.dolu[data-uid="${s}"]`) || document.querySelector(`.orta[data-uid="${s}"]`));
+}
+
 const _atKesh = new Map();
 let _atVaxt = 0;
+
+/** Oyunçunun görünən avatar elementini qaytarır (50ms keşlə). */
 function avatarTap(uid) {
   if (uid == null) return null;
   const n = performance.now();
@@ -200,8 +239,7 @@ function avatarTap(uid) {
 }
 
 function _avatarTapHesabla(uid) {
-  if (uid == null) return null;
-  const s = String(uid).replace(/"/g, '');
+  const s = uidSec(uid);
 
   const ortaList = document.querySelectorAll(`.orta[data-uid="${s}"]`);
   for (let i = ortaList.length - 1; i >= 0; i--) {
@@ -232,10 +270,10 @@ function _avatarTapHesabla(uid) {
 
 const merkez = (el) => {
   const r = el.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, r };
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
 };
 
-/* ==================== ÜRƏK (FIRESTORE) ƏMƏLİYYATLARI (NÖVBƏLİ) ==================== */
+/* ==================== ÜRƏK (FIRESTORE) ƏMƏLİYYATLARI ==================== */
 function menimUid() {
   try {
     const me = typeof cariOyuncu === 'function' ? cariOyuncu() : null;
@@ -246,6 +284,8 @@ function menimUid() {
 }
 
 const userDocKesh = new Map();
+
+/** İstifadəçi sənədinin referansını tapır (docId → uid sahəsi, string və ya number). */
 async function userDocTap(uid) {
   const s = String(uid);
   if (userDocKesh.has(s)) return userDocKesh.get(s);
@@ -256,23 +296,25 @@ async function userDocTap(uid) {
     userDocKesh.set(s, birbasa);
     return birbasa;
   }
-  const q1 = await getDocs(query(collection(fsdb, 'users'), where('uid', '==', s)));
-  if (!q1.empty) {
-    userDocKesh.set(s, q1.docs[0].ref);
-    return q1.docs[0].ref;
-  }
-  if (!isNaN(Number(s))) {
-    const q2 = await getDocs(query(collection(fsdb, 'users'), where('uid', '==', Number(s))));
-    if (!q2.empty) {
-      userDocKesh.set(s, q2.docs[0].ref);
-      return q2.docs[0].ref;
-    }
-  }
-  userDocKesh.set(s, birbasa);
-  return birbasa;
+
+  const axtar = async (deyer) => {
+    const q = await getDocs(query(collection(fsdb, 'users'), where('uid', '==', deyer)));
+    return q.empty ? null : q.docs[0].ref;
+  };
+  const tapilan = (await axtar(s)) || (!isNaN(Number(s)) ? await axtar(Number(s)) : null);
+
+  const netice = tapilan || birbasa;
+  userDocKesh.set(s, netice);
+  return netice;
 }
 
 let urekNovbe = Promise.resolve();
+
+/**
+ * Göndərəndən `cixan` ürək çıxır, alana `gelen` ürək əlavə olunur.
+ * Əməliyyatlar növbə ilə icra olunur ki, balans yarışı baş verməsin.
+ * @returns {Promise<boolean>} uğurlu olub-olmadığı
+ */
 function urekEmeliyyat(gonderenUid, alanUid, cixan, gelen) {
   if (!cixan && !gelen) return Promise.resolve(true);
   if (!gonderenUid) { toast('İstifadəçi tapılmadı'); return Promise.resolve(false); }
@@ -280,7 +322,7 @@ function urekEmeliyyat(gonderenUid, alanUid, cixan, gelen) {
   const is = async () => {
     const sRef = await userDocTap(gonderenUid);
     const aRef = gelen > 0 ? await userDocTap(alanUid) : null;
-    const ozune = sRef.id === (aRef && aRef.id);
+    const ozune = !!aRef && sRef.id === aRef.id;
 
     try {
       await fsTransaction(fsdb, async (tx) => {
@@ -294,9 +336,7 @@ function urekEmeliyyat(gonderenUid, alanUid, cixan, gelen) {
           return;
         }
         tx.update(sRef, { hearts: increment(-cixan) });
-        if (aRef && gelen > 0) {
-          tx.update(aRef, { hearts: increment(gelen) });
-        }
+        if (aRef && gelen > 0) tx.update(aRef, { hearts: increment(gelen) });
       });
       return true;
     } catch (e) {
@@ -313,7 +353,13 @@ function urekEmeliyyat(gonderenUid, alanUid, cixan, gelen) {
 
 /* ==================== ZONA 1: BAŞ ÜSTÜ (Tac, Papaq, Bantik və s.) ==================== */
 const BasUstu = (() => {
-  const REF_W = 1080, AV_REF = 180;
+  const REF_W = 1080;
+  const AV_REF = 180;
+  const UCUS_SN = 4.95;
+  const MIN_AV = 16;
+  const YOX_MUHLET_SN = 2.5;   // avatar bu müddət tapılmasa hədiyyə silinir
+
+  /** Uçuş açar kadrları: [vaxt, irəliləyiş, eni (px, REF_W üçün), bucaq (°)] */
   const KF = [
     [0.00, 0.0000, 104, -1.8], [0.25, 0.0921, 128, -5.8], [0.50, 0.1922, 129, -10.0],
     [0.75, 0.2795, 129, -13.8], [1.00, 0.3684, 129, -18.1], [1.25, 0.4460, 129, -21.3],
@@ -324,9 +370,10 @@ const BasUstu = (() => {
     [4.50, 0.9876, 102, -47.2], [4.75, 0.9952, 99, -45.6], [4.95, 1.0000, 98, -45]
   ];
   const RENGLER = ['#ffff4d', '#a8ffd0', '#ffc2d9', '#d6ff4d', '#7dffe0'];
+
   const imgKesh = {};
-  let canvas = null, ctx = null, dpr = 1, raf = 0, last = 0;
   const aktiv = [];
+  let canvas = null, ctx = null, dpr = 1, raf = 0, son = 0;
 
   function qurCanvas() {
     if (canvas) return;
@@ -345,17 +392,16 @@ const BasUstu = (() => {
 
   function sekilAl(src) {
     if (!src) return null;
-    if (!imgKesh[src]) {
-      const im = new Image();
+    let im = imgKesh[src];
+    if (!im) {
+      im = new Image();
       im.onload = () => { im._ok = true; };
       im.onerror = () => { im._ok = false; };
       im.src = src;
-      if (im.complete && im.naturalWidth > 0) im._ok = true;
       imgKesh[src] = im;
-    } else if (imgKesh[src].complete && imgKesh[src].naturalWidth > 0) {
-      imgKesh[src]._ok = true;
     }
-    return imgKesh[src];
+    if (im.complete && im.naturalWidth > 0) im._ok = true;
+    return im;
   }
 
   function numune(t) {
@@ -371,18 +417,22 @@ const BasUstu = (() => {
 
   function ulduzCiz(x, y, r, rot, reng, alpha) {
     ctx.save();
-    ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.globalAlpha = alpha;
     ctx.fillStyle = reng;
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
-      const a = i * Math.PI / 4, rr = i % 2 === 0 ? r : r * 0.38;
+      const a = i * Math.PI / 4;
+      const rr = i % 2 === 0 ? r : r * 0.38;
       ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
     }
-    ctx.closePath(); ctx.fill();
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 
-  function dogur(h, x, y, k, min, max, omur, yay) {
+  function ulduzDogur(h, x, y, k, min, max, omur, yay) {
     h.ulduzlar.push({
       x: x + rnd(-yay, yay), y: y + rnd(-yay, yay), t: 0, omur: omur * rnd(0.8, 1.15),
       r: rnd(min, max) * k * 0.5, rot: rnd(0, 6.28), sp: rnd(-2, 2),
@@ -390,59 +440,72 @@ const BasUstu = (() => {
     });
   }
 
-  function ciz(h, dt) {
-    const k = Math.max(0.35, innerWidth / REF_W);
-    const t = h.t, T = 4.95;
-    const minAv = 16;
+  /** Hədiyyənin hədəf avatara görə mövqeyini yeniləyir. Hədiyyə ölübsə false qaytarır. */
+  function hedefiYenile(h, dt) {
     const kimeEl = avatarTap(h.uid);
 
     if (kimeEl && gorunur(kimeEl)) {
       if (h.kimeEl !== kimeEl) { h.kimeEl = kimeEl; h.snap = true; }
       const br = kimeEl.getBoundingClientRect();
-      if (br.width >= minAv && br.height >= minAv) {
+      if (br.width >= MIN_AV && br.height >= MIN_AV) {
         h.av = br.width;
         h.ex = br.left + (h.cfg.ofsetX ?? -0.021) * h.av;
         h.ey = br.top  + (h.cfg.ofsetY ?? -0.018) * h.av;
-        h.yok = 0;
       }
-    } else if (!document.querySelector(`.yer.dolu[data-uid="${h.uid}"]`) && !document.querySelector(`.orta[data-uid="${h.uid}"]`)) {
+      h.yok = 0;
+    } else if (avatarVarmi(h.uid)) {
+      h.yok = 0;              // avatar var, müvəqqəti görünmür — son mövqedə gözləyirik
+    } else {
       h.yok += dt;
-      if (h.yok > 1.2) { h.olu = true; return; }
+      if (h.yok > YOX_MUHLET_SN) { h.olu = true; return false; }
     }
+    return true;
+  }
+
+  function ciz(h, dt) {
+    const k = Math.max(0.35, innerWidth / REF_W);
+    const t = h.t;
+
+    if (!hedefiYenile(h, dt)) return;
 
     if (!h.s1 && t >= 0.20) { h.s1 = true; sesCal(h.cfg.sesAt); }
     if (!h.s2 && t >= 5.10) { h.s2 = true; sesCal(h.cfg.sesDus); }
 
     if (herHansiPencereAciqdirmi()) return;
 
-    let x, y, w, rot, alpha = 1;
-    const qeyd = t < T ? numune(t) : null;
     const bitisOlcu = h.cfg.bitisOlcu ?? 0.469;
     const bitisBucaq = h.cfg.bitisBucaq ?? -45;
+    let x, y, w, rot, alpha = 1;
 
-    if (qeyd) {
-      x = lerp(h.sx, h.ex, qeyd[1]);
-      y = lerp(h.sy, h.ey, qeyd[1]);
-      w = qeyd[2] * k * lerp(1, (bitisOlcu * h.av) / Math.max(1, KF[KF.length - 1][2] * k), qeyd[1]);
-      rot = lerp(qeyd[3], bitisBucaq, qeyd[1] * qeyd[1]);
+    if (t < UCUS_SN) {
+      const q = numune(t);
+      x = lerp(h.sx, h.ex, q[1]);
+      y = lerp(h.sy, h.ey, q[1]);
+      w = q[2] * k * lerp(1, (bitisOlcu * h.av) / Math.max(1, KF[KF.length - 1][2] * k), q[1]);
+      rot = lerp(q[3], bitisBucaq, q[1] * q[1]);
       h.emitAcc += dt * 30;
-      while (h.emitAcc >= 1) { h.emitAcc--; dogur(h, x, y, k, 14, 34, 1.2, 2 * k); }
+      while (h.emitAcc >= 1) { h.emitAcc--; ulduzDogur(h, x, y, k, 14, 34, 1.2, 2 * k); }
     } else {
-      const q = t - T;
-      if (h.px == null || h.snap) { h.px = h.ex; h.py = h.ey; h.tx = h.ex; h.ty = h.ey; h.gl = 0; h.snap = false; }
-      if (Math.hypot(h.ex - h.tx, h.ey - h.ty) > h.av) h.gl = 0.3;
+      if (h.px == null || h.snap) {
+        h.px = h.ex; h.py = h.ey; h.tx = h.ex; h.ty = h.ey; h.gl = 0; h.snap = false;
+      }
+      if (Math.hypot(h.ex - h.tx, h.ey - h.ty) > h.av) h.gl = 0.3;   // avatar sıçradı — yumşaq izləmə
       h.tx = h.ex; h.ty = h.ey;
       if (h.gl > 0) {
         h.gl -= dt;
         const f = 1 - Math.exp(-dt * 16);
-        h.px += (h.ex - h.px) * f; h.py += (h.ey - h.py) * f;
-      } else { h.px = h.ex; h.py = h.ey; }
+        h.px += (h.ex - h.px) * f;
+        h.py += (h.ey - h.py) * f;
+      } else {
+        h.px = h.ex; h.py = h.ey;
+      }
       x = h.px; y = h.py;
-      w = bitisOlcu * h.av; rot = bitisBucaq;
+      w = bitisOlcu * h.av;
+      rot = bitisBucaq;
 
-      if (q < 0.75) {
+      if (t - UCUS_SN < 0.75) {
         h.burstAcc += dt * 70;
-        while (h.burstAcc >= 1) { h.burstAcc--; dogur(h, x, y, k, 30, 60, 0.55, 40 * k); }
+        while (h.burstAcc >= 1) { h.burstAcc--; ulduzDogur(h, x, y, k, 30, 60, 0.55, 40 * k); }
       }
       if (h.fadeBaslat != null && t > h.fadeBaslat) {
         alpha = Math.max(0, 1 - (t - h.fadeBaslat) / 0.9);
@@ -451,7 +514,8 @@ const BasUstu = (() => {
     }
 
     for (let i = h.ulduzlar.length - 1; i >= 0; i--) {
-      const s = h.ulduzlar[i]; s.t += dt;
+      const s = h.ulduzlar[i];
+      s.t += dt;
       if (s.t >= s.omur) { h.ulduzlar.splice(i, 1); continue; }
       const fs = 1 - s.t / s.omur;
       ulduzCiz(s.x, s.y, s.r * Math.pow(fs, 0.8), s.rot + s.t * s.sp, s.c, Math.min(1, fs * 1.6));
@@ -462,7 +526,8 @@ const BasUstu = (() => {
       const hh = w * im.naturalHeight / im.naturalWidth;
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.translate(x, y); ctx.rotate(rot * Math.PI / 180);
+      ctx.translate(x, y);
+      ctx.rotate(rot * Math.PI / 180);
       ctx.drawImage(im, -w / 2, -hh / 2, w, hh);
       ctx.restore();
     }
@@ -470,7 +535,8 @@ const BasUstu = (() => {
 
   function dongu(now) {
     if (!canvas || !ctx) { raf = 0; return; }
-    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
+    const dt = Math.min(0.05, Math.max(0.001, (now - son) / 1000));
+    son = now;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     for (let i = aktiv.length - 1; i >= 0; i--) {
@@ -488,28 +554,33 @@ const BasUstu = (() => {
     const k = Math.max(0.35, innerWidth / REF_W);
     const aEl = avatarTap(kimdenUid);
     const bEl = avatarTap(kimeUid);
-    const a = (aEl && gorunur(aEl)) ? aEl.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight * 0.6, width: 0, height: 0 };
-    const b = (bEl && gorunur(bEl)) ? bEl.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight * 0.4, width: AV_REF * k, height: AV_REF * k };
-    const aw = b.width >= 16 ? b.width : AV_REF * k;
+    const a = (aEl && gorunur(aEl))
+      ? aEl.getBoundingClientRect()
+      : { left: innerWidth / 2, top: innerHeight * 0.6, width: 0, height: 0 };
+    const b = (bEl && gorunur(bEl))
+      ? bEl.getBoundingClientRect()
+      : { left: innerWidth / 2, top: innerHeight * 0.4, width: AV_REF * k, height: AV_REF * k };
+    const av = b.width >= MIN_AV ? b.width : AV_REF * k;
     const t0 = opts.oturmus ? 5.8 : (opts.baslangic || 0);
 
+    // Eyni oyunçudakı əvvəlki baş üstü hədiyyə solub yox olur
     aktiv.forEach((o) => {
       if (o.uid === String(kimeUid) && o.fadeBaslat == null) {
-        o.fadeBaslat = Math.max(o.t, 4.95) + 0.35;
+        o.fadeBaslat = Math.max(o.t, UCUS_SN) + 0.35;
       }
     });
 
     aktiv.push({
-      cfg, uid: String(kimeUid), k, av: aw,
+      cfg, uid: String(kimeUid), av,
       sx: a.left + a.width / 2 - 15 * k,
       sy: a.top + a.height / 2 - 14 * k,
-      ex: b.left + (cfg.ofsetX ?? -0.021) * aw,
-      ey: b.top  + (cfg.ofsetY ?? -0.018) * aw,
+      ex: b.left + (cfg.ofsetX ?? -0.021) * av,
+      ey: b.top  + (cfg.ofsetY ?? -0.018) * av,
       t: t0, ulduzlar: [], emitAcc: 0, burstAcc: 0,
       s1: t0 > 0.20, s2: t0 > 5.10,
       fadeBaslat: null, olu: false, yok: 0, px: null, py: null, kimeEl: null, snap: true
     });
-    if (!raf) { last = performance.now(); raf = requestAnimationFrame(dongu); }
+    if (!raf) { son = performance.now(); raf = requestAnimationFrame(dongu); }
   }
 
   function temizleUid(uid) {
@@ -517,7 +588,6 @@ const BasUstu = (() => {
   }
 
   function temizleHamisi() {
-    aktiv.forEach((o) => { o.olu = true; });
     aktiv.length = 0;
     if (ctx && canvas) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -530,21 +600,43 @@ const BasUstu = (() => {
 
 /* ==================== ZONA 2: ŞƏKİL ÜSTÜ ==================== */
 const SekilUstu = (() => {
+  const SOLMA_GECIKME_MS = 12000;   // eyni növün köhnələri bu müddətdən sonra solur
+  const QONMA_CEHD = 20;            // avatar görünməyibsə qonmanı neçə dəfə təkrarla
+  const QONMA_ARALIQ_MS = 250;
+
   const qonmuslar = [];
-  let izleRaf = 0;
   const solmaPlanlari = {};
   const sonSekilIdx = {};
+  let izleRaf = 0;
 
+  /** Şəkli (uçan və ya qonmuş) avatar üzərində yerləşdirir. */
+  function sekilYerlestir(el, tip, m, fotoEn, X, Y, aci, olcek, sahe) {
+    if (tip === 'duz' || tip === 'opus') {
+      el.style.width = `${fotoEn * olcek}px`;
+      el.style.height = 'auto';
+      el.style.left = `${X}px`;
+      el.style.top = `${Y}px`;
+      el.style.transform = `translate(-50%,-50%) rotate(${aci}deg)`;
+      return;
+    }
+    const k = Math.sqrt(sahe * fotoEn * fotoEn / Math.max(0.01, m.dolu * m.nw * m.nh));
+    const w = m.nw * k, h = m.nh * k;
+    const gx = m.gx * w, gy = m.gy * h;
+    el.style.width = `${w}px`;
+    el.style.height = `${h}px`;
+    el.style.transformOrigin = `${gx}px ${gy}px`;
+    el.style.transform = `translate(${X - gx}px,${Y - gy}px) rotate(${aci}deg) scale(${olcek})`;
+  }
+
+  /* ---- Qonmuş hədiyyələrin avatarı izləməsi ---- */
   function izleDongu() {
     const pencereAciq = herHansiPencereAciqdirmi();
     const yaz = [];
     for (let i = qonmuslar.length - 1; i >= 0; i--) {
       const it = qonmuslar[i];
       if (!it.el || !it.el.isConnected) { qonmuslar.splice(i, 1); continue; }
-      if (pencereAciq) { yaz.push([it, null]); continue; }
-      const hedefEl = avatarTap(it.uid);
-      if (!hedefEl || !gorunur(hedefEl)) { yaz.push([it, null]); continue; }
-      yaz.push([it, hedefEl.getBoundingClientRect()]);
+      const hedefEl = pencereAciq ? null : avatarTap(it.uid);
+      yaz.push([it, hedefEl && gorunur(hedefEl) ? hedefEl.getBoundingClientRect() : null]);
     }
     for (let j = 0; j < yaz.length; j++) {
       const it = yaz[j][0], r = yaz[j][1];
@@ -560,6 +652,7 @@ const SekilUstu = (() => {
     if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
   }
 
+  /* ---- Solma ---- */
   function tekSoldur(el, saniye = 1.8) {
     if (!el || el.__solur) return;
     el.__solur = true;
@@ -567,52 +660,60 @@ const SekilUstu = (() => {
     el.style.transition = `opacity ${saniye}s linear`;
     void el.offsetWidth;
     requestAnimationFrame(() => { el.style.opacity = '0'; });
-    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, saniye * 1000 + 80);
+    setTimeout(() => sil(el), saniye * 1000 + 80);
   }
 
+  /** Oyunçunun hədiyyələrini ardıcıl soldurur. Uçmaqda olanlar qonduqdan sonra solur. */
   function solsun(uid, opts = {}) {
     const s = String(uid);
     const { istisnaTip = null, yalnizTip = null, saniye = 1.8, sonuSaxla = false, istisnaEl = null } = opts;
 
-    const list = document.querySelectorAll(`[data-yapisan-uid="${s}"]`);
-    const aktiv = [];
-    list.forEach((el) => {
+    const hedefler = [];
+    document.querySelectorAll(`[data-yapisan-uid="${s}"]`).forEach((el) => {
       if (el === istisnaEl || el.__solur || el.__solacaq) return;
       const tip = el.dataset.hediyyeId;
       if (istisnaTip && tip === istisnaTip) return;
       if (yalnizTip && tip !== yalnizTip) return;
-      aktiv.push(el);
+      hedefler.push(el);
     });
 
-    aktiv.sort((a, b) => (a.__no || 0) - (b.__no || 0));
-    if (sonuSaxla && aktiv.length) aktiv.pop();
-    if (!aktiv.length) return;
+    hedefler.sort((a, b) => (a.__no || 0) - (b.__no || 0));
+    if (sonuSaxla && hedefler.length) hedefler.pop();
 
     const qonan = [];
-    aktiv.forEach((el) => {
+    hedefler.forEach((el) => {
       if (el.__ucur) el.__solacaq = true;
       else qonan.push(el);
     });
     if (!qonan.length) return;
 
-    const addim = clamp(4000 / Math.max(1, qonan.length), 90, 350);
+    const addim = clamp(4000 / qonan.length, 90, 350);
     qonan.forEach((el, idx) => setTimeout(() => tekSoldur(el, saniye), idx * addim));
   }
 
   function solmaPlanla(uid, tip) {
     const s = String(uid);
     const key = `${s}_${tip}`;
-    if (solmaPlanlari[key]) clearTimeout(solmaPlanlari[key]);
+    clearTimeout(solmaPlanlari[key]);
     solmaPlanlari[key] = setTimeout(() => {
       delete solmaPlanlari[key];
       solsun(s, { yalnizTip: tip, saniye: 1.8, sonuSaxla: true });
-    }, 12000);
+    }, SOLMA_GECIKME_MS);
+  }
+
+  /* ---- Təmizlik ---- */
+  function elementleriSil(selektor) {
+    document.querySelectorAll(selektor).forEach((el) => {
+      el.__ucur = false;
+      el.__solacaq = false;
+      sil(el);
+    });
   }
 
   function temizleUid(uid) {
     const s = String(uid);
     Object.keys(solmaPlanlari).forEach((k) => {
-      if (k.startsWith(s + '_')) {
+      if (k.startsWith(`${s}_`)) {
         clearTimeout(solmaPlanlari[k]);
         delete solmaPlanlari[k];
       }
@@ -620,11 +721,7 @@ const SekilUstu = (() => {
     for (let i = qonmuslar.length - 1; i >= 0; i--) {
       if (qonmuslar[i].uid === s) qonmuslar.splice(i, 1);
     }
-    document.querySelectorAll(`[data-yapisan-uid="${s}"]`).forEach((el) => {
-      el.__ucur = false;
-      el.__solacaq = false;
-      if (el.parentNode) el.parentNode.removeChild(el);
-    });
+    elementleriSil(`[data-yapisan-uid="${s}"]`);
   }
 
   function temizleHamisi() {
@@ -633,13 +730,10 @@ const SekilUstu = (() => {
       delete solmaPlanlari[k];
     });
     qonmuslar.length = 0;
-    document.querySelectorAll('[data-yapisan-uid]').forEach((el) => {
-      el.__ucur = false;
-      el.__solacaq = false;
-      if (el.parentNode) el.parentNode.removeChild(el);
-    });
+    elementleriSil('[data-yapisan-uid]');
   }
 
+  /* ---- Şəkil seçimi ---- */
   function sekilSec(cfg, idx) {
     const list = cfg.sekiller && cfg.sekiller.length ? cfg.sekiller : [cfg.ucanSekil || cfg.sekil];
     if (idx != null && list[idx]) return { src: list[idx], idx };
@@ -650,9 +744,10 @@ const SekilUstu = (() => {
     return { src: list[i], idx: i };
   }
 
+  /* ---- Oynatma ---- */
   function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
     const alanUid = String(kimeUid);
-    const ilkHedef = avatarTap(alanUid) || document.body;
+    const ilkHedef = avatarTap(alanUid);
 
     const no = ++atilmaSayi;
     const tip = cfg.tip || 'firlanan';
@@ -662,11 +757,13 @@ const SekilUstu = (() => {
 
     const kenar = tip === 'opus' ? 0.16 : (tip === 'duz' ? 0.18 : 0.04);
     const rx = opts.rx != null ? opts.rx : rnd(kenar, 1 - kenar);
-    const ry = opts.ry != null ? opts.ry : rnd(tip === 'firlanan' ? 0.08 : kenar, tip === 'firlanan' ? 0.94 : 1 - kenar);
+    const ry = opts.ry != null
+      ? opts.ry
+      : rnd(tip === 'firlanan' ? 0.08 : kenar, tip === 'firlanan' ? 0.94 : 1 - kenar);
     const sonAci = opts.aci != null ? opts.aci : (tip === 'opus' ? 89 : (tip === 'duz' ? 0 : rnd(0, 360)));
     const basAci = tip === 'opus' ? 7 : 0;
 
-    const ucusMs = ((cfg.ucusSaniye || (tip === 'opus' ? 4.87 : tip === 'duz' ? 4.9 : 5.1)) * 1000);
+    const ucusMs = (cfg.ucusSaniye || (tip === 'opus' ? 4.87 : tip === 'duz' ? 4.9 : 5.1)) * 1000;
     const ucusUstu = cfg.ucusUstu || 2;
     const baslangicMs = (opts.baslangic || 0) * 1000;
 
@@ -677,29 +774,16 @@ const SekilUstu = (() => {
 
     sekilOlcu(ucanSrc, (mUcan) => {
       sekilOlcu(qonmusSrc, (mQon) => {
-        const olcuYerlestir = (el, m, fotoEn, X, Y, aci, olcek, sahe) => {
-          if (tip === 'duz' || tip === 'opus') {
-            const w = fotoEn * olcek;
-            el.style.width = w + 'px';
-            el.style.height = 'auto';
-            el.style.left = X + 'px';
-            el.style.top = Y + 'px';
-            el.style.transform = `translate(-50%,-50%) rotate(${aci}deg)`;
-          } else {
-            const k = Math.sqrt(sahe * fotoEn * fotoEn / Math.max(0.01, m.dolu * m.nw * m.nh));
-            const w = m.nw * k, h = m.nh * k;
-            const gx = m.gx * w, gy = m.gy * h;
-            el.style.width = w + 'px';
-            el.style.height = h + 'px';
-            el.style.transformOrigin = `${gx}px ${gy}px`;
-            el.style.transform = `translate(${X - gx}px,${Y - gy}px) rotate(${aci}deg) scale(${olcek})`;
-          }
-        };
 
-        const qon = (solurmu) => {
+        /* Qonmuş hədiyyə. Avatar görünməyibsə hədiyyə itmir — bir neçə dəfə təkrar yoxlanılır. */
+        const qon = (solurmu, ehtiyatRect, cehd = 0) => {
           const hEl = avatarTap(alanUid);
-          if (!hEl || !gorunur(hEl)) return;
-          const r = hEl.getBoundingClientRect();
+          const r = (hEl && gorunur(hEl)) ? hEl.getBoundingClientRect() : ehtiyatRect;
+          if (!r) {
+            if (cehd < QONMA_CEHD) setTimeout(() => qon(solurmu, ehtiyatRect, cehd + 1), QONMA_ARALIQ_MS);
+            return;
+          }
+
           const yer = document.createElement('img');
           yer.src = qonmusSrc;
           yer.alt = '';
@@ -709,109 +793,96 @@ const SekilUstu = (() => {
           yer.setAttribute('data-yapisan-uid', alanUid);
           yer.style.cssText =
             `position:fixed;left:0;top:0;pointer-events:none;z-index:${tip === 'opus' ? 65 : 55};` +
-            `max-width:none;max-height:none;margin:0;opacity:1;`;
+            'max-width:none;max-height:none;margin:0;opacity:1;';
 
           const ezikCarp = cfg.ezikOlcek || 1;
           const qonSahe = 0.122 * ezikCarp * ezikCarp;
-          const qonOlcek = tip === 'opus' ? 0.307 : (tip === 'duz' ? (cfg.olcu || 0.33) * 0.90 : (cfg.ezikSekil ? 1 : (cfg.sonOlcek || 0.70)));
+          const qonOlcek = tip === 'opus'
+            ? 0.307
+            : (tip === 'duz' ? (cfg.olcu || 0.33) * 0.90 : (cfg.ezikSekil ? 1 : (cfg.sonOlcek || 0.70)));
 
-          const pozisyon = (rect, X, Y) => olcuYerlestir(yer, mQon, rect.width, X, Y, sonAci, qonOlcek, qonSahe);
+          const pozisyon = (rect, X, Y) => sekilYerlestir(yer, tip, mQon, rect.width, X, Y, sonAci, qonOlcek, qonSahe);
           pozisyon(r, r.left + r.width * rx, r.top + r.height * ry);
           if (herHansiPencereAciqdirmi()) yer.style.visibility = 'hidden';
           document.body.appendChild(yer);
-
           izleElaveEt(yer, alanUid, rx, ry, pozisyon);
 
-          if (solurmu) {
-            tekSoldur(yer, 3.0);
+          if (solurmu) { tekSoldur(yer, 3.0); return; }
+
+          solsun(alanUid, { istisnaTip: cfg.id, saniye: 3.0, istisnaEl: yer });
+          if (tip === 'opus') {
+            solmaPlanla(alanUid, 'opus');
+            const hamisi = [...document.querySelectorAll(`[data-yapisan-uid="${alanUid}"][data-hediyye-id="opus"]`)]
+              .filter((e) => !e.__solur)
+              .sort((a, b) => (a.__no || 0) - (b.__no || 0));
+            while (hamisi.length > 5) tekSoldur(hamisi.shift(), 2.5);
           } else {
-            solsun(alanUid, { istisnaTip: cfg.id, saniye: 3.0, istisnaEl: yer });
-            if (tip === 'opus') {
-              solmaPlanla(alanUid, 'opus');
-              const hamisi = [...document.querySelectorAll(`[data-yapisan-uid="${alanUid}"][data-hediyye-id="opus"]`)]
-                .filter((e) => !e.__solur).sort((a, b) => (a.__no || 0) - (b.__no || 0));
-              while (hamisi.length > 5) tekSoldur(hamisi.shift(), 2.5);
-            } else {
-              solmaPlanla(alanUid, cfg.id);
-            }
+            solmaPlanla(alanUid, cfg.id);
           }
         };
 
-        if (opts.oturmus) return qon(false);
+        if (opts.oturmus) { qon(false); return; }
 
-        const img = document.createElement('img');
-        img.src = ucanSrc;
-        img.alt = '';
-        img.draggable = false;
-        img.__no = no;
-        img.__ucur = true;
-        img.dataset.hediyyeId = cfg.id;
-        img.setAttribute('data-yapisan-uid', alanUid);
-        img.style.cssText =
+        /* Uçuş */
+        const ucan = document.createElement('img');
+        ucan.src = ucanSrc;
+        ucan.alt = '';
+        ucan.draggable = false;
+        ucan.__no = no;
+        ucan.__ucur = true;
+        ucan.dataset.hediyyeId = cfg.id;
+        ucan.setAttribute('data-yapisan-uid', alanUid);
+        ucan.style.cssText =
           'position:fixed;left:0;top:0;z-index:75;pointer-events:none;will-change:transform,opacity;' +
           'max-width:none;max-height:none;margin:0;opacity:1;';
-        if (herHansiPencereAciqdirmi()) img.style.visibility = 'hidden';
-        document.body.appendChild(img);
+        if (herHansiPencereAciqdirmi()) ucan.style.visibility = 'hidden';
+        document.body.appendChild(ucan);
 
-        const sesGecikmeAt = tip === 'opus' ? 480 : (tip === 'firlanan' ? 280 : 0);
-        const sesGecikmeDus = tip === 'opus' ? ucusMs + 300 : ucusMs + 130;
         if (!opts.sessiz) {
-          if (baslangicMs <= sesGecikmeAt + 300) sesCal(cfg.sesAt, sesGecikmeAt - baslangicMs);
-          if (baslangicMs <= sesGecikmeDus + 300) sesCal(cfg.sesDus, sesGecikmeDus - baslangicMs);
+          const sesAt  = tip === 'opus' ? 480 : (tip === 'firlanan' ? 280 : 0);
+          const sesDus = tip === 'opus' ? ucusMs + 300 : ucusMs + 130;
+          if (baslangicMs <= sesAt + 300)  sesCal(cfg.sesAt,  sesAt  - baslangicMs);
+          if (baslangicMs <= sesDus + 300) sesCal(cfg.sesDus, sesDus - baslangicMs);
         }
 
-        let t0 = null;
-        let sonHr = (ilkHedef && ilkHedef !== document.body && gorunur(ilkHedef) && ilkHedef.getBoundingClientRect)
+        let sonHr = (ilkHedef && gorunur(ilkHedef))
           ? ilkHedef.getBoundingClientRect()
           : { left: innerWidth * 0.5 - 45, top: innerHeight * 0.4 - 45, width: 90, height: 90 };
+        let t0 = null;
 
         const kadr = (ts) => {
-          if (!img.isConnected) return;
+          if (!ucan.isConnected) return;
           if (t0 === null) t0 = ts - baslangicMs;
           const ms = ts - t0;
           const tau = clamp(ms / ucusMs, 0, 1);
           const p = 1 - Math.pow(1 - tau, ucusUstu);
 
-          if (herHansiPencereAciqdirmi()) {
-            img.style.visibility = 'hidden';
-            if (tau < 1) return requestAnimationFrame(kadr);
-            if (img.parentNode) img.parentNode.removeChild(img);
-            return;
-          }
-
           const hEl = avatarTap(alanUid);
-          if (hEl && gorunur(hEl)) {
-            sonHr = hEl.getBoundingClientRect();
-          }
-          img.style.visibility = 'visible';
+          if (hEl && gorunur(hEl)) sonHr = hEl.getBoundingClientRect();
 
-          const hx = sonHr.left + sonHr.width * rx;
-          const hy = sonHr.top + sonHr.height * ry;
-          const x = lerp(sabitBaslangic.x, hx, p);
-          const y = lerp(sabitBaslangic.y, hy, p);
+          const x = lerp(sabitBaslangic.x, sonHr.left + sonHr.width * rx, p);
+          const y = lerp(sabitBaslangic.y, sonHr.top + sonHr.height * ry, p);
 
           let sc;
           if (tip === 'opus') {
-            const k = clamp((tau - 0.67) / 0.29, 0, 1);
-            sc = lerp(0.42, 0.307, k);
+            sc = lerp(0.42, 0.307, clamp((tau - 0.67) / 0.29, 0, 1));
           } else if (tip === 'duz') {
-            const k = clamp((tau - 0.65) / 0.27, 0, 1);
-            sc = (cfg.olcu || 0.33) * (1 - 0.10 * k);
+            sc = (cfg.olcu || 0.33) * (1 - 0.10 * clamp((tau - 0.65) / 0.27, 0, 1));
           } else {
             const pop = 0.62 + 0.38 * (1 - Math.pow(1 - clamp(ms / 850, 0, 1), 2));
             const k = clamp((p - 0.88) / 0.12, 0, 1);
             sc = pop * (1 - (1 - (cfg.sonOlcek || 0.70)) * k);
           }
 
-          olcuYerlestir(img, mUcan, sonHr.width, x, y, lerp(basAci, sonAci, tip === 'opus' ? tau : p), sc, 0.122);
+          sekilYerlestir(ucan, tip, mUcan, sonHr.width, x, y, lerp(basAci, sonAci, tip === 'opus' ? tau : p), sc, 0.122);
+          // Pəncərə açıqdırsa yalnız gizlədirik — hədiyyə uçuşunu bitirib mütləq qonur
+          ucan.style.visibility = herHansiPencereAciqdirmi() ? 'hidden' : 'visible';
 
-          if (tau < 1) {
-            requestAnimationFrame(kadr);
-          } else {
-            const solurmu = !!img.__solacaq;
-            if (img.parentNode) img.parentNode.removeChild(img);
-            qon(solurmu);
-          }
+          if (tau < 1) { requestAnimationFrame(kadr); return; }
+
+          const solurmu = !!ucan.__solacaq;
+          sil(ucan);
+          qon(solurmu, sonHr);
         };
         requestAnimationFrame(kadr);
       });
@@ -825,7 +896,9 @@ const SekilUstu = (() => {
 
 /* ==================== ZONA 3: KƏNAR ALT / İÇKİLƏR ==================== */
 const KenarAlt = (() => {
-  const qalan = {};
+  const UCUS_MS = 4600;
+  const ENME_MS = 4900;
+
   const UREK_SVG =
     '<svg viewBox="0 0 32 29" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">' +
     '<defs><linearGradient id="kuG" x1="0" y1="0" x2="0" y2="1">' +
@@ -833,171 +906,166 @@ const KenarAlt = (() => {
     '<path d="M16 28C16 28 2 18.5 2 9.5C2 5 5.4 2 9.2 2C12 2 14.6 3.6 16 6C17.4 3.6 20 2 22.8 2C26.6 2 30 5 30 9.5C30 18.5 16 28 16 28Z" fill="url(#kuG)"/>' +
     '<ellipse cx="9.5" cy="8" rx="3" ry="2" fill="#fff" opacity=".35"/></svg>';
 
-  const noqte = (el, ox, oy) => {
-    const r = el.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    return { x: cx + ox * r.width, y: r.top + r.height / 2 + oy * r.height, w: r.width, h: r.height, r };
+  const qalan = {};   // uid → [{ el, sol0, urek, olu, endi }]
+
+  const tamSekilImg = (src) => {
+    const im = document.createElement('img');
+    im.src = src;
+    im.alt = '';
+    im.draggable = false;
+    im.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;';
+    return im;
   };
 
   function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
     const alanUid = String(kimeUid);
-    const ilkHedef = avatarTap(alanUid) || document.body;
-
-    const now = performance.now();
-    const dolmaVar = cfg.effekt === 'dolma' && !!cfg.bosSekil;
+    const ilkHedef = avatarTap(alanUid);
+    const simdi = performance.now();
     const ucanSrc = cfg.ucanSekil || cfg.sekil;
+    const dolmaVar = cfg.effekt === 'dolma' && !!cfg.bosSekil;
+
+    sekilOlcu(ucanSrc, () => {});
 
     const wrap = document.createElement('div');
     wrap.dataset.hediyyeId = cfg.id;
     wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:75;pointer-events:none;visibility:hidden;';
 
-    const img = document.createElement('img');
-    img.src = ucanSrc;
-    img.alt = '';
-    img.draggable = false;
-    img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;';
-
-    let bosImg = null;
-    if (dolmaVar) {
-      bosImg = document.createElement('img');
-      bosImg.src = cfg.bosSekil;
-      bosImg.alt = '';
-      bosImg.draggable = false;
-      bosImg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;';
-      wrap.appendChild(bosImg);
-    }
+    const bosImg = dolmaVar ? tamSekilImg(cfg.bosSekil) : null;
+    const img = tamSekilImg(ucanSrc);
+    if (bosImg) wrap.appendChild(bosImg);
     wrap.appendChild(img);
     document.body.appendChild(wrap);
 
-    const yeniSp = { el: wrap, sol0: null, urek: null, olu: false, endi: false };
-    (qalan[alanUid] || []).forEach((sp) => {
-      if (sp.sol0 === null && sp.endi) sp.sol0 = now;
+    const sp = { el: wrap, sol0: null, urek: null, olu: false, endi: !!opts.oturmus };
+
+    // Yeni içki gələndə artıq enmiş köhnələr solmağa başlayır
+    (qalan[alanUid] || []).forEach((kohne) => {
+      if (kohne.sol0 === null && kohne.endi) kohne.sol0 = simdi;
     });
-    (qalan[alanUid] = qalan[alanUid] || []).push(yeniSp);
+    (qalan[alanUid] = qalan[alanUid] || []).push(sp);
 
     const g = avatarTap(kimdenUid);
-    const sabitBas = (g && gorunur(g)) ? noqte(g, 0.16, -0.30) : { x: innerWidth / 2, y: innerHeight * 0.65 };
+    let sabitBas = { x: innerWidth / 2, y: innerHeight * 0.65 };
+    if (g && gorunur(g)) {
+      const r = g.getBoundingClientRect();
+      sabitBas = { x: r.left + r.width * 0.66, y: r.top + r.height * 0.20 };   // mərkəz + 0.16w, mərkəz − 0.30h
+    }
 
     const baslangicMs = opts.oturmus ? 6000 : (opts.baslangic || 0) * 1000;
     if (baslangicMs < 500 && !opts.oturmus) sesCal(cfg.sesAt);
 
-    let t0 = null, enmeOldu = opts.oturmus || false;
-    yeniSp.endi = enmeOldu;
-    let sonAr = (ilkHedef && ilkHedef !== document.body && gorunur(ilkHedef))
+    let sonAr = (ilkHedef && gorunur(ilkHedef))
       ? ilkHedef.getBoundingClientRect()
       : { left: innerWidth * 0.5 - 45, top: innerHeight * 0.4 - 45, width: 90, height: 90 };
+    let enmeOldu = !!opts.oturmus;
+    let t0 = null;
 
     const bitir = () => {
-      yeniSp.olu = true;
-      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
-      if (yeniSp.urek && yeniSp.urek.el.parentNode) yeniSp.urek.el.parentNode.removeChild(yeniSp.urek.el);
+      sp.olu = true;
+      sil(wrap);
+      if (sp.urek) sil(sp.urek.el);
       const l = qalan[alanUid];
-      if (l) { const ix = l.indexOf(yeniSp); if (ix >= 0) l.splice(ix, 1); }
+      if (l) { const ix = l.indexOf(sp); if (ix >= 0) l.splice(ix, 1); }
     };
 
-    sekilOlcu(ucanSrc, () => {});
+    const urekYarat = (ts) => {
+      const he = document.createElement('div');
+      he.dataset.hediyyeId = cfg.id;
+      he.innerHTML = UREK_SVG;
+      he.style.cssText = 'position:fixed;left:0;top:0;z-index:80;pointer-events:none;';
+      document.body.appendChild(he);
+      sp.urek = { el: he, t0: ts };
+    };
 
     const kadr = (ts) => {
-      if (yeniSp.olu || !wrap.isConnected) return bitir();
+      if (sp.olu || !wrap.isConnected) return bitir();
       if (t0 === null) t0 = ts - baslangicMs;
       const ms = ts - t0;
 
       if (herHansiPencereAciqdirmi()) {
         wrap.style.visibility = 'hidden';
-        if (yeniSp.urek) yeniSp.urek.el.style.visibility = 'hidden';
+        if (sp.urek) sp.urek.el.style.visibility = 'hidden';
         return requestAnimationFrame(kadr);
       }
 
       let alpha = 1;
-      if (yeniSp.sol0 !== null) {
-        alpha = clamp(1 - (ts - yeniSp.sol0) / 1000, 0, 1);
+      if (sp.sol0 !== null) {
+        alpha = clamp(1 - (ts - sp.sol0) / 1000, 0, 1);
         if (alpha <= 0) return bitir();
       }
 
       const a = avatarTap(alanUid);
-      if (a && gorunur(a)) {
-        sonAr = a.getBoundingClientRect();
-      }
+      if (a && gorunur(a)) sonAr = a.getBoundingClientRect();
+      const avW = sonAr.width, avH = sonAr.height;
 
-      const avW = sonAr.width;
-      const avH = sonAr.height;
-
+      /* Ölçü */
       const m = olcuKesh[ucanSrc];
-      const nisbet = (m && m.hazir && m.nw && m.nh)
-        ? (m.nw / m.nh)
-        : ((img.naturalWidth && img.naturalHeight) ? (img.naturalWidth / img.naturalHeight) : (519 / 730));
-      const gorunenH = (m && m.hazir && m.bh) ? m.bh : 0.88;
-      const gorunenW = (m && m.hazir && m.bw) ? m.bw : 0.72;
-      const altBosluq = (m && m.hazir) ? (1 - m.maxY) : 0.05;
+      const hazir = !!(m && m.hazir);
+      const nisbet = (hazir && m.nw && m.nh)
+        ? m.nw / m.nh
+        : ((img.naturalWidth && img.naturalHeight) ? img.naturalWidth / img.naturalHeight : 519 / 730);
+      const gorunenH = (hazir && m.bh) ? m.bh : 0.88;
+      const gorunenW = (hazir && m.bw) ? m.bw : 0.72;
+      const altBosluq = hazir ? 1 - m.maxY : 0.05;
 
-      const hedefBoy = cfg.boy || 0.62;
-      let h = (avH * hedefBoy) / gorunenH;
+      let h = (avH * (cfg.boy || 0.62)) / gorunenH;
       let w = h * nisbet;
-
       if (w * gorunenW > avW * 0.56) {
         w = (avW * 0.56) / gorunenW;
         h = w / nisbet;
       }
 
-      const s = clamp(ms / 4600, 0, 1);
+      const s = clamp(ms / UCUS_MS, 0, 1);
       const p = Math.sin(s * Math.PI / 2);
-      const k = clamp((s - 0.6) / 0.4, 0, 1);
-      const miqyas = lerp(1.16, 1.0, k);
+      const miqyas = lerp(1.16, 1.0, clamp((s - 0.6) / 0.4, 0, 1));
       w *= miqyas;
       h *= miqyas;
 
+      /* Mövqe */
       const sonX = sonAr.left + avW * (cfg.ofsetX ?? 1.07);
       const sonAltY = sonAr.bottom + avH * (cfg.ofsetY ?? 0.015);
       const sonY = sonAltY - h * (1 - altBosluq) + h / 2;
-
       const cx = lerp(sabitBas.x, sonX, p);
       const cy = lerp(sabitBas.y, sonY, p);
 
+      /* Dolma effekti */
       if (dolmaVar) {
         const dolma = clamp((s - 0.30) / 0.70, 0, 1);
-        const y0 = (m && m.hazir) ? m.minY : 0.06;
-        const y1 = (m && m.hazir) ? m.maxY : 0.94;
-        const kesikFaiz = (y0 + (1 - dolma) * (y1 - y0)) * 100;
-        const ustKesik = clamp(Math.round(kesikFaiz), 0, 100);
+        const y0 = hazir ? m.minY : 0.06;
+        const y1 = hazir ? m.maxY : 0.94;
+        const ustKesik = clamp(Math.round((y0 + (1 - dolma) * (y1 - y0)) * 100), 0, 100);
         img.style.clipPath = ustKesik > 0 ? `inset(${ustKesik}% 0 0 0)` : 'none';
-        if (bosImg) bosImg.style.opacity = ustKesik > 0 ? '1' : '0';
+        bosImg.style.opacity = ustKesik > 0 ? '1' : '0';
       }
 
-      wrap.style.width = w + 'px';
-      wrap.style.height = h + 'px';
+      wrap.style.width = `${w}px`;
+      wrap.style.height = `${h}px`;
       wrap.style.opacity = alpha;
       wrap.style.visibility = 'visible';
       wrap.style.transform = `translate(${cx - w / 2}px,${cy - h / 2}px)`;
 
-      if (!enmeOldu && ms >= 4900) {
+      /* Enmə anı */
+      if (!enmeOldu && ms >= ENME_MS) {
         enmeOldu = true;
-        yeniSp.endi = true;
+        sp.endi = true;
         const lst = qalan[alanUid] || [];
-        if (yeniSp.sol0 === null && lst.indexOf(yeniSp) < lst.length - 1) {
-          yeniSp.sol0 = ts;
-        }
+        if (sp.sol0 === null && lst.indexOf(sp) < lst.length - 1) sp.sol0 = ts;
         sesCal(cfg.sesDus);
-        if ((cfg.urekBonus || 0) > 0) {
-          const he = document.createElement('div');
-          he.dataset.hediyyeId = cfg.id;
-          he.innerHTML = UREK_SVG;
-          he.style.cssText = 'position:fixed;left:0;top:0;z-index:80;pointer-events:none;';
-          document.body.appendChild(he);
-          yeniSp.urek = { el: he, t0: ts };
-        }
+        if ((cfg.urekBonus || 0) > 0) urekYarat(ts);
       }
 
-      if (yeniSp.urek) {
-        const q = clamp((ts - yeniSp.urek.t0) / 900, 0, 1);
+      /* Ürək effekti */
+      if (sp.urek) {
+        const q = clamp((ts - sp.urek.t0) / 900, 0, 1);
         if (q >= 1) {
-          if (yeniSp.urek.el.parentNode) yeniSp.urek.el.parentNode.removeChild(yeniSp.urek.el);
-          yeniSp.urek = null;
+          sil(sp.urek.el);
+          sp.urek = null;
         } else {
           const uw = avW * 0.18;
           const uy = (sonY - h * 0.35) - 0.30 * avW * Math.sin(q * Math.PI / 2);
-          const ue = yeniSp.urek.el;
-          ue.style.width = uw + 'px';
-          ue.style.height = (uw * 29 / 32) + 'px';
+          const ue = sp.urek.el;
+          ue.style.width = `${uw}px`;
+          ue.style.height = `${uw * 29 / 32}px`;
           ue.style.opacity = (q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6) * alpha;
           ue.style.visibility = 'visible';
           ue.style.transform = `translate(${sonX - uw / 2}px,${uy - uw * 29 / 64}px)`;
@@ -1013,39 +1081,54 @@ const KenarAlt = (() => {
     if (!l) return;
     l.forEach((sp) => {
       sp.olu = true;
-      if (sp.el && sp.el.parentNode) sp.el.parentNode.removeChild(sp.el);
-      if (sp.urek && sp.urek.el && sp.urek.el.parentNode) sp.urek.el.parentNode.removeChild(sp.urek.el);
+      sil(sp.el);
+      if (sp.urek) sil(sp.urek.el);
     });
     delete qalan[String(uid)];
   }
 
   function temizleHamisi() {
-    Object.keys(qalan).forEach((uid) => temizleUid(uid));
+    Object.keys(qalan).forEach(temizleUid);
   }
 
   return { oynat, temizleUid, temizleHamisi };
 })();
 
 /* ==================== FIREBASE SİNXRONU VƏ GÖNDƏRMƏ ==================== */
-const goruldu = new Set();
+
+/** Tək-hədiyyəli zonalar: DB düyünü, açar prefiksi, paket prefiksi və modul. */
+const TEK_ZONALAR = {
+  bas_ustu:  { dugum: 'basUstu',  acar: 'bas',   onEk: 'b_', modul: BasUstu },
+  kenar_alt: { dugum: 'kenarAlt', acar: 'kenar', onEk: 'k_', modul: KenarAlt }
+};
+
 const KATALOG_MAP = Object.fromEntries(HEDIYYE_KATALOQ.map((h) => [h.id, h]));
+
+/**
+ * Artıq oynadılmış paketlər: açar → { dugum, uid, vaxt, tesdiq }.
+ * `tesdiq` — paket DB-də görünüb. Yalnız təsdiqlənmiş (və ya köhnəlmiş) paket
+ * DB-dən yoxa çıxanda silinir; beləliklə göndərmə gecikməsi uçan hədiyyəni öldürmür.
+ */
+const goruldu = new Map();
+function gorulduYaz(ac, dugum, uid) {
+  const qeyd = { dugum, uid: String(uid), vaxt: Date.now(), tesdiq: false };
+  goruldu.set(ac, qeyd);
+  return qeyd;
+}
+
 let aktivOturmusUidler = new Set();
 let oturacaqlarYuklendi = false;
 let onDisconnectQurulub = false;
+let sonYapisan = {};
+let ilkOxuma = false;
 
-function uidHediyyeleriniTemizle(uid, bazadanSil = false) {
+function uidTemizle(uid, bazadanSil = false) {
   const s = String(uid);
   SekilUstu.temizleUid(s);
   BasUstu.temizleUid(s);
   KenarAlt.temizleUid(s);
-  [...goruldu].forEach((k) => {
-    if (k.startsWith(`bas_${s}_`) || k.startsWith(`kenar_${s}_`) || k.startsWith(`${s}_`)) {
-      goruldu.delete(k);
-    }
-  });
-  if (bazadanSil) {
-    remove(ref(rtdb, `${YAPISAN_YOL}/${s}`)).catch(() => {});
-  }
+  goruldu.forEach((e, ac) => { if (e.uid === s) goruldu.delete(ac); });
+  if (bazadanSil) remove(ref(rtdb, `${YAPISAN_YOL}/${s}`)).catch(() => {});
 }
 
 function butunHediyyeleriTemizle() {
@@ -1053,6 +1136,67 @@ function butunHediyyeleriTemizle() {
   BasUstu.temizleHamisi();
   KenarAlt.temizleHamisi();
   goruldu.clear();
+}
+
+/** Oyunçu düyünündəki ən son hədiyyənin server vaxtı (yoxdursa 0). */
+function uidSonVaxt(uNode) {
+  let en = 0;
+  Object.values(uNode || {}).forEach((d) => {
+    if (!d || typeof d !== 'object') return;
+    if (d.vaxt) { en = Math.max(en, Number(d.vaxt) || 0); return; }
+    Object.values(d).forEach((p) => { if (p && p.vaxt) en = Math.max(en, Number(p.vaxt) || 0); });
+  });
+  return en;
+}
+
+/** Oturmayan və uzun müddətdir hədiyyə almayan oyunçunun düyünü köhnədir. */
+const kohneDuyun = (uid, uNode) =>
+  oturacaqlarYuklendi &&
+  !aktivOturmusUidler.has(uid) &&
+  serverVaxt() - uidSonVaxt(uNode) > TAZE_MS;
+
+function kohnelenleriTemizle() {
+  Object.keys(sonYapisan).forEach((uid) => {
+    if (kohneDuyun(uid, sonYapisan[uid])) uidTemizle(uid, true);
+  });
+}
+
+/* -------------------- Göndərmə -------------------- */
+function tekZonaGonder(zona, cfg, gonderenUid, alanUid, lokal, dayandir) {
+  const paketId = yeniPaketId(zona.onEk);
+  gorulduYaz(`${zona.acar}_${alanUid}_${paketId}`, zona.dugum, alanUid);
+  zona.modul.oynat(cfg, gonderenUid, alanUid);
+  if (lokal) return;
+
+  const dugumRef = ref(rtdb, `${YAPISAN_YOL}/${alanUid}/${zona.dugum}`);
+  set(dugumRef, { id: cfg.id, paketId, kimden: gonderenUid || '', vaxt: serverTimestamp() }).catch(() => {});
+
+  urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
+    if (ok) return;
+    dayandir();
+    zona.modul.temizleUid(alanUid);
+    remove(dugumRef).catch(() => {});
+  });
+}
+
+function sekilUstuGonder(cfg, gonderenUid, alanUid, lokal) {
+  const paketId = yeniPaketId('s_');
+  gorulduYaz(`${alanUid}_${cfg.id}_${paketId}`, cfg.id, alanUid);
+  const p = SekilUstu.oynat(cfg, gonderenUid, alanUid) || {};
+  if (lokal) return;
+
+  set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/${cfg.id}/${paketId}`), {
+    id: paketId, kimden: gonderenUid || '',
+    sekil: p.sekil || 0, rx: p.rx, ry: p.ry, aci: p.aci,
+    vaxt: serverTimestamp()
+  }).catch(() => {});
+
+  if (cfg.tip === 'opus') {
+    setTimeout(() => {
+      if (!document.querySelector(`.yer.dolu[data-uid="${uidSec(alanUid)}"]`)) return;
+      rtTransaction(ref(rtdb, `${OPUS_YOL}/${alanUid}`), (v) => (Number(v) || 0) + 1, { applyLocally: false }).catch(() => {});
+    }, OPUS_SAYGAC_MS);
+  }
 }
 
 function gonder(cfg, hedefOyuncu, opts = {}) {
@@ -1063,92 +1207,35 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
 
   const say = opts.say || 1;
   const lokal = !!opts.yalnizLokal;
+  const zona = TEK_ZONALAR[cfg.zona];
   let dayandi = false;
 
+  const isheSal = () => {
+    if (dayandi) return;
+    if (zona) tekZonaGonder(zona, cfg, gonderenUid, alanUid, lokal, () => { dayandi = true; });
+    else sekilUstuGonder(cfg, gonderenUid, alanUid, lokal);
+  };
+
   for (let i = 0; i < say; i++) {
-    const isheSal = () => {
-      if (dayandi) return;
-
-      if (cfg.zona === 'bas_ustu') {
-        const paketId = yeniPaketId('b_');
-        const ac = `bas_${alanUid}_${paketId}`;
-        goruldu.add(ac);
-        BasUstu.oynat(cfg, gonderenUid, alanUid);
-        if (!lokal) {
-          set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/basUstu`), {
-            id: cfg.id, paketId, kimden: gonderenUid || '', vaxt: serverTimestamp()
-          }).catch(() => {});
-          urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
-            if (!ok) {
-              dayandi = true;
-              BasUstu.temizleUid(alanUid);
-              remove(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/basUstu`)).catch(() => {});
-            }
-          });
-        }
-      } else if (cfg.zona === 'kenar_alt') {
-        const paketId = yeniPaketId('k_');
-        const ac = `kenar_${alanUid}_${paketId}`;
-        goruldu.add(ac);
-        KenarAlt.oynat(cfg, gonderenUid, alanUid);
-        if (!lokal) {
-          set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/kenarAlt`), {
-            id: cfg.id, paketId, kimden: gonderenUid || '', vaxt: serverTimestamp()
-          }).catch(() => {});
-          urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
-            if (!ok) {
-              dayandi = true;
-              KenarAlt.temizleUid(alanUid);
-              remove(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/kenarAlt`)).catch(() => {});
-            }
-          });
-        }
-      } else {
-        const paketId = yeniPaketId('s_');
-        const ac = `${alanUid}_${cfg.id}_${paketId}`;
-        goruldu.add(ac);
-        const p = SekilUstu.oynat(cfg, gonderenUid, alanUid) || {};
-        if (!lokal) {
-          set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/${cfg.id}/${paketId}`), {
-            id: paketId, kimden: gonderenUid || '',
-            sekil: p.sekil || 0, rx: p.rx, ry: p.ry, aci: p.aci,
-            vaxt: serverTimestamp()
-          }).catch(() => {});
-
-          if (cfg.tip === 'opus') {
-            setTimeout(() => {
-              if (document.querySelector(`.yer.dolu[data-uid="${alanUid}"]`)) {
-                rtTransaction(ref(rtdb, `${OPUS_YOL}/${alanUid}`), (v) => (Number(v) || 0) + 1, { applyLocally: false }).catch(() => {});
-              }
-            }, 4870);
-          }
-        }
-      }
-    };
-
     if (i === 0) isheSal();
     else setTimeout(isheSal, i * 240);
   }
   return Promise.resolve();
 }
 
-/* -------------------- Oturacaq İzləməsi -------------------- */
+/* -------------------- Oturacaq izləməsi -------------------- */
 onValue(ref(rtdb, OTUR_YOL), (snap) => {
-  const oturacaqlar = snap.val() || {};
-  const yeniOturmus = new Set();
+  const yeni = new Set();
+  Object.values(snap.val() || {}).forEach((o) => { if (o && o.uid) yeni.add(String(o.uid)); });
 
-  Object.values(oturacaqlar).forEach((o) => {
-    if (o && o.uid) yeniOturmus.add(String(o.uid));
-  });
-
+  // Oturacağı tərk edənin hədiyyələri silinir
   aktivOturmusUidler.forEach((uid) => {
-    if (!yeniOturmus.has(uid)) {
-      uidHediyyeleriniTemizle(uid, true);
-    }
+    if (!yeni.has(uid)) uidTemizle(uid, true);
   });
 
-  aktivOturmusUidler = yeniOturmus;
+  aktivOturmusUidler = yeni;
   oturacaqlarYuklendi = true;
+  kohnelenleriTemizle();
 
   const me = menimUid();
   if (me && !onDisconnectQurulub) {
@@ -1157,95 +1244,89 @@ onValue(ref(rtdb, OTUR_YOL), (snap) => {
   }
 });
 
-/* -------------------- Canlı Dinləyici -------------------- */
-let ilkOxuma = false;
+/* -------------------- Canlı dinləyici -------------------- */
+function tekZonaDugumuIsle(zona, sUid, node, aktivSet) {
+  if (!node || !node.vaxt) return;
+  aktivSet.add(sUid);
+
+  const ac = `${zona.acar}_${sUid}_${node.paketId || node.vaxt}`;
+  const qeyd = goruldu.get(ac);
+  if (qeyd) { qeyd.tesdiq = true; return; }
+
+  const cfg = KATALOG_MAP[node.id];
+  if (!cfg) return;
+  gorulduYaz(ac, zona.dugum, sUid).tesdiq = true;
+
+  const yas = Math.max(0, (serverVaxt() - Number(node.vaxt)) / 1000);
+  zona.modul.oynat(cfg, node.kimden, sUid, yas >= BAS_KENAR_OTURMUS_SN ? { oturmus: true } : { baslangic: yas });
+}
+
+function sekilUstuDuyunleriIsle(sUid, uNode) {
+  Object.keys(uNode).forEach((tip) => {
+    if (tip === 'basUstu' || tip === 'kenarAlt' || SOLDURMAYANLAR.has(tip)) return;
+    const cfg = KATALOG_MAP[tip];
+    const tNode = uNode[tip];
+    if (!cfg || !tNode || typeof tNode !== 'object') return;
+
+    const paketIdler = Object.keys(tNode).sort();
+    const sonId = paketIdler[paketIdler.length - 1];
+
+    paketIdler.forEach((paketId) => {
+      const g = tNode[paketId];
+      if (!g || !g.vaxt) return;
+      const ac = `${sUid}_${tip}_${paketId}`;
+      const yas = Math.max(0, (serverVaxt() - Number(g.vaxt)) / 1000);
+
+      if (paketId !== sonId && yas > 30) {
+        remove(ref(rtdb, `${YAPISAN_YOL}/${sUid}/${tip}/${paketId}`)).catch(() => {});
+        return;
+      }
+      if (goruldu.has(ac)) return;
+      gorulduYaz(ac, tip, sUid);
+
+      if (ilkOxuma && yas < 6) SekilUstu.solsun(sUid, { istisnaTip: tip, saniye: 3.0 });
+      SekilUstu.oynat(cfg, g.kimden, sUid, {
+        sekil: g.sekil, rx: g.rx, ry: g.ry, aci: g.aci,
+        oturmus: yas >= SEKIL_OTURMUS_SN, baslangic: yas
+      });
+    });
+  });
+}
+
 onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
   const data = snap.val() || {};
-  const aktivBasUstu = new Set();
-  const aktivKenarAlt = new Set();
-  const nowMs = serverVaxt();
+  sonYapisan = data;
+
+  const aktivler = { basUstu: new Set(), kenarAlt: new Set() };
 
   Object.keys(data).forEach((uid) => {
     const sUid = String(uid);
     const uNode = data[uid] || {};
 
-    if (oturacaqlarYuklendi && !aktivOturmusUidler.has(sUid)) {
-      uidHediyyeleriniTemizle(sUid, true);
-      return;
-    }
+    if (kohneDuyun(sUid, uNode)) { uidTemizle(sUid, true); return; }
 
-    if (uNode.basUstu && uNode.basUstu.vaxt) {
-      const b = uNode.basUstu;
-      const cfg = KATALOG_MAP[b.id];
-      const ac = `bas_${sUid}_${b.paketId || b.vaxt}`;
-      aktivBasUstu.add(sUid);
-      if (cfg && !goruldu.has(ac)) {
-        goruldu.add(ac);
-        const yas = Math.max(0, (nowMs - Number(b.vaxt)) / 1000);
-        BasUstu.oynat(cfg, b.kimden, sUid, yas >= 5.2 ? { oturmus: true } : { baslangic: yas });
-      }
-    }
-
-    if (uNode.kenarAlt && uNode.kenarAlt.vaxt) {
-      const ka = uNode.kenarAlt;
-      const cfg = KATALOG_MAP[ka.id];
-      const ac = `kenar_${sUid}_${ka.paketId || ka.vaxt}`;
-      aktivKenarAlt.add(sUid);
-      if (cfg && !goruldu.has(ac)) {
-        goruldu.add(ac);
-        const yas = Math.max(0, (nowMs - Number(ka.vaxt)) / 1000);
-        KenarAlt.oynat(cfg, ka.kimden, sUid, yas >= 5.2 ? { oturmus: true } : { baslangic: yas });
-      }
-    }
-
-    Object.keys(uNode).forEach((tip) => {
-      if (tip === 'basUstu' || tip === 'kenarAlt' || SOLDURMAYANLAR.has(tip)) return;
-      const cfg = KATALOG_MAP[tip];
-      const tNode = uNode[tip];
-      if (!cfg || !tNode || typeof tNode !== 'object') return;
-
-      const paketIdler = Object.keys(tNode).sort();
-      const sonId = paketIdler[paketIdler.length - 1];
-      paketIdler.forEach((paketId) => {
-        const g = tNode[paketId];
-        if (!g || !g.vaxt) return;
-        const ac = `${sUid}_${tip}_${paketId}`;
-        const yas = Math.max(0, (nowMs - Number(g.vaxt)) / 1000);
-
-        if (paketId !== sonId && yas > 30) {
-          remove(ref(rtdb, `${YAPISAN_YOL}/${sUid}/${tip}/${paketId}`)).catch(() => {});
-          return;
-        }
-        if (goruldu.has(ac)) return;
-        goruldu.add(ac);
-
-        if (ilkOxuma && yas < 6) {
-          SekilUstu.solsun(sUid, { istisnaTip: tip, saniye: 3.0 });
-        }
-        SekilUstu.oynat(cfg, g.kimden, sUid, {
-          sekil: g.sekil, rx: g.rx, ry: g.ry, aci: g.aci,
-          oturmus: yas >= 5.5, baslangic: yas
-        });
-      });
+    Object.values(TEK_ZONALAR).forEach((zona) => {
+      tekZonaDugumuIsle(zona, sUid, uNode[zona.dugum], aktivler[zona.dugum]);
     });
+    sekilUstuDuyunleriIsle(sUid, uNode);
   });
 
-  goruldu.forEach((ac) => {
-    if (ac.startsWith('bas_')) {
-      const uid = ac.split('_')[1];
-      if (!aktivBasUstu.has(uid)) { goruldu.delete(ac); BasUstu.temizleUid(uid); }
-    } else if (ac.startsWith('kenar_')) {
-      const uid = ac.split('_')[1];
-      if (!aktivKenarAlt.has(uid)) { goruldu.delete(ac); KenarAlt.temizleUid(uid); }
-    }
+  // DB-dən götürülmüş baş üstü / kənar alt hədiyyələri ekrandan da götür
+  const indi = Date.now();
+  goruldu.forEach((e, ac) => {
+    const zona = Object.values(TEK_ZONALAR).find((z) => z.dugum === e.dugum);
+    if (!zona) return;                                   // şəkil üstü paketləri burada silinmir
+    if (aktivler[e.dugum].has(e.uid)) return;
+    if (!e.tesdiq && indi - e.vaxt < TAZE_MS) return;    // göndərmə hələ DB-yə çatmayıb
+    goruldu.delete(ac);
+    zona.modul.temizleUid(e.uid);
   });
+
   ilkOxuma = true;
 });
 
 window.addEventListener('oyuncuYerDeyisdi', (e) => {
-  if (e.detail && e.detail.uid && !e.detail.qorundu) {
-    uidHediyyeleriniTemizle(e.detail.uid, true);
-  }
+  if (e.detail && e.detail.uid && !e.detail.qorundu) uidTemizle(e.detail.uid, true);
 });
 
 window.addEventListener('beforeunload', () => {
@@ -1256,12 +1337,13 @@ window.addEventListener('beforeunload', () => {
 
 window.HediyyeMuherrikTemizle = butunHediyyeleriTemizle;
 
-/* ==================== PƏNCƏRƏYƏ QEYDİYYAT + ÖNCƏDƏN KEŞ ==================== */
-function hamsiniQeydiyyatEt() {
+/* ==================== QLOBAL QEYDİYYAT + ŞƏKİLLƏRİN ÖNCƏDƏN YÜKLƏNMƏSİ ==================== */
+function hediyyeleriQeydiyyatEt() {
+  window.HEDIYYELER = window.HEDIYYELER || {};
+  const gozleyenler = [];
+
   HEDIYYE_KATALOQ.forEach((cfg) => {
-    if (cfg.sekil) sekilOlcu(cfg.sekil, () => {});
-    if (cfg.ucanSekil && cfg.ucanSekil !== cfg.sekil) sekilOlcu(cfg.ucanSekil, () => {});
-    if (cfg.bosSekil) sekilOlcu(cfg.bosSekil, () => {});
+    [cfg.sekil, cfg.ucanSekil, cfg.bosSekil].forEach((src) => { if (src) sekilOlcu(src, () => {}); });
 
     const obyekt = {
       id: cfg.id,
@@ -1272,25 +1354,28 @@ function hamsiniQeydiyyatEt() {
       sekilUstu: cfg.zona === 'sekil_ustu',
       gonder: (oyuncu, opts) => gonder(cfg, oyuncu, opts)
     };
-    window.HEDIYYELER = window.HEDIYYELER || {};
     window.HEDIYYELER[cfg.id] = obyekt;
+
     if (typeof window.HediyyeElaveEt === 'function') {
       window.HediyyeElaveEt(obyekt);
     } else {
       (window.HediyyelerBaza = window.HediyyelerBaza || []).push(obyekt);
+      gozleyenler.push(obyekt);
     }
   });
-}
 
-if (typeof window.HediyyeElaveEt === 'function') {
-  hamsiniQeydiyyatEt();
-} else {
-  hamsiniQeydiyyatEt();
+  if (!gozleyenler.length) return;
+
+  // UI gec yüklənirsə, hazır olanda qeydiyyat tamamlanır (maks. ~10 saniyə)
   let cehd = 0;
   const iv = setInterval(() => {
     if (typeof window.HediyyeElaveEt === 'function') {
-      HEDIYYE_KATALOQ.forEach((cfg) => window.HediyyeElaveEt(window.HEDIYYELER[cfg.id]));
+      gozleyenler.forEach((o) => window.HediyyeElaveEt(o));
       clearInterval(iv);
-    } else if (++cehd > 50) clearInterval(iv);
+    } else if (++cehd > 50) {
+      clearInterval(iv);
+    }
   }, 200);
 }
+
+hediyyeleriQeydiyyatEt();
