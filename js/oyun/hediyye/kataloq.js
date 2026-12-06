@@ -1,6 +1,9 @@
 /* js/oyun/hediyye/kataloq.js — Bütün hədiyyələrin yığcam siyahısı */
 export const HEDIYYE_KATALOQ = [
   // ==================== 1. BAŞ ÜSTÜ (Tac, Papaq və s.) ====================
+  // bitisOlcu  — hədiyyənin eni (avatarın eninə nisbətən)
+  // ofsetX/Y   — hədiyyənin MƏRKƏZİ: avatarın sol-üst küncündən, avatar eninin payı ilə
+  // bitisBucaq — dərəcə (mənfi = saat əqrəbinin əksinə)
   {
     id: 'tac',
     ad: 'Tac',
@@ -15,10 +18,10 @@ export const HEDIYYE_KATALOQ = [
     id: 'tibb',
     ad: 'Tibb papağı',
     zona: 'bas_ustu',
-    bitisOlcu: 0.46,
-    ofsetX: -0.05,
-    ofsetY: -0.03,
-    bitisBucaq: -32,
+    bitisOlcu: 0.66,
+    ofsetX: 0.06,
+    ofsetY: 0.09,
+    bitisBucaq: -45,
     qiymet: 2,
     sira: 7,
     sekil: 'images/hediyye/tibb.webp',
@@ -55,10 +58,10 @@ export const HEDIYYE_KATALOQ = [
     id: 'oglanbantik',
     ad: 'Oğlan bantiki',
     zona: 'bas_ustu',
-    bitisOlcu: 0.44,
-    ofsetX: -0.06,
-    ofsetY: -0.02,
-    bitisBucaq: -32,
+    bitisOlcu: 0.67,
+    ofsetX: 0.047,
+    ofsetY: 0.058,
+    bitisBucaq: -45,
     qiymet: 2,
     sira: 10,
     sekil: 'images/hediyye/oglanbantik.webp',
@@ -69,10 +72,10 @@ export const HEDIYYE_KATALOQ = [
     id: 'qizbantik',
     ad: 'Qız bantiki',
     zona: 'bas_ustu',
-    bitisOlcu: 0.44,
-    ofsetX: -0.06,
-    ofsetY: -0.02,
-    bitisBucaq: -32,
+    bitisOlcu: 0.62,
+    ofsetX: 0.045,
+    ofsetY: 0.04,
+    bitisBucaq: -45,
     qiymet: 2,
     sira: 11,
     sekil: 'images/hediyye/qizbantik.webp',
