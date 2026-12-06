@@ -99,9 +99,10 @@ export const HEDIYYE_KATALOQ = [
     id: 'joker',
     ad: 'Joker papağı',
     zona: 'bas_ustu',
-    bitisOlcu: 0.78,
-    ofsetX: 0.08,
-    ofsetY: 0.12,
+    bitisOlcu: 0.72,
+    ofsetX: 0.05,
+    ofsetY: 0.06,
+    bitisBucaq: -45,
     qiymet: 2,
     sira: 13,
     sekil: 'images/hediyye/joker.webp',
@@ -411,6 +412,21 @@ export const HEDIYYE_KATALOQ = [
     ucanSekil: 'images/hediyye/skeletuzuk.webp',
     sesAt: 'sesler/uzuk.mp3',
     sesDus: 'sesler/uzuk_dusme.mp3'
+  },
+  {
+    id: 'kofe1',
+    ad: 'Kofe 1',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.56,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 23,
+    sekil: 'images/hediyye/kofe1.webp',
+    bosSekil: 'images/hediyye/kofe1_bos.webp',
+    ucanSekil: 'images/hediyye/kofe1.webp',
+    sesAt: 'sesler/kofe_getme.mp3',
+    sesDus: 'sesler/kofe_dusme.mp3'
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
