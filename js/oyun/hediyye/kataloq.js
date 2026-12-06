@@ -300,6 +300,21 @@ export const HEDIYYE_KATALOQ = [
     sesAt: 'sesler/telefon.mp3',
     sesDus: 'sesler/telefon_dusme.mp3'
   },
+  {
+    id: 'kola',
+    ad: 'Kola',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.62,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 17,
+    sekil: 'images/hediyye/kola.webp',
+    bosSekil: 'images/hediyye/kola_bos.webp',
+    ucanSekil: 'images/hediyye/kola.webp',
+    sesAt: 'sesler/kola.mp3',
+    sesDus: 'sesler/kola_dusme.mp3'
+  },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
   {
