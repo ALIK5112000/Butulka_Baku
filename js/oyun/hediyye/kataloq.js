@@ -82,6 +82,19 @@ export const HEDIYYE_KATALOQ = [
     sesAt: 'sesler/qizbantik.mp3',
     sesDus: 'sesler/qizbantik_dusme.mp3'
   },
+  {
+    id: 'vetranpapaq',
+    ad: 'Veteran papağı',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.78,
+    ofsetX: 0.08,
+    ofsetY: 0.12,
+    qiymet: 2,
+    sira: 12,
+    sekil: 'images/hediyye/vetranpapaq.webp',
+    sesAt: 'sesler/vetranpapaq.mp3',
+    sesDus: 'sesler/vetranpapaq_dusme.mp3'
+  },
 
   // ==================== 2. KƏNAR ALT / İÇKİLƏR VƏ TİPİNDƏ OLANLAR ====================
   {
@@ -272,6 +285,20 @@ export const HEDIYYE_KATALOQ = [
     ucanSekil: 'images/hediyye/guldan.webp',
     sesAt: 'sesler/guldan.mp3',
     sesDus: 'sesler/guldan_dusme.mp3'
+  },
+  {
+    id: 'telefon',
+    ad: 'Telefon',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.60,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 16,
+    sekil: 'images/hediyye/telefon.webp',
+    ucanSekil: 'images/hediyye/telefon.webp',
+    sesAt: 'sesler/telefon.mp3',
+    sesDus: 'sesler/telefon_dusme.mp3'
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
