@@ -47,6 +47,19 @@ export const HEDIYYE_KATALOQ = [
     sesAt: 'sesler/kapitan.mp3',
     sesDus: 'sesler/kapitan_dusme.mp3'
   },
+  {
+    id: 'oglanbantik',
+    ad: 'Oğlan bantiki',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.42,
+    ofsetX: -0.14,
+    ofsetY: 0.16,
+    qiymet: 1,
+    sira: 10,
+    sekil: 'images/hediyye/oglanbantik.webp',
+    sesAt: 'sesler/oglanbantik.mp3',
+    sesDus: 'sesler/oglanbantik_dusme.mp3'
+  },
 
   // ==================== 2. KƏNAR ALT / İÇKİLƏR VƏ TİPİNDƏ OLANLAR ====================
   {
@@ -240,6 +253,18 @@ export const HEDIYYE_KATALOQ = [
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
+  {
+    id: 'qizbantik',
+    ad: 'Qız bantiki',
+    zona: 'sekil_ustu',
+    tip: 'duz',
+    qiymet: 1,
+    sira: 3,
+    olcu: 0.36,
+    sekil: 'images/hediyye/qizbantik.webp',
+    sesAt: 'sesler/qizbantik.mp3',
+    sesDus: 'sesler/qizbantik_dusme.mp3'
+  },
   {
     id: 'pomidor',
     ad: 'Pomidor',
