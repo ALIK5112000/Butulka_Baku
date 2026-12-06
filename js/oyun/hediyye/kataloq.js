@@ -95,6 +95,32 @@ export const HEDIYYE_KATALOQ = [
     sesAt: 'sesler/vetranpapaq.mp3',
     sesDus: 'sesler/vetranpapaq_dusme.mp3'
   },
+  {
+    id: 'joker',
+    ad: 'Joker papağı',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.78,
+    ofsetX: 0.08,
+    ofsetY: 0.12,
+    qiymet: 2,
+    sira: 13,
+    sekil: 'images/hediyye/joker.webp',
+    sesAt: 'sesler/joker.mp3',
+    sesDus: 'sesler/joker_dusme.mp3'
+  },
+  {
+    id: 'denizpapaq',
+    ad: 'Dəniz papağı',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.80,
+    ofsetX: 0.08,
+    ofsetY: 0.12,
+    qiymet: 2,
+    sira: 14,
+    sekil: 'images/hediyye/denizpapaq.webp',
+    sesAt: 'sesler/denizpapaq.mp3',
+    sesDus: 'sesler/denizpapaq_dusme.mp3'
+  },
 
   // ==================== 2. KƏNAR ALT / İÇKİLƏR VƏ TİPİNDƏ OLANLAR ====================
   {
@@ -314,6 +340,21 @@ export const HEDIYYE_KATALOQ = [
     ucanSekil: 'images/hediyye/kola.webp',
     sesAt: 'sesler/kola.mp3',
     sesDus: 'sesler/kola_dusme.mp3'
+  },
+  {
+    id: 'qazlisu',
+    ad: 'Qazlı su',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.56,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 18,
+    sekil: 'images/hediyye/qazlisu.webp',
+    bosSekil: 'images/hediyye/qazlisu_bos.webp',
+    ucanSekil: 'images/hediyye/qazlisu.webp',
+    sesAt: 'sesler/qazlisu.mp3',
+    sesDus: 'sesler/qazlisu_dusme.mp3'
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
