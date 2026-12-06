@@ -27,7 +27,7 @@ let paketSaygaci = 0;
 const serverVaxt = () => Date.now() + serverOfset;
 onValue(ref(rtdb, '.info/serverTimeOffset'), (s) => { serverOfset = Number(s.val()) || 0; });
 
-/* ==================== AÇIQ PƏNCƏRƏ YOXLAMASI (BÜTÜN PƏNCƏRƏLƏR) ==================== */
+/* ==================== AÇIQ PƏNCƏRƏ YOXLAMASI ==================== */
 let _pcSon = 0, _pcNetice = false;
 function herHansiPencereAciqdirmi() {
   const n = performance.now();
@@ -311,7 +311,7 @@ function urekEmeliyyat(gonderenUid, alanUid, cixan, gelen) {
   return netice;
 }
 
-/* ==================== ZONA 1: BAŞ ÜSTÜ (Tac, Papaq və s.) ==================== */
+/* ==================== ZONA 1: BAŞ ÜSTÜ (Tac, Papaq, Bantik və s.) ==================== */
 const BasUstu = (() => {
   const REF_W = 1080, AV_REF = 180;
   const KF = [
@@ -331,20 +331,29 @@ const BasUstu = (() => {
   function qurCanvas() {
     if (canvas) return;
     canvas = document.createElement('canvas');
-    canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:65';
+    canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:75';
     document.body.appendChild(canvas);
     ctx = canvas.getContext('2d');
-    const olcu = () => { dpr = devicePixelRatio || 1; canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; };
+    const olcu = () => {
+      dpr = devicePixelRatio || 1;
+      canvas.width = Math.max(1, innerWidth * dpr);
+      canvas.height = Math.max(1, innerHeight * dpr);
+    };
     olcu();
     addEventListener('resize', olcu);
   }
 
   function sekilAl(src) {
+    if (!src) return null;
     if (!imgKesh[src]) {
       const im = new Image();
       im.onload = () => { im._ok = true; };
+      im.onerror = () => { im._ok = false; };
       im.src = src;
+      if (im.complete && im.naturalWidth > 0) im._ok = true;
       imgKesh[src] = im;
+    } else if (imgKesh[src].complete && imgKesh[src].naturalWidth > 0) {
+      imgKesh[src]._ok = true;
     }
     return imgKesh[src];
   }
@@ -382,14 +391,15 @@ const BasUstu = (() => {
   }
 
   function ciz(h, dt) {
-    const k = h.k, t = h.t, T = 4.95;
-    const minAv = 20;
+    const k = Math.max(0.35, innerWidth / REF_W);
+    const t = h.t, T = 4.95;
+    const minAv = 16;
     const kimeEl = avatarTap(h.uid);
 
     if (kimeEl && gorunur(kimeEl)) {
       if (h.kimeEl !== kimeEl) { h.kimeEl = kimeEl; h.snap = true; }
       const br = kimeEl.getBoundingClientRect();
-      if (br.width >= minAv) {
+      if (br.width >= minAv && br.height >= minAv) {
         h.av = br.width;
         h.ex = br.left + (h.cfg.ofsetX ?? -0.021) * h.av;
         h.ey = br.top  + (h.cfg.ofsetY ?? -0.018) * h.av;
@@ -397,7 +407,7 @@ const BasUstu = (() => {
       }
     } else if (!document.querySelector(`.yer.dolu[data-uid="${h.uid}"]`) && !document.querySelector(`.orta[data-uid="${h.uid}"]`)) {
       h.yok += dt;
-      if (h.yok > 0.6) { h.olu = true; return; }
+      if (h.yok > 1.2) { h.olu = true; return; }
     }
 
     if (!h.s1 && t >= 0.20) { h.s1 = true; sesCal(h.cfg.sesAt); }
@@ -413,7 +423,7 @@ const BasUstu = (() => {
     if (qeyd) {
       x = lerp(h.sx, h.ex, qeyd[1]);
       y = lerp(h.sy, h.ey, qeyd[1]);
-      w = qeyd[2] * k * lerp(1, (bitisOlcu * h.av) / (KF[KF.length - 1][2] * k), qeyd[1]);
+      w = qeyd[2] * k * lerp(1, (bitisOlcu * h.av) / Math.max(1, KF[KF.length - 1][2] * k), qeyd[1]);
       rot = lerp(qeyd[3], bitisBucaq, qeyd[1] * qeyd[1]);
       h.emitAcc += dt * 30;
       while (h.emitAcc >= 1) { h.emitAcc--; dogur(h, x, y, k, 14, 34, 1.2, 2 * k); }
@@ -448,8 +458,8 @@ const BasUstu = (() => {
     }
 
     const im = sekilAl(h.cfg.ucanSekil || h.cfg.sekil);
-    if (im._ok && alpha > 0) {
-      const hh = w * im.height / im.width;
+    if (im && im._ok && im.naturalWidth > 0 && alpha > 0) {
+      const hh = w * im.naturalHeight / im.naturalWidth;
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(x, y); ctx.rotate(rot * Math.PI / 180);
@@ -459,6 +469,7 @@ const BasUstu = (() => {
   }
 
   function dongu(now) {
+    if (!canvas || !ctx) { raf = 0; return; }
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, innerWidth, innerHeight);
@@ -474,12 +485,12 @@ const BasUstu = (() => {
   function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
     qurCanvas();
     sekilAl(cfg.ucanSekil || cfg.sekil);
-    const k = innerWidth / REF_W;
+    const k = Math.max(0.35, innerWidth / REF_W);
     const aEl = avatarTap(kimdenUid);
     const bEl = avatarTap(kimeUid);
-    const a = aEl ? aEl.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight * 0.6, width: 0, height: 0 };
-    const b = bEl ? bEl.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: AV_REF * k, height: AV_REF * k };
-    const aw = b.width >= 20 ? b.width : AV_REF * k;
+    const a = (aEl && gorunur(aEl)) ? aEl.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight * 0.6, width: 0, height: 0 };
+    const b = (bEl && gorunur(bEl)) ? bEl.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight * 0.4, width: AV_REF * k, height: AV_REF * k };
+    const aw = b.width >= 16 ? b.width : AV_REF * k;
     const t0 = opts.oturmus ? 5.8 : (opts.baslangic || 0);
 
     aktiv.forEach((o) => {
@@ -517,7 +528,7 @@ const BasUstu = (() => {
   return { oynat, temizleUid, temizleHamisi };
 })();
 
-/* ==================== ZONA 2: ŞƏKİL ÜSTÜ (Öpüş, Gül, Pomidor, Çiyələk və s.) ==================== */
+/* ==================== ZONA 2: ŞƏKİL ÜSTÜ ==================== */
 const SekilUstu = (() => {
   const qonmuslar = [];
   let izleRaf = 0;
@@ -660,7 +671,9 @@ const SekilUstu = (() => {
     const baslangicMs = (opts.baslangic || 0) * 1000;
 
     const gElAnlik = avatarTap(kimdenUid);
-    const sabitBaslangic = gElAnlik ? merkez(gElAnlik) : { x: innerWidth * 0.85, y: innerHeight * 0.4, w: 60, h: 60 };
+    const sabitBaslangic = (gElAnlik && gorunur(gElAnlik))
+      ? merkez(gElAnlik)
+      : { x: innerWidth * 0.85, y: innerHeight * 0.4, w: 60, h: 60 };
 
     sekilOlcu(ucanSrc, (mUcan) => {
       sekilOlcu(qonmusSrc, (mQon) => {
@@ -673,7 +686,7 @@ const SekilUstu = (() => {
             el.style.top = Y + 'px';
             el.style.transform = `translate(-50%,-50%) rotate(${aci}deg)`;
           } else {
-            const k = Math.sqrt(sahe * fotoEn * fotoEn / (m.dolu * m.nw * m.nh));
+            const k = Math.sqrt(sahe * fotoEn * fotoEn / Math.max(0.01, m.dolu * m.nw * m.nh));
             const w = m.nw * k, h = m.nh * k;
             const gx = m.gx * w, gy = m.gy * h;
             el.style.width = w + 'px';
@@ -695,7 +708,7 @@ const SekilUstu = (() => {
           yer.dataset.hediyyeId = cfg.id;
           yer.setAttribute('data-yapisan-uid', alanUid);
           yer.style.cssText =
-            `position:fixed;left:0;top:0;pointer-events:none;z-index:${tip === 'opus' ? 55 : 45};` +
+            `position:fixed;left:0;top:0;pointer-events:none;z-index:${tip === 'opus' ? 65 : 55};` +
             `max-width:none;max-height:none;margin:0;opacity:1;`;
 
           const ezikCarp = cfg.ezikOlcek || 1;
@@ -735,7 +748,7 @@ const SekilUstu = (() => {
         img.dataset.hediyyeId = cfg.id;
         img.setAttribute('data-yapisan-uid', alanUid);
         img.style.cssText =
-          'position:fixed;left:0;top:0;z-index:65;pointer-events:none;will-change:transform,opacity;' +
+          'position:fixed;left:0;top:0;z-index:75;pointer-events:none;will-change:transform,opacity;' +
           'max-width:none;max-height:none;margin:0;opacity:1;';
         if (herHansiPencereAciqdirmi()) img.style.visibility = 'hidden';
         document.body.appendChild(img);
@@ -748,7 +761,9 @@ const SekilUstu = (() => {
         }
 
         let t0 = null;
-        let sonHr = ilkHedef && ilkHedef.getBoundingClientRect ? ilkHedef.getBoundingClientRect() : null;
+        let sonHr = (ilkHedef && ilkHedef !== document.body && gorunur(ilkHedef) && ilkHedef.getBoundingClientRect)
+          ? ilkHedef.getBoundingClientRect()
+          : { left: innerWidth * 0.5 - 45, top: innerHeight * 0.4 - 45, width: 90, height: 90 };
 
         const kadr = (ts) => {
           if (!img.isConnected) return;
@@ -767,16 +782,8 @@ const SekilUstu = (() => {
           const hEl = avatarTap(alanUid);
           if (hEl && gorunur(hEl)) {
             sonHr = hEl.getBoundingClientRect();
-            img.style.visibility = 'visible';
-          } else if (!sonHr) {
-            img.style.visibility = 'hidden';
           }
-
-          if (!sonHr) {
-            if (tau < 1) return requestAnimationFrame(kadr);
-            if (img.parentNode) img.parentNode.removeChild(img);
-            return;
-          }
+          img.style.visibility = 'visible';
 
           const hx = sonHr.left + sonHr.width * rx;
           const hy = sonHr.top + sonHr.height * ry;
@@ -816,7 +823,7 @@ const SekilUstu = (() => {
   return { oynat, solsun, temizleUid, temizleHamisi };
 })();
 
-/* ==================== ZONA 3: KƏNAR ALT / İÇKİLƏR (Kokteyl, Viski, Süd, Şərab, Kofe, Çay) ==================== */
+/* ==================== ZONA 3: KƏNAR ALT / İÇKİLƏR ==================== */
 const KenarAlt = (() => {
   const qalan = {};
   const UREK_SVG =
@@ -834,8 +841,7 @@ const KenarAlt = (() => {
 
   function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
     const alanUid = String(kimeUid);
-    const ilkHedef = avatarTap(alanUid);
-    if (!ilkHedef) return;
+    const ilkHedef = avatarTap(alanUid) || document.body;
 
     const now = performance.now();
     const dolmaVar = cfg.effekt === 'dolma' && !!cfg.bosSekil;
@@ -843,7 +849,7 @@ const KenarAlt = (() => {
 
     const wrap = document.createElement('div');
     wrap.dataset.hediyyeId = cfg.id;
-    wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:65;pointer-events:none;visibility:hidden;';
+    wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:75;pointer-events:none;visibility:hidden;';
 
     const img = document.createElement('img');
     img.src = ucanSrc;
@@ -877,7 +883,9 @@ const KenarAlt = (() => {
 
     let t0 = null, enmeOldu = opts.oturmus || false;
     yeniSp.endi = enmeOldu;
-    let sonAr = gorunur(ilkHedef) ? ilkHedef.getBoundingClientRect() : null;
+    let sonAr = (ilkHedef && ilkHedef !== document.body && gorunur(ilkHedef))
+      ? ilkHedef.getBoundingClientRect()
+      : { left: innerWidth * 0.5 - 45, top: innerHeight * 0.4 - 45, width: 90, height: 90 };
 
     const bitir = () => {
       yeniSp.olu = true;
@@ -894,10 +902,6 @@ const KenarAlt = (() => {
       if (t0 === null) t0 = ts - baslangicMs;
       const ms = ts - t0;
 
-      if (!document.querySelector(`.yer.dolu[data-uid="${alanUid}"]`) && !document.querySelector(`.orta[data-uid="${alanUid}"]`)) {
-        return bitir();
-      }
-
       if (herHansiPencereAciqdirmi()) {
         wrap.style.visibility = 'hidden';
         if (yeniSp.urek) yeniSp.urek.el.style.visibility = 'hidden';
@@ -913,10 +917,6 @@ const KenarAlt = (() => {
       const a = avatarTap(alanUid);
       if (a && gorunur(a)) {
         sonAr = a.getBoundingClientRect();
-      } else if (!sonAr) {
-        wrap.style.visibility = 'hidden';
-        if (yeniSp.urek) yeniSp.urek.el.style.visibility = 'hidden';
-        return requestAnimationFrame(kadr);
       }
 
       const avW = sonAr.width;
@@ -981,7 +981,7 @@ const KenarAlt = (() => {
           const he = document.createElement('div');
           he.dataset.hediyyeId = cfg.id;
           he.innerHTML = UREK_SVG;
-          he.style.cssText = 'position:fixed;left:0;top:0;z-index:70;pointer-events:none;';
+          he.style.cssText = 'position:fixed;left:0;top:0;z-index:80;pointer-events:none;';
           document.body.appendChild(he);
           yeniSp.urek = { el: he, t0: ts };
         }
@@ -1078,8 +1078,6 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
           set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/basUstu`), {
             id: cfg.id, paketId, kimden: gonderenUid || '', vaxt: serverTimestamp()
           }).catch(() => {});
-        }
-        if (!lokal) {
           urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
             if (!ok) {
               dayandi = true;
@@ -1097,8 +1095,6 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
           set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/kenarAlt`), {
             id: cfg.id, paketId, kimden: gonderenUid || '', vaxt: serverTimestamp()
           }).catch(() => {});
-        }
-        if (!lokal) {
           urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
             if (!ok) {
               dayandi = true;
@@ -1136,7 +1132,7 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
   return Promise.resolve();
 }
 
-/* -------------------- Oturacaq İzləməsi (Yalnız masadan çıxanda təmizləmə) -------------------- */
+/* -------------------- Oturacaq İzləməsi -------------------- */
 onValue(ref(rtdb, OTUR_YOL), (snap) => {
   const oturacaqlar = snap.val() || {};
   const yeniOturmus = new Set();
