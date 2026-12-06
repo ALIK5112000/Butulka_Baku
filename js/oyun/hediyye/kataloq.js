@@ -356,6 +356,62 @@ export const HEDIYYE_KATALOQ = [
     sesAt: 'sesler/qazlisu.mp3',
     sesDus: 'sesler/qazlisu_dusme.mp3'
   },
+  {
+    id: 'oglanuzuk',
+    ad: 'Oğlan üzüyü',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.60,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 19,
+    sekil: 'images/hediyye/oglanuzuk.webp',
+    ucanSekil: 'images/hediyye/oglanuzuk.webp',
+    sesAt: 'sesler/uzuk.mp3',
+    sesDus: 'sesler/uzuk_dusme.mp3'
+  },
+  {
+    id: 'qizuzuk',
+    ad: 'Qız üzüyü',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.60,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 20,
+    sekil: 'images/hediyye/qizuzuk.webp',
+    ucanSekil: 'images/hediyye/qizuzuk.webp',
+    sesAt: 'sesler/uzuk.mp3',
+    sesDus: 'sesler/uzuk_dusme.mp3'
+  },
+  {
+    id: 'urekuzuk',
+    ad: 'Ürək üzük',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.60,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 21,
+    sekil: 'images/hediyye/urekuzuk.webp',
+    ucanSekil: 'images/hediyye/urekuzuk.webp',
+    sesAt: 'sesler/uzuk.mp3',
+    sesDus: 'sesler/uzuk_dusme.mp3'
+  },
+  {
+    id: 'skeletuzuk',
+    ad: 'Skelet üzük',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.60,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 22,
+    sekil: 'images/hediyye/skeletuzuk.webp',
+    ucanSekil: 'images/hediyye/skeletuzuk.webp',
+    sesAt: 'sesler/uzuk.mp3',
+    sesDus: 'sesler/uzuk_dusme.mp3'
+  },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
   {
