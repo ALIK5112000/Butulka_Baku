@@ -52,16 +52,17 @@ function _pencereHesabla() {
     if (el.classList.contains('yer') || el.classList.contains('orta') || el.classList.contains('foto')) continue;
 
     const cs = getComputedStyle(el);
-    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.05) continue;
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.15) continue;
+    if (cs.pointerEvents === 'none') continue;
 
     const pos = cs.position;
     if (pos !== 'fixed' && pos !== 'absolute' && pos !== 'sticky') continue;
 
     const r = el.getBoundingClientRect();
     const z = parseInt(cs.zIndex, 10) || 0;
-    const ekranOrtusu = (r.width >= innerWidth * 0.45 && r.height >= innerHeight * 0.35);
+    const ekranOrtusu = (r.width >= innerWidth * 0.65 && r.height >= innerHeight * 0.50);
 
-    if (z >= 50 && ekranOrtusu) {
+    if (z >= 100 && ekranOrtusu) {
       return true;
     }
   }
@@ -330,7 +331,7 @@ const BasUstu = (() => {
   function qurCanvas() {
     if (canvas) return;
     canvas = document.createElement('canvas');
-    canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:55';
+    canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:65';
     document.body.appendChild(canvas);
     ctx = canvas.getContext('2d');
     const olcu = () => { dpr = devicePixelRatio || 1; canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; };
@@ -381,10 +382,8 @@ const BasUstu = (() => {
   }
 
   function ciz(h, dt) {
-    if (herHansiPencereAciqdirmi()) return;
-
     const k = h.k, t = h.t, T = 4.95;
-    const minAv = AV_REF * k * 0.65;
+    const minAv = 20;
     const kimeEl = avatarTap(h.uid);
 
     if (kimeEl && gorunur(kimeEl)) {
@@ -396,13 +395,15 @@ const BasUstu = (() => {
         h.ey = br.top  + (h.cfg.ofsetY ?? -0.018) * h.av;
         h.yok = 0;
       }
-    } else if (!document.querySelector(`.yer.dolu[data-uid="${h.uid}"]`)) {
+    } else if (!document.querySelector(`.yer.dolu[data-uid="${h.uid}"]`) && !document.querySelector(`.orta[data-uid="${h.uid}"]`)) {
       h.yok += dt;
-      if (h.yok > 0.4) { h.olu = true; return; }
+      if (h.yok > 0.6) { h.olu = true; return; }
     }
 
     if (!h.s1 && t >= 0.20) { h.s1 = true; sesCal(h.cfg.sesAt); }
     if (!h.s2 && t >= 5.10) { h.s2 = true; sesCal(h.cfg.sesDus); }
+
+    if (herHansiPencereAciqdirmi()) return;
 
     let x, y, w, rot, alpha = 1;
     const qeyd = t < T ? numune(t) : null;
@@ -461,12 +462,10 @@ const BasUstu = (() => {
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, innerWidth, innerHeight);
-    if (!herHansiPencereAciqdirmi()) {
-      for (let i = aktiv.length - 1; i >= 0; i--) {
-        aktiv[i].t += dt;
-        ciz(aktiv[i], dt);
-        if (aktiv[i].olu) aktiv.splice(i, 1);
-      }
+    for (let i = aktiv.length - 1; i >= 0; i--) {
+      aktiv[i].t += dt;
+      ciz(aktiv[i], dt);
+      if (aktiv[i].olu) aktiv.splice(i, 1);
     }
     raf = aktiv.length ? requestAnimationFrame(dongu) : 0;
     if (!raf) ctx.clearRect(0, 0, innerWidth, innerHeight);
@@ -479,8 +478,8 @@ const BasUstu = (() => {
     const aEl = avatarTap(kimdenUid);
     const bEl = avatarTap(kimeUid);
     const a = aEl ? aEl.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight * 0.6, width: 0, height: 0 };
-    const b = bEl ? bEl.getBoundingClientRect() : { left: 0, top: 0, width: AV_REF * k, height: AV_REF * k };
-    const aw = b.width >= AV_REF * k * 0.65 ? b.width : AV_REF * k;
+    const b = bEl ? bEl.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: AV_REF * k, height: AV_REF * k };
+    const aw = b.width >= 20 ? b.width : AV_REF * k;
     const t0 = opts.oturmus ? 5.8 : (opts.baslangic || 0);
 
     aktiv.forEach((o) => {
@@ -528,7 +527,6 @@ const SekilUstu = (() => {
   function izleDongu() {
     const pencereAciq = herHansiPencereAciqdirmi();
     const yaz = [];
-    // 1-ci mərhələ: yalnız oxu
     for (let i = qonmuslar.length - 1; i >= 0; i--) {
       const it = qonmuslar[i];
       if (!it.el || !it.el.isConnected) { qonmuslar.splice(i, 1); continue; }
@@ -537,7 +535,6 @@ const SekilUstu = (() => {
       if (!hedefEl || !gorunur(hedefEl)) { yaz.push([it, null]); continue; }
       yaz.push([it, hedefEl.getBoundingClientRect()]);
     }
-    // 2-ci mərhələ: yalnız yaz
     for (let j = 0; j < yaz.length; j++) {
       const it = yaz[j][0], r = yaz[j][1];
       if (!r) { it.el.style.visibility = 'hidden'; continue; }
@@ -738,7 +735,7 @@ const SekilUstu = (() => {
         img.dataset.hediyyeId = cfg.id;
         img.setAttribute('data-yapisan-uid', alanUid);
         img.style.cssText =
-          'position:fixed;left:0;top:0;z-index:60;pointer-events:none;will-change:transform,opacity;' +
+          'position:fixed;left:0;top:0;z-index:65;pointer-events:none;will-change:transform,opacity;' +
           'max-width:none;max-height:none;margin:0;opacity:1;';
         if (herHansiPencereAciqdirmi()) img.style.visibility = 'hidden';
         document.body.appendChild(img);
@@ -846,7 +843,7 @@ const KenarAlt = (() => {
 
     const wrap = document.createElement('div');
     wrap.dataset.hediyyeId = cfg.id;
-    wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:60;pointer-events:none;visibility:hidden;';
+    wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:65;pointer-events:none;visibility:hidden;';
 
     const img = document.createElement('img');
     img.src = ucanSrc;
@@ -866,7 +863,6 @@ const KenarAlt = (() => {
     wrap.appendChild(img);
     document.body.appendChild(wrap);
 
-    // endi = içki artıq çatıb (qonub). Uçan içkilər solmur, yalnız qonanlar solur.
     const yeniSp = { el: wrap, sol0: null, urek: null, olu: false, endi: false };
     (qalan[alanUid] || []).forEach((sp) => {
       if (sp.sol0 === null && sp.endi) sp.sol0 = now;
@@ -976,7 +972,6 @@ const KenarAlt = (() => {
       if (!enmeOldu && ms >= 4900) {
         enmeOldu = true;
         yeniSp.endi = true;
-        // Özündən sonra yeni içki atılıbsa, çatan kimi solmağa başlasın
         const lst = qalan[alanUid] || [];
         if (yeniSp.sol0 === null && lst.indexOf(yeniSp) < lst.length - 1) {
           yeniSp.sol0 = ts;
@@ -986,7 +981,7 @@ const KenarAlt = (() => {
           const he = document.createElement('div');
           he.dataset.hediyyeId = cfg.id;
           he.innerHTML = UREK_SVG;
-          he.style.cssText = 'position:fixed;left:0;top:0;z-index:65;pointer-events:none;';
+          he.style.cssText = 'position:fixed;left:0;top:0;z-index:70;pointer-events:none;';
           document.body.appendChild(he);
           yeniSp.urek = { el: he, t0: ts };
         }
@@ -1302,4 +1297,4 @@ if (typeof window.HediyyeElaveEt === 'function') {
       clearInterval(iv);
     } else if (++cehd > 50) clearInterval(iv);
   }, 200);
-        }
+}
