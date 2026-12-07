@@ -122,6 +122,58 @@ export const HEDIYYE_KATALOQ = [
     sesAt: 'sesler/denizpapaq.mp3',
     sesDus: 'sesler/denizpapaq_dusme.mp3'
   },
+  {
+    id: 'sombrero',
+    ad: 'Sombrero',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.80,
+    ofsetX: 0.08,
+    ofsetY: 0.12,
+    qiymet: 2,
+    sira: 15,
+    sekil: 'images/hediyye/sombrero.webp',
+    sesAt: 'sesler/sombrero.mp3',
+    sesDus: 'sesler/sombrero_dusme.mp3'
+  },
+  {
+    id: 'viking',
+    ad: 'Vikinq papağı',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.80,
+    ofsetX: 0.08,
+    ofsetY: 0.12,
+    qiymet: 2,
+    sira: 16,
+    sekil: 'images/hediyye/viking.webp',
+    sesAt: 'sesler/viking.mp3',
+    sesDus: 'sesler/viking_dusme.mp3'
+  },
+  {
+    id: 'kepka',
+    ad: 'Kepka',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.78,
+    ofsetX: 0.08,
+    ofsetY: 0.12,
+    qiymet: 2,
+    sira: 17,
+    sekil: 'images/hediyye/kepka.webp',
+    sesAt: 'sesler/kepka.mp3',
+    sesDus: 'sesler/kepka_dusme.mp3'
+  },
+  {
+    id: 'pirat',
+    ad: 'Pirat papağı',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.80,
+    ofsetX: 0.08,
+    ofsetY: 0.12,
+    qiymet: 2,
+    sira: 18,
+    sekil: 'images/hediyye/pirat.webp',
+    sesAt: 'sesler/pirat.mp3',
+    sesDus: 'sesler/pirat_dusme.mp3'
+  },
 
   // ==================== 2. KƏNAR ALT / İÇKİLƏR VƏ TİPİNDƏ OLANLAR ====================
   {
@@ -427,6 +479,51 @@ export const HEDIYYE_KATALOQ = [
     ucanSekil: 'images/hediyye/kofe1.webp',
     sesAt: 'sesler/kofe_getme.mp3',
     sesDus: 'sesler/kofe_dusme.mp3'
+  },
+  {
+    id: 'mojito',
+    ad: 'Mojito',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.62,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 24,
+    sekil: 'images/hediyye/mojito.webp',
+    bosSekil: 'images/hediyye/mojito_bos.webp',
+    ucanSekil: 'images/hediyye/mojito.webp',
+    sesAt: 'sesler/mojito.mp3',
+    sesDus: 'sesler/mojito_dusme.mp3'
+  },
+  {
+    id: 'goysu',
+    ad: 'Göy su',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.62,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 25,
+    sekil: 'images/hediyye/goysu.webp',
+    bosSekil: 'images/hediyye/goysu_bos.webp',
+    ucanSekil: 'images/hediyye/goysu.webp',
+    sesAt: 'sesler/goysu.mp3',
+    sesDus: 'sesler/goysu_dusme.mp3'
+  },
+  {
+    id: 'terxun',
+    ad: 'Tərxun',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.62,
+    qiymet: 1,
+    urekBonus: 0,
+    sira: 26,
+    sekil: 'images/hediyye/terxun.webp',
+    bosSekil: 'images/hediyye/terxun_bos.webp',
+    ucanSekil: 'images/hediyye/terxun.webp',
+    sesAt: 'sesler/terxun.mp3',
+    sesDus: 'sesler/terxun_dusme.mp3'
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
