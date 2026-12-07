@@ -49,7 +49,10 @@ export const HEDIYYE_NOMRELERI = {
   pirat: 44,
   azebayraq: 45,
   turkbayraq: 46,
-  rusbayraq: 47
+  rusbayraq: 47,
+  azesu: 48,
+  turksu: 49,
+  russu: 50
 };
 
 const XAM_HEDIYYE_KATALOQ = [
@@ -583,6 +586,48 @@ const XAM_HEDIYYE_KATALOQ = [
     ucanSekil: 'images/hediyye/rusbayraq.webp',
     sesAt: 'sesler/bayraq.mp3',
     sesDus: 'sesler/bayraq_dusme.mp3'
+  },
+  {
+    id: 'azesu',
+    ad: 'Azərbaycan bayraqlı su',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.56,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/azesu.webp',
+    bosSekil: 'images/hediyye/bayraqsu_bos.webp',
+    ucanSekil: 'images/hediyye/azesu.webp',
+    sesAt: 'sesler/bayraqsu.mp3',
+    sesDus: 'sesler/bayraqsu_dusme.mp3'
+  },
+  {
+    id: 'turksu',
+    ad: 'Türk bayraqlı su',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.56,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/turksu.webp',
+    bosSekil: 'images/hediyye/bayraqsu_bos.webp',
+    ucanSekil: 'images/hediyye/turksu.webp',
+    sesAt: 'sesler/bayraqsu.mp3',
+    sesDus: 'sesler/bayraqsu_dusme.mp3'
+  },
+  {
+    id: 'russu',
+    ad: 'Rus bayraqlı su',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.56,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/russu.webp',
+    bosSekil: 'images/hediyye/bayraqsu_bos.webp',
+    ucanSekil: 'images/hediyye/russu.webp',
+    sesAt: 'sesler/bayraqsu.mp3',
+    sesDus: 'sesler/bayraqsu_dusme.mp3'
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
