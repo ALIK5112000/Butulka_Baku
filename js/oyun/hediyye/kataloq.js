@@ -241,7 +241,7 @@ const XAM_HEDIYYE_KATALOQ = [
     boy: 0.56,
     qiymet: 1,
     urekBonus: 0,
-    sekil: 'images/hediyye/viski_pencere.webp',
+    sekil: 'images/hediyye/viski.webp',
     bosSekil: 'images/hediyye/viski_bos.webp',
     ucanSekil: 'images/hediyye/viski.webp',
     sesAt: 'sesler/viski_ucus.mp3',
