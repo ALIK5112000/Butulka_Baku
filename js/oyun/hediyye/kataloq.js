@@ -63,7 +63,8 @@ export const HEDIYYE_NOMRELERI = {
   sultan: 58,
   mikrofon: 59,
   vudu: 60,
-  malina: 61
+  malina: 61,
+  biber: 62
 };
 
 const XAM_HEDIYYE_KATALOQ = [
@@ -735,6 +736,7 @@ const XAM_HEDIYYE_KATALOQ = [
     ad: 'Turşu bankası',
     zona: 'kenar_alt',
     effekt: 'azalma',
+    mayeYuxari: 0.24,
     boy: 0.62,
     qiymet: 1,
     urekBonus: 0,
@@ -760,7 +762,7 @@ const XAM_HEDIYYE_KATALOQ = [
     id: 'malina',
     ad: 'Moruq mürəbbəsi',
     zona: 'kenar_alt',
-    effekt: 'azalma',
+    effekt: 'duz',
     boy: 0.60,
     qiymet: 1,
     urekBonus: 0,
@@ -782,6 +784,20 @@ const XAM_HEDIYYE_KATALOQ = [
     ezikOlcek: 0.85,
     sesAt: 'sesler/tomato.mp3',
     sesDus: 'sesler/tomato_dusme.mp3'
+  },
+  {
+    id: 'biber',
+    ad: 'Acı bibər',
+    zona: 'sekil_ustu',
+    tip: 'firlanan',
+    effekt: 'alov',
+    qiymet: 1,
+    sonOlcek: 0.68,
+    sekil: 'images/hediyye/biber.webp',
+    ezikSekil: 'images/hediyye/biber_kabab.webp',
+    ezikOlcek: 0.78,
+    sesAt: 'sesler/biber.mp3',
+    sesDus: 'sesler/biber_dusme.mp3'
   },
   {
     id: 'gul',
