@@ -2,7 +2,7 @@
  *
  * Üç müstəqil zona:
  *   1. BasUstu   — baş üstü (tac, papaq, bantik və s.)       → canvas
- *   2. SekilUstu — şəkil üstü (uçan / düz / opus hədiyyələr) → DOM <img>
+ *   2. SekilUstu — şəkil üstü (uçan / düz / opus / iyne)    → DOM <img> / <div>
  *   3. KenarAlt  — kənar alt (içkilər, dolma/azalma effekti) → DOM <div>
  *
  * Bölmələr:
@@ -618,11 +618,87 @@ const SekilUstu = (() => {
   const QONMA_CEHD = 20;            // avatar görünməyibsə qonmanı neçə dəfə təkrarla
   const QONMA_ARALIQ_MS = 250;
 
+  /**
+   * Vudu kuklasına sonradan sancılan 3 iynənin konfiqurasiyası:
+   *   tx, ty   — kukla qutusu (w × h) üzərində ucun batdığı nöqtə (0..1)
+   *   ox, oy   — başlanğıcda havadan gəldiyi istiqamət (w, h payı ilə)
+   *   aci      — iynənin kukla üzərindəki bucağı (dərəcə)
+   *   reng1/2  — başlıq kürəciyinin parıltılı qradiyenti
+   *   gecikme  — neçənci ms-də uçmağa başlayır
+   */
+  const IYNELER = [
+    { tx: 0.36, ty: 0.44, ox: -0.62, oy: -0.26, aci: 26,  reng1: '#78d8ff', reng2: '#1565c0', gecikme: 60  }, // sol göy
+    { tx: 0.62, ty: 0.24, ox:  0.58, oy: -0.58, aci: 136, reng1: '#fff176', reng2: '#f57f17', gecikme: 220 }, // üst sarı
+    { tx: 0.66, ty: 0.46, ox:  0.66, oy: -0.18, aci: 162, reng1: '#ff8a80', reng2: '#c62828', gecikme: 380 }  // sağ qırmızı
+  ];
+
   const qonmuslar = [];
   const solmaPlanlari = {};
   let izleRaf = 0;
 
-  /** Şəkli (uçan və ya qonmuş) avatar üzərində yerləşdirir. */
+  function iyneSvg(reng1, reng2) {
+    const id = 'ig_' + Math.random().toString(36).slice(2, 7);
+    return (
+      '<svg viewBox="0 0 120 32" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" style="overflow:visible;display:block;">' +
+      `<defs><radialGradient id="${id}" cx="35%" cy="30%" r="70%">` +
+      `<stop offset="0%" stop-color="${reng1}"/><stop offset="100%" stop-color="${reng2}"/></radialGradient></defs>` +
+      '<polygon points="28,14.3 118,16 28,17.7" fill="#e5ecf2" stroke="#6c7a89" stroke-width="0.7"/>' +
+      '<line x1="30" y1="15.3" x2="112" y2="16" stroke="#ffffff" stroke-width="0.9" opacity="0.85"/>' +
+      `<circle cx="17" cy="16" r="13.5" fill="url(#${id})" stroke="rgba(0,0,0,0.32)" stroke-width="1"/>` +
+      '<ellipse cx="12.5" cy="11.5" rx="4.5" ry="3" transform="rotate(-25 12.5 11.5)" fill="#ffffff" opacity="0.65"/>' +
+      '</svg>'
+    );
+  }
+
+  /** Qonmuş Vudu kuklasının üzərinə 3 iynə əlavə edir (ya uçub batır, ya da dərhal oturmuş qoyulur). */
+  function iyneleriSanc(konteyner, w, h, oturmus) {
+    const iyneEn = Math.max(16, w * 0.56);
+    const iyneBoy = iyneEn * (32 / 120);
+
+    IYNELER.forEach((cfg) => {
+      const el = document.createElement('div');
+      el.innerHTML = iyneSvg(cfg.reng1, cfg.reng2);
+      el.style.cssText =
+        `position:absolute;width:${iyneEn}px;height:${iyneBoy}px;pointer-events:none;` +
+        'transform-origin:96% 50%;will-change:transform,opacity;';
+
+      const sonX = w * cfg.tx - iyneEn * 0.96;
+      const sonY = h * cfg.ty - iyneBoy * 0.50;
+
+      if (oturmus) {
+        el.style.opacity = '1';
+        el.style.transform = `translate(${sonX}px,${sonY}px) rotate(${cfg.aci}deg)`;
+        konteyner.appendChild(el);
+        return;
+      }
+
+      const basX = sonX + w * cfg.ox;
+      const basY = sonY + h * cfg.oy;
+      el.style.opacity = '0';
+      el.style.transform = `translate(${basX}px,${basY}px) rotate(${cfg.aci}deg)`;
+      konteyner.appendChild(el);
+
+      setTimeout(() => {
+        if (!el.isConnected) return;
+        const sure = 170;
+        let t0 = null;
+        const step = (ts) => {
+          if (!el.isConnected) return;
+          if (t0 === null) t0 = ts;
+          const u = clamp((ts - t0) / sure, 0, 1);
+          const e = 1 - Math.pow(1 - u, 3);
+          const cx = lerp(basX, sonX, e);
+          const cy = lerp(basY, sonY, e);
+          el.style.opacity = String(clamp(u * 3, 0, 1));
+          el.style.transform = `translate(${cx}px,${cy}px) rotate(${cfg.aci}deg)`;
+          if (u < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }, cfg.gecikme);
+    });
+  }
+
+  /** Şəkli (və ya iynəli konteyneri) avatar üzərində yerləşdirir. */
   function sekilYerlestir(el, tip, m, fotoEn, X, Y, aci, olcek, sahe) {
     if (tip === 'duz' || tip === 'opus') {
       el.style.width = `${fotoEn * olcek}px`;
@@ -630,7 +706,7 @@ const SekilUstu = (() => {
       el.style.left = `${X}px`;
       el.style.top = `${Y}px`;
       el.style.transform = `translate(-50%,-50%) rotate(${aci}deg)`;
-      return;
+      return { w: fotoEn * olcek, h: fotoEn * olcek };
     }
     const k = Math.sqrt(sahe * fotoEn * fotoEn / Math.max(0.01, m.dolu * m.nw * m.nh));
     const w = m.nw * k, h = m.nh * k;
@@ -639,6 +715,7 @@ const SekilUstu = (() => {
     el.style.height = `${h}px`;
     el.style.transformOrigin = `${gx}px ${gy}px`;
     el.style.transform = `translate(${X - gx}px,${Y - gy}px) rotate(${aci}deg) scale(${olcek})`;
+    return { w, h };
   }
 
   /* ---- Qonmuş hədiyyələrin avatarı izləməsi ---- */
@@ -753,6 +830,7 @@ const SekilUstu = (() => {
 
     const no = ++atilmaSayi;
     const tip = cfg.tip || 'firlanan';
+    const iyneEffekti = cfg.effekt === 'iyne';
     const sec = sekilSec(cfg, opts.sekil);
     const ucanSrc = sec.src;
     const qonmusSrc = cfg.ezikSekil || ucanSrc;
@@ -786,10 +864,22 @@ const SekilUstu = (() => {
             return;
           }
 
-          const yer = document.createElement('img');
-          yer.src = qonmusSrc;
-          yer.alt = '';
-          yer.draggable = false;
+          let yer;
+          if (iyneEffekti) {
+            yer = document.createElement('div');
+            const kuklaImg = document.createElement('img');
+            kuklaImg.src = qonmusSrc;
+            kuklaImg.alt = '';
+            kuklaImg.draggable = false;
+            kuklaImg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;';
+            yer.appendChild(kuklaImg);
+          } else {
+            yer = document.createElement('img');
+            yer.src = qonmusSrc;
+            yer.alt = '';
+            yer.draggable = false;
+          }
+
           yer.__no = no;
           yer.dataset.hediyyeId = cfg.id;
           yer.setAttribute('data-yapisan-uid', alanUid);
@@ -804,9 +894,14 @@ const SekilUstu = (() => {
             : (tip === 'duz' ? (cfg.olcu || 0.33) * 0.90 : (cfg.ezikSekil ? 1 : (cfg.sonOlcek || 0.70)));
 
           const pozisyon = (rect, X, Y) => sekilYerlestir(yer, tip, mQon, rect.width, X, Y, sonAci, qonOlcek, qonSahe);
-          pozisyon(r, r.left + r.width * rx, r.top + r.height * ry);
+          const olcu = pozisyon(r, r.left + r.width * rx, r.top + r.height * ry);
           if (herHansiPencereAciqdirmi()) yer.style.visibility = 'hidden';
           document.body.appendChild(yer);
+
+          if (iyneEffekti) {
+            iyneleriSanc(yer, olcu.w, olcu.h, !!opts.oturmus);
+          }
+
           izleElaveEt(yer, alanUid, rx, ry, pozisyon);
 
           if (solurmu) { tekSoldur(yer, 3.0); return; }
