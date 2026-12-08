@@ -3,7 +3,7 @@
  * Üç müstəqil zona:
  *   1. BasUstu   — baş üstü (tac, papaq, bantik və s.)       → canvas
  *   2. SekilUstu — şəkil üstü (uçan / düz / opus / iyne / alov) → DOM + canvas
- *   3. KenarAlt  — kənar alt (içkilər, dolma/azalma effekti) → DOM <div>
+ *   3. KenarAlt  — kənar alt (içkilər, dolma/azalma/tüstü effekti) → DOM + canvas
  */
 import { rtdb, fsdb } from '../../core/firebase.js';
 import { MASA_NOMRESI } from '../../core/config.js';
@@ -1086,6 +1086,85 @@ const KenarAlt = (() => {
     '<path d="M16 28C16 28 2 18.5 2 9.5C2 5 5.4 2 9.2 2C12 2 14.6 3.6 16 6C17.4 3.6 20 2 22.8 2C26.6 2 30 5 30 9.5C30 18.5 16 28 16 28Z" fill="url(#kuG)"/>' +
     '<ellipse cx="9.5" cy="8" rx="3" ry="2" fill="#fff" opacity=".35"/></svg>';
 
+  /* ---- Qəlyan tüstü buludları (canvas qatı) ---- */
+  let tustuCanvas = null, tustuCtx = null, tustuDpr = 1, tustuRaf = 0, tustuSon = 0;
+  const tustuZerreler = [];
+
+  function qurTustuCanvas() {
+    if (tustuCanvas) return;
+    tustuCanvas = document.createElement('canvas');
+    tustuCanvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:77';
+    document.body.appendChild(tustuCanvas);
+    tustuCtx = tustuCanvas.getContext('2d');
+    const olcu = () => {
+      tustuDpr = devicePixelRatio || 1;
+      tustuCanvas.width = Math.max(1, innerWidth * tustuDpr);
+      tustuCanvas.height = Math.max(1, innerHeight * tustuDpr);
+    };
+    olcu();
+    addEventListener('resize', olcu);
+  }
+
+  function tustuDongu(now) {
+    if (!tustuCanvas || !tustuCtx) { tustuRaf = 0; return; }
+    const dt = Math.min(0.05, Math.max(0.001, (now - tustuSon) / 1000));
+    tustuSon = now;
+    tustuCtx.setTransform(tustuDpr, 0, 0, tustuDpr, 0, 0);
+    tustuCtx.clearRect(0, 0, innerWidth, innerHeight);
+
+    const gizle = herHansiPencereAciqdirmi();
+    for (let i = tustuZerreler.length - 1; i >= 0; i--) {
+      const p = tustuZerreler[i];
+      p.t += dt;
+      if (p.t >= p.omur) { tustuZerreler.splice(i, 1); continue; }
+      const u = p.t / p.omur;
+
+      p.x += p.vx * dt + Math.sin(p.t * 3.1 + p.faz) * 9 * dt;
+      p.y += p.vy * dt;
+      p.vx *= Math.pow(0.55, dt);
+      p.vy -= 10 * dt;
+
+      if (gizle) continue;
+      const r = lerp(p.r0, p.r1, Math.pow(u, 0.72));
+      const giris = clamp(u / 0.14, 0, 1);
+      const cixis = Math.pow(1 - u, 1.45);
+      const a = giris * cixis * p.alfa;
+
+      tustuCtx.save();
+      const g = tustuCtx.createRadialGradient(p.x, p.y, r * 0.08, p.x, p.y, r);
+      g.addColorStop(0, `rgba(255, 255, 255, ${a})`);
+      g.addColorStop(0.45, `rgba(244, 248, 255, ${a * 0.72})`);
+      g.addColorStop(0.80, `rgba(232, 238, 248, ${a * 0.30})`);
+      g.addColorStop(1, 'rgba(225, 232, 244, 0)');
+      tustuCtx.fillStyle = g;
+      tustuCtx.beginPath();
+      tustuCtx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      tustuCtx.fill();
+      tustuCtx.restore();
+    }
+
+    tustuRaf = tustuZerreler.length ? requestAnimationFrame(tustuDongu) : 0;
+    if (!tustuRaf) tustuCtx.clearRect(0, 0, innerWidth, innerHeight);
+  }
+
+  function tustuAt(x, y, olcu) {
+    qurTustuCanvas();
+    const s = Math.max(24, olcu);
+    tustuZerreler.push({
+      x: x + rnd(-s * 0.04, s * 0.04),
+      y: y + rnd(-s * 0.04, s * 0.04),
+      vx: -rnd(14, 34) * (s / 54),
+      vy: -rnd(22, 46) * (s / 54),
+      r0: rnd(0.08, 0.14) * s,
+      r1: rnd(0.36, 0.62) * s,
+      alfa: rnd(0.42, 0.65),
+      faz: rnd(0, Math.PI * 2),
+      omur: rnd(1.5, 2.3),
+      t: 0
+    });
+    if (!tustuRaf) { tustuSon = performance.now(); tustuRaf = requestAnimationFrame(tustuDongu); }
+  }
+
   const qalan = {};
 
   const tamSekilImg = (src) => {
@@ -1105,6 +1184,7 @@ const KenarAlt = (() => {
     const ucanSrc = sec.src;
     const dolmaVar = cfg.effekt === 'dolma' && !!cfg.bosSekil;
     const azalmaVar = cfg.effekt === 'azalma';
+    const tustuVar = cfg.effekt === 'tustu';
 
     sekilOlcu(ucanSrc, () => {});
 
@@ -1125,7 +1205,10 @@ const KenarAlt = (() => {
     wrap.appendChild(img);
     document.body.appendChild(wrap);
 
-    const sp = { el: wrap, sol0: null, urek: null, olu: false, endi: !!opts.oturmus };
+    const sp = {
+      el: wrap, sol0: null, urek: null, olu: false, endi: !!opts.oturmus,
+      tustuBas: opts.oturmus ? null : null, sonTustuMs: 0
+    };
 
     (qalan[alanUid] || []).forEach((kohne) => {
       if (kohne.sol0 === null && kohne.endi) kohne.sol0 = simdi;
@@ -1243,10 +1326,22 @@ const KenarAlt = (() => {
       if (!enmeOldu && ms >= ENME_MS) {
         enmeOldu = true;
         sp.endi = true;
+        if (tustuVar) sp.tustuBas = ts;
         const lst = qalan[alanUid] || [];
         if (sp.sol0 === null && lst.indexOf(sp) < lst.length - 1) sp.sol0 = ts;
         sesCal(cfg.sesDus);
         if ((cfg.urekBonus || 0) > 0) urekYarat(ts);
+      }
+
+      /* Qəlyan endikdən sonra tüstü buludları çıxıb yuxarı-sola yayılır və yoxa çıxır */
+      if (tustuVar && sp.tustuBas !== null && sp.sol0 === null) {
+        const kecenSn = (ts - sp.tustuBas) / 1000;
+        if (kecenSn <= 3.6 && ts - sp.sonTustuMs >= 85) {
+          sp.sonTustuMs = ts;
+          const tustuX = cx - w * (cfg.tustuX ?? 0.02);
+          const tustuY = cy + h * (cfg.tustuY ?? 0.40);
+          tustuAt(tustuX, tustuY, Math.max(w, h));
+        }
       }
 
       if (sp.urek) {
@@ -1284,6 +1379,11 @@ const KenarAlt = (() => {
 
   function temizleHamisi() {
     Object.keys(qalan).forEach(temizleUid);
+    tustuZerreler.length = 0;
+    if (tustuCtx && tustuCanvas) {
+      tustuCtx.setTransform(tustuDpr, 0, 0, tustuDpr, 0, 0);
+      tustuCtx.clearRect(0, 0, innerWidth, innerHeight);
+    }
   }
 
   return { oynat, temizleUid, temizleHamisi };
