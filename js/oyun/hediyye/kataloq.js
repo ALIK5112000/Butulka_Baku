@@ -60,7 +60,9 @@ export const HEDIYYE_NOMRELERI = {
   napalyon: 55,
   zeher: 56,
   tursubanka: 57,
-  sultan: 58
+  sultan: 58,
+  mikrofon: 59,
+  vudu: 60
 };
 
 const XAM_HEDIYYE_KATALOQ = [
@@ -740,6 +742,19 @@ const XAM_HEDIYYE_KATALOQ = [
     sesAt: 'sesler/tursubanka.mp3',
     sesDus: 'sesler/tursubanka_dusme.mp3'
   },
+  {
+    id: 'mikrofon',
+    ad: 'Mikrofon',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.60,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/mikrofon.webp',
+    ucanSekil: 'images/hediyye/mikrofon.webp',
+    sesAt: 'sesler/mikrofon.mp3',
+    sesDus: 'sesler/mikrofon_dusme.mp3'
+  },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
   {
@@ -868,6 +883,24 @@ const XAM_HEDIYYE_KATALOQ = [
     sekil: 'images/hediyye/ciyelek.webp',
     sesAt: 'sesler/ciyelek.mp3',
     sesDus: 'sesler/ciyelek_dusme.mp3'
+  },
+  {
+    id: 'vudu',
+    ad: 'Vudu kuklası',
+    zona: 'sekil_ustu',
+    tip: 'firlanan',
+    effekt: 'iyne',
+    qiymet: 2,
+    sonOlcek: 0.72,
+    sekil: 'images/hediyye/vudubej_iyne.webp',
+    sekiller: [
+      'images/hediyye/vudubej.webp',
+      'images/hediyye/vudugoy.webp',
+      'images/hediyye/vuducehrayi.webp',
+      'images/hediyye/vuduqara.webp'
+    ],
+    sesAt: 'sesler/vudu.mp3',
+    sesDus: 'sesler/vudu_dusme.mp3'
   },
   {
     id: 'opus',
