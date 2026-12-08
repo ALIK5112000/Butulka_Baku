@@ -59,7 +59,8 @@ export const HEDIYYE_NOMRELERI = {
   kakos: 54,
   napalyon: 55,
   zeher: 56,
-  tursubanka: 57
+  tursubanka: 57,
+  sultan: 58
 };
 
 const XAM_HEDIYYE_KATALOQ = [
@@ -233,8 +234,8 @@ const XAM_HEDIYYE_KATALOQ = [
     ad: 'Rastaman papağı',
     zona: 'bas_ustu',
     bitisOlcu: 0.66,
-    ofsetX: 0.06,
-    ofsetY: 0.06,
+    ofsetX: 0.04,
+    ofsetY: 0.04,
     bitisBucaq: -45,
     qiymet: 2,
     sekil: 'images/hediyye/rasta.webp',
@@ -253,6 +254,24 @@ const XAM_HEDIYYE_KATALOQ = [
     sekil: 'images/hediyye/napalyon.webp',
     sesAt: 'sesler/napalyon.mp3',
     sesDus: 'sesler/napalyon_dusme.mp3'
+  },
+  {
+    id: 'sultan',
+    ad: 'Sultan çalması',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.72,
+    ofsetX: 0.05,
+    ofsetY: 0.06,
+    bitisBucaq: -45,
+    qiymet: 2,
+    sekil: 'images/hediyye/sultanag.webp',
+    sekiller: [
+      'images/hediyye/sultanag.webp',
+      'images/hediyye/sultanqara.webp',
+      'images/hediyye/sultanyasil.webp'
+    ],
+    sesAt: 'sesler/sultan.mp3',
+    sesDus: 'sesler/sultan_dusme.mp3'
   },
 
   // ==================== 2. KƏNAR ALT / İÇKİLƏR VƏ TİPİNDƏ OLANLAR ====================
@@ -667,7 +686,7 @@ const XAM_HEDIYYE_KATALOQ = [
     ad: 'Soska',
     zona: 'kenar_alt',
     effekt: 'duz',
-    boy: 0.58,
+    boy: 0.44,
     qiymet: 1,
     urekBonus: 0,
     sekil: 'images/hediyye/soskagoy.webp',
