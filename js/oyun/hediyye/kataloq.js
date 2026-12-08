@@ -64,7 +64,9 @@ export const HEDIYYE_NOMRELERI = {
   mikrofon: 59,
   vudu: 60,
   malina: 61,
-  biber: 62
+  biber: 62,
+  suzgec: 63,
+  qelyan: 64
 };
 
 const XAM_HEDIYYE_KATALOQ = [
@@ -276,6 +278,19 @@ const XAM_HEDIYYE_KATALOQ = [
     ],
     sesAt: 'sesler/sultan.mp3',
     sesDus: 'sesler/sultan_dusme.mp3'
+  },
+  {
+    id: 'suzgec',
+    ad: 'Aşsüzən',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.65,
+    ofsetX: 0.14,
+    ofsetY: 0.08,
+    bitisBucaq: -42,
+    qiymet: 2,
+    sekil: 'images/hediyye/suzgec.webp',
+    sesAt: 'sesler/suzgec.mp3',
+    sesDus: 'sesler/suzgec_dusme.mp3'
   },
 
   // ==================== 2. KƏNAR ALT / İÇKİLƏR VƏ TİPİNDƏ OLANLAR ====================
@@ -770,6 +785,19 @@ const XAM_HEDIYYE_KATALOQ = [
     ucanSekil: 'images/hediyye/malina.webp',
     sesAt: 'sesler/malina.mp3',
     sesDus: 'sesler/malina_dusme.mp3'
+  },
+  {
+    id: 'qelyan',
+    ad: 'Qəlyan',
+    zona: 'kenar_alt',
+    effekt: 'tustu',
+    boy: 0.66,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/qelyan.webp',
+    ucanSekil: 'images/hediyye/qelyan.webp',
+    sesAt: 'sesler/qelyan.mp3',
+    sesDus: 'sesler/qelyan_dusme.mp3'
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
