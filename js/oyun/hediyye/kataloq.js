@@ -55,7 +55,11 @@ export const HEDIYYE_NOMRELERI = {
   turksu: 50,
   russu: 51,
   rasta: 52,
-  soska: 53
+  soska: 53,
+  kakos: 54,
+  napalyon: 55,
+  zeher: 56,
+  tursubanka: 57
 };
 
 const XAM_HEDIYYE_KATALOQ = [
@@ -236,6 +240,19 @@ const XAM_HEDIYYE_KATALOQ = [
     sekil: 'images/hediyye/rasta.webp',
     sesAt: 'sesler/rasta.mp3',
     sesDus: 'sesler/rasta_dusme.mp3'
+  },
+  {
+    id: 'napalyon',
+    ad: 'Napoleon papağı',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.72,
+    ofsetX: 0.06,
+    ofsetY: 0.08,
+    bitisBucaq: -45,
+    qiymet: 2,
+    sekil: 'images/hediyye/napalyon.webp',
+    sesAt: 'sesler/napalyon.mp3',
+    sesDus: 'sesler/napalyon_dusme.mp3'
   },
 
   // ==================== 2. KƏNAR ALT / İÇKİLƏR VƏ TİPİNDƏ OLANLAR ====================
@@ -663,6 +680,46 @@ const XAM_HEDIYYE_KATALOQ = [
     ],
     sesAt: 'sesler/soska.mp3',
     sesDus: 'sesler/soska_dusme.mp3'
+  },
+  {
+    id: 'kakos',
+    ad: 'Kokos içkisi',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.62,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/kakos.webp',
+    ucanSekil: 'images/hediyye/kakos.webp',
+    sesAt: 'sesler/kakos.mp3',
+    sesDus: 'sesler/kakos_dusme.mp3'
+  },
+  {
+    id: 'zeher',
+    ad: 'Zəhər',
+    zona: 'kenar_alt',
+    effekt: 'dolma',
+    boy: 0.62,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/zeher.webp',
+    bosSekil: 'images/hediyye/zeher_bos.webp',
+    ucanSekil: 'images/hediyye/zeher.webp',
+    sesAt: 'sesler/zeher.mp3',
+    sesDus: 'sesler/zeher_dusme.mp3'
+  },
+  {
+    id: 'tursubanka',
+    ad: 'Turşu bankası',
+    zona: 'kenar_alt',
+    effekt: 'azalma',
+    boy: 0.62,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/tursubanka.webp',
+    ucanSekil: 'images/hediyye/tursubanka.webp',
+    sesAt: 'sesler/tursubanka.mp3',
+    sesDus: 'sesler/tursubanka_dusme.mp3'
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
