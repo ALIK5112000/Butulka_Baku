@@ -3,7 +3,7 @@
  * Üç müstəqil zona:
  *   1. BasUstu   — baş üstü (tac, papaq, bantik və s.)       → canvas
  *   2. SekilUstu — şəkil üstü (uçan / düz / opus hədiyyələr) → DOM <img>
- *   3. KenarAlt  — kənar alt (içkilər, dolma effekti)        → DOM <div>
+ *   3. KenarAlt  — kənar alt (içkilər, dolma/azalma effekti) → DOM <div>
  *
  * Bölmələr:
  *   - Ümumi köməkçilər (vaxt, pəncərə yoxlaması, səs, şəkil ölçüsü, avatar tapma)
@@ -59,6 +59,18 @@ function yeniPaketId(onEk = '') {
   const say = paketSaygaci.toString(36).padStart(4, '0');
   const tesadufi = Math.random().toString(36).slice(2, 7);
   return `${onEk}${vaxt}_${say}_${tesadufi}`;
+}
+
+/* -------------------- Çoxrəngli şəkil seçimi (bütün zonalar üçün) -------------------- */
+const sonSekilIdx = {};
+function sekilSec(cfg, idx) {
+  const list = cfg.sekiller && cfg.sekiller.length ? cfg.sekiller : [cfg.ucanSekil || cfg.sekil];
+  if (idx != null && list[idx]) return { src: list[idx], idx };
+  if (list.length === 1) return { src: list[0], idx: 0 };
+  let i;
+  do { i = Math.floor(Math.random() * list.length); } while (i === sonSekilIdx[cfg.id]);
+  sonSekilIdx[cfg.id] = i;
+  return { src: list[i], idx: i };
 }
 
 /* -------------------- Açıq pəncərə yoxlaması -------------------- */
@@ -521,7 +533,7 @@ const BasUstu = (() => {
       ulduzCiz(s.x, s.y, s.r * Math.pow(fs, 0.8), s.rot + s.t * s.sp, s.c, Math.min(1, fs * 1.6));
     }
 
-    const im = sekilAl(h.cfg.ucanSekil || h.cfg.sekil);
+    const im = sekilAl(h.src);
     if (im && im._ok && im.naturalWidth > 0 && alpha > 0) {
       const hh = w * im.naturalHeight / im.naturalWidth;
       ctx.save();
@@ -550,7 +562,8 @@ const BasUstu = (() => {
 
   function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
     qurCanvas();
-    sekilAl(cfg.ucanSekil || cfg.sekil);
+    const sec = sekilSec(cfg, opts.sekil);
+    sekilAl(sec.src);
     const k = Math.max(0.35, innerWidth / REF_W);
     const aEl = avatarTap(kimdenUid);
     const bEl = avatarTap(kimeUid);
@@ -571,7 +584,7 @@ const BasUstu = (() => {
     });
 
     aktiv.push({
-      cfg, uid: String(kimeUid), av,
+      cfg, src: sec.src, uid: String(kimeUid), av,
       sx: a.left + a.width / 2 - 15 * k,
       sy: a.top + a.height / 2 - 14 * k,
       ex: b.left + (cfg.ofsetX ?? -0.021) * av,
@@ -581,6 +594,7 @@ const BasUstu = (() => {
       fadeBaslat: null, olu: false, yok: 0, px: null, py: null, kimeEl: null, snap: true
     });
     if (!raf) { son = performance.now(); raf = requestAnimationFrame(dongu); }
+    return { sekil: sec.idx };
   }
 
   function temizleUid(uid) {
@@ -606,7 +620,6 @@ const SekilUstu = (() => {
 
   const qonmuslar = [];
   const solmaPlanlari = {};
-  const sonSekilIdx = {};
   let izleRaf = 0;
 
   /** Şəkli (uçan və ya qonmuş) avatar üzərində yerləşdirir. */
@@ -731,17 +744,6 @@ const SekilUstu = (() => {
     });
     qonmuslar.length = 0;
     elementleriSil('[data-yapisan-uid]');
-  }
-
-  /* ---- Şəkil seçimi ---- */
-  function sekilSec(cfg, idx) {
-    const list = cfg.sekiller && cfg.sekiller.length ? cfg.sekiller : [cfg.ucanSekil || cfg.sekil];
-    if (idx != null && list[idx]) return { src: list[idx], idx };
-    if (list.length === 1) return { src: list[0], idx: 0 };
-    let i;
-    do { i = Math.floor(Math.random() * list.length); } while (i === sonSekilIdx[cfg.id]);
-    sonSekilIdx[cfg.id] = i;
-    return { src: list[i], idx: i };
   }
 
   /* ---- Oynatma ---- */
@@ -921,8 +923,10 @@ const KenarAlt = (() => {
     const alanUid = String(kimeUid);
     const ilkHedef = avatarTap(alanUid);
     const simdi = performance.now();
-    const ucanSrc = cfg.ucanSekil || cfg.sekil;
+    const sec = sekilSec(cfg, opts.sekil);
+    const ucanSrc = sec.src;
     const dolmaVar = cfg.effekt === 'dolma' && !!cfg.bosSekil;
+    const azalmaVar = cfg.effekt === 'azalma';
 
     sekilOlcu(ucanSrc, () => {});
 
@@ -930,7 +934,13 @@ const KenarAlt = (() => {
     wrap.dataset.hediyyeId = cfg.id;
     wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:75;pointer-events:none;visibility:hidden;';
 
-    const bosImg = dolmaVar ? tamSekilImg(cfg.bosSekil) : null;
+    const bosImg = dolmaVar
+      ? tamSekilImg(cfg.bosSekil)
+      : (azalmaVar ? tamSekilImg(ucanSrc) : null);
+    if (bosImg && azalmaVar) {
+      bosImg.style.opacity = '0.28';
+      bosImg.style.filter = 'grayscale(0.75) brightness(1.12)';
+    }
     const img = tamSekilImg(ucanSrc);
     if (bosImg) wrap.appendChild(bosImg);
     wrap.appendChild(img);
@@ -1028,7 +1038,7 @@ const KenarAlt = (() => {
       const cx = lerp(sabitBas.x, sonX, p);
       const cy = lerp(sabitBas.y, sonY, p);
 
-      /* Dolma effekti */
+      /* Dolma / Azalma effekti */
       if (dolmaVar) {
         const dolma = clamp((s - 0.30) / 0.70, 0, 1);
         const y0 = hazir ? m.minY : 0.06;
@@ -1036,6 +1046,13 @@ const KenarAlt = (() => {
         const ustKesik = clamp(Math.round((y0 + (1 - dolma) * (y1 - y0)) * 100), 0, 100);
         img.style.clipPath = ustKesik > 0 ? `inset(${ustKesik}% 0 0 0)` : 'none';
         bosImg.style.opacity = ustKesik > 0 ? '1' : '0';
+      } else if (azalmaVar) {
+        const azalma = clamp((s - 0.30) / 0.70, 0, 1);
+        const y0 = hazir ? m.minY : 0.06;
+        const y1 = hazir ? m.maxY : 0.94;
+        const maxAzalma = (y1 - y0) * 0.62;
+        const ustKesik = clamp(Math.round((y0 + azalma * maxAzalma) * 100), 0, 100);
+        img.style.clipPath = ustKesik > 0 ? `inset(${ustKesik}% 0 0 0)` : 'none';
       }
 
       wrap.style.width = `${w}px`;
@@ -1074,6 +1091,7 @@ const KenarAlt = (() => {
       requestAnimationFrame(kadr);
     };
     requestAnimationFrame(kadr);
+    return { sekil: sec.idx };
   }
 
   function temizleUid(uid) {
@@ -1165,11 +1183,17 @@ function kohnelenleriTemizle() {
 function tekZonaGonder(zona, cfg, gonderenUid, alanUid, lokal, dayandir) {
   const paketId = yeniPaketId(zona.onEk);
   gorulduYaz(`${zona.acar}_${alanUid}_${paketId}`, zona.dugum, alanUid);
-  zona.modul.oynat(cfg, gonderenUid, alanUid);
+  const p = zona.modul.oynat(cfg, gonderenUid, alanUid) || {};
   if (lokal) return;
 
   const dugumRef = ref(rtdb, `${YAPISAN_YOL}/${alanUid}/${zona.dugum}`);
-  set(dugumRef, { id: cfg.id, paketId, kimden: gonderenUid || '', vaxt: serverTimestamp() }).catch(() => {});
+  set(dugumRef, {
+    id: cfg.id,
+    paketId,
+    sekil: p.sekil || 0,
+    kimden: gonderenUid || '',
+    vaxt: serverTimestamp()
+  }).catch(() => {});
 
   urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
     if (ok) return;
@@ -1258,7 +1282,9 @@ function tekZonaDugumuIsle(zona, sUid, node, aktivSet) {
   gorulduYaz(ac, zona.dugum, sUid).tesdiq = true;
 
   const yas = Math.max(0, (serverVaxt() - Number(node.vaxt)) / 1000);
-  zona.modul.oynat(cfg, node.kimden, sUid, yas >= BAS_KENAR_OTURMUS_SN ? { oturmus: true } : { baslangic: yas });
+  const opts = yas >= BAS_KENAR_OTURMUS_SN ? { oturmus: true } : { baslangic: yas };
+  if (node.sekil != null) opts.sekil = node.sekil;
+  zona.modul.oynat(cfg, node.kimden, sUid, opts);
 }
 
 function sekilUstuDuyunleriIsle(sUid, uNode) {
@@ -1343,7 +1369,8 @@ function hediyyeleriQeydiyyatEt() {
   const gozleyenler = [];
 
   HEDIYYE_KATALOQ.forEach((cfg) => {
-    [cfg.sekil, cfg.ucanSekil, cfg.bosSekil].forEach((src) => { if (src) sekilOlcu(src, () => {}); });
+    const hamisi = [cfg.sekil, cfg.ucanSekil, cfg.bosSekil, ...(cfg.sekiller || [])];
+    hamisi.forEach((src) => { if (src) sekilOlcu(src, () => {}); });
 
     const obyekt = {
       id: cfg.id,
@@ -1351,6 +1378,7 @@ function hediyyeleriQeydiyyatEt() {
       qiymet: cfg.qiymet,
       sira: cfg.sira,
       sekil: cfg.sekil,
+      sekiller: cfg.sekiller || null,
       sekilUstu: cfg.zona === 'sekil_ustu',
       gonder: (oyuncu, opts) => gonder(cfg, oyuncu, opts)
     };
