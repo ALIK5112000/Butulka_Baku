@@ -62,7 +62,8 @@ export const HEDIYYE_NOMRELERI = {
   tursubanka: 57,
   sultan: 58,
   mikrofon: 59,
-  vudu: 60
+  vudu: 60,
+  malina: 61
 };
 
 const XAM_HEDIYYE_KATALOQ = [
@@ -235,9 +236,9 @@ const XAM_HEDIYYE_KATALOQ = [
     id: 'rasta',
     ad: 'Rastaman papağı',
     zona: 'bas_ustu',
-    bitisOlcu: 0.66,
-    ofsetX: 0.04,
-    ofsetY: 0.04,
+    bitisOlcu: 0.46,
+    ofsetX: 0.01,
+    ofsetY: 0.01,
     bitisBucaq: -45,
     qiymet: 2,
     sekil: 'images/hediyye/rasta.webp',
@@ -261,9 +262,9 @@ const XAM_HEDIYYE_KATALOQ = [
     id: 'sultan',
     ad: 'Sultan çalması',
     zona: 'bas_ustu',
-    bitisOlcu: 0.72,
-    ofsetX: 0.05,
-    ofsetY: 0.06,
+    bitisOlcu: 0.55,
+    ofsetX: 0.01,
+    ofsetY: -0.02,
     bitisBucaq: -45,
     qiymet: 2,
     sekil: 'images/hediyye/sultanag.webp',
@@ -754,6 +755,19 @@ const XAM_HEDIYYE_KATALOQ = [
     ucanSekil: 'images/hediyye/mikrofon.webp',
     sesAt: 'sesler/mikrofon.mp3',
     sesDus: 'sesler/mikrofon_dusme.mp3'
+  },
+  {
+    id: 'malina',
+    ad: 'Moruq mürəbbəsi',
+    zona: 'kenar_alt',
+    effekt: 'azalma',
+    boy: 0.60,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/malina.webp',
+    ucanSekil: 'images/hediyye/malina.webp',
+    sesAt: 'sesler/malina.mp3',
+    sesDus: 'sesler/malina_dusme.mp3'
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
