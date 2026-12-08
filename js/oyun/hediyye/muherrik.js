@@ -2,15 +2,8 @@
  *
  * Üç müstəqil zona:
  *   1. BasUstu   — baş üstü (tac, papaq, bantik və s.)       → canvas
- *   2. SekilUstu — şəkil üstü (uçan / düz / opus / iyne)    → DOM <img> / <div>
+ *   2. SekilUstu — şəkil üstü (uçan / düz / opus / iyne / alov) → DOM + canvas
  *   3. KenarAlt  — kənar alt (içkilər, dolma/azalma effekti) → DOM <div>
- *
- * Bölmələr:
- *   - Ümumi köməkçilər (vaxt, pəncərə yoxlaması, səs, şəkil ölçüsü, avatar tapma)
- *   - Ürək (Firestore) əməliyyatları
- *   - Zonalar
- *   - Firebase sinxronu və göndərmə
- *   - Qlobal qeydiyyat
  */
 import { rtdb, fsdb } from '../../core/firebase.js';
 import { MASA_NOMRESI } from '../../core/config.js';
@@ -29,12 +22,9 @@ const YAPISAN_YOL = `masalar/${MASA_KODU}/hediyyeYapisan`;
 const OPUS_YOL    = `masalar/${MASA_KODU}/opus`;
 const OTUR_YOL    = `masalar/${MASA_KODU}/oturacaqlar`;
 
-/** Hədiyyə kimi solmayan, eyni qovluqdakı digər növlər. */
 const SOLDURMAYANLAR = new Set(['klip', 'mahni', 'musiqi', 'ses', 'mesaj', 'gizli']);
 
-/** Təzə hədiyyə bu müddət ərzində oturacaq/DB yoxlamasından qorunur (yarış vəziyyətinin qarşısı). */
 const TAZE_MS = 8000;
-/** Bundan köhnə hədiyyə artıq "oturmuş" sayılır və animasiyasız qoyulur (saniyə). */
 const BAS_KENAR_OTURMUS_SN = 5.2;
 const SEKIL_OTURMUS_SN = 5.5;
 const OPUS_SAYGAC_MS = 4870;
@@ -61,7 +51,7 @@ function yeniPaketId(onEk = '') {
   return `${onEk}${vaxt}_${say}_${tesadufi}`;
 }
 
-/* -------------------- Çoxrəngli şəkil seçimi (bütün zonalar üçün) -------------------- */
+/* -------------------- Çoxrəngli şəkil seçimi -------------------- */
 const sonSekilIdx = {};
 function sekilSec(cfg, idx) {
   const list = cfg.sekiller && cfg.sekiller.length ? cfg.sekiller : [cfg.ucanSekil || cfg.sekil];
@@ -77,7 +67,6 @@ function sekilSec(cfg, idx) {
 let _pcSon = 0;
 let _pcNetice = false;
 
-/** Modal / pəncərə açıqdırsa hədiyyələr müvəqqəti gizlədilir (silinmir). */
 function herHansiPencereAciqdirmi() {
   const n = performance.now();
   if (n - _pcSon < 250) return _pcNetice;
@@ -130,7 +119,7 @@ function sesCal(src, gecikmeMs = 0) {
   }, Math.max(0, gecikmeMs));
 }
 
-/* -------------------- Şəkil ölçüsü (görünən hissə, ağırlıq mərkəzi) -------------------- */
+/* -------------------- Şəkil ölçüsü -------------------- */
 const olcuKesh = {};
 const ILKIN_OLCU = { nw: 100, nh: 100, gx: 0.5, gy: 0.5, dolu: 0.62, bw: 1, bh: 1, minY: 0, maxY: 1 };
 
@@ -145,7 +134,7 @@ function sekilOlcu(src, cb) {
     Object.assign(m, netice, { hazir: true });
     const q = m.gozle;
     m.gozle = [];
-    q.forEach((fn) => { try { fn(m); } catch (e) { /* tək callback xətası digərlərini dayandırmasın */ } });
+    q.forEach((fn) => { try { fn(m); } catch (e) {} });
   };
 
   const im = new Image();
@@ -183,7 +172,7 @@ function sekilOlcu(src, cb) {
         netice.minY = y0 / ch;
         netice.maxY = (y1 + 1) / ch;
       }
-    } catch (e) { /* canvas oxuna bilmirsə ilkin ölçülərlə davam */ }
+    } catch (e) {}
     bitir(netice);
   };
   im.onerror = () => bitir({ ...ILKIN_OLCU });
@@ -226,7 +215,6 @@ function eyniSekil(a, b) {
   return a.slice(-b.length) === b || b.slice(-a.length) === a;
 }
 
-/** Oyunçunun DOM-da (orta və ya oturacaq) mövcud olub-olmadığı. */
 function avatarVarmi(uid) {
   const s = uidSec(uid);
   return !!(document.querySelector(`.yer.dolu[data-uid="${s}"]`) || document.querySelector(`.orta[data-uid="${s}"]`));
@@ -235,7 +223,6 @@ function avatarVarmi(uid) {
 const _atKesh = new Map();
 let _atVaxt = 0;
 
-/** Oyunçunun görünən avatar elementini qaytarır (50ms keşlə). */
 function avatarTap(uid) {
   if (uid == null) return null;
   const n = performance.now();
@@ -297,7 +284,6 @@ function menimUid() {
 
 const userDocKesh = new Map();
 
-/** İstifadəçi sənədinin referansını tapır (docId → uid sahəsi, string və ya number). */
 async function userDocTap(uid) {
   const s = String(uid);
   if (userDocKesh.has(s)) return userDocKesh.get(s);
@@ -322,11 +308,6 @@ async function userDocTap(uid) {
 
 let urekNovbe = Promise.resolve();
 
-/**
- * Göndərəndən `cixan` ürək çıxır, alana `gelen` ürək əlavə olunur.
- * Əməliyyatlar növbə ilə icra olunur ki, balans yarışı baş verməsin.
- * @returns {Promise<boolean>} uğurlu olub-olmadığı
- */
 function urekEmeliyyat(gonderenUid, alanUid, cixan, gelen) {
   if (!cixan && !gelen) return Promise.resolve(true);
   if (!gonderenUid) { toast('İstifadəçi tapılmadı'); return Promise.resolve(false); }
@@ -369,9 +350,8 @@ const BasUstu = (() => {
   const AV_REF = 180;
   const UCUS_SN = 4.95;
   const MIN_AV = 16;
-  const YOX_MUHLET_SN = 2.5;   // avatar bu müddət tapılmasa hədiyyə silinir
+  const YOX_MUHLET_SN = 2.5;
 
-  /** Uçuş açar kadrları: [vaxt, irəliləyiş, eni (px, REF_W üçün), bucaq (°)] */
   const KF = [
     [0.00, 0.0000, 104, -1.8], [0.25, 0.0921, 128, -5.8], [0.50, 0.1922, 129, -10.0],
     [0.75, 0.2795, 129, -13.8], [1.00, 0.3684, 129, -18.1], [1.25, 0.4460, 129, -21.3],
@@ -452,7 +432,6 @@ const BasUstu = (() => {
     });
   }
 
-  /** Hədiyyənin hədəf avatara görə mövqeyini yeniləyir. Hədiyyə ölübsə false qaytarır. */
   function hedefiYenile(h, dt) {
     const kimeEl = avatarTap(h.uid);
 
@@ -466,7 +445,7 @@ const BasUstu = (() => {
       }
       h.yok = 0;
     } else if (avatarVarmi(h.uid)) {
-      h.yok = 0;              // avatar var, müvəqqəti görünmür — son mövqedə gözləyirik
+      h.yok = 0;
     } else {
       h.yok += dt;
       if (h.yok > YOX_MUHLET_SN) { h.olu = true; return false; }
@@ -501,7 +480,7 @@ const BasUstu = (() => {
       if (h.px == null || h.snap) {
         h.px = h.ex; h.py = h.ey; h.tx = h.ex; h.ty = h.ey; h.gl = 0; h.snap = false;
       }
-      if (Math.hypot(h.ex - h.tx, h.ey - h.ty) > h.av) h.gl = 0.3;   // avatar sıçradı — yumşaq izləmə
+      if (Math.hypot(h.ex - h.tx, h.ey - h.ty) > h.av) h.gl = 0.3;
       h.tx = h.ex; h.ty = h.ey;
       if (h.gl > 0) {
         h.gl -= dt;
@@ -576,7 +555,6 @@ const BasUstu = (() => {
     const av = b.width >= MIN_AV ? b.width : AV_REF * k;
     const t0 = opts.oturmus ? 5.8 : (opts.baslangic || 0);
 
-    // Eyni oyunçudakı əvvəlki baş üstü hədiyyə solub yox olur
     aktiv.forEach((o) => {
       if (o.uid === String(kimeUid) && o.fadeBaslat == null) {
         o.fadeBaslat = Math.max(o.t, UCUS_SN) + 0.35;
@@ -614,22 +592,94 @@ const BasUstu = (() => {
 
 /* ==================== ZONA 2: ŞƏKİL ÜSTÜ ==================== */
 const SekilUstu = (() => {
-  const SOLMA_GECIKME_MS = 12000;   // eyni növün köhnələri bu müddətdən sonra solur
-  const QONMA_CEHD = 20;            // avatar görünməyibsə qonmanı neçə dəfə təkrarla
+  const SOLMA_GECIKME_MS = 12000;
+  const QONMA_CEHD = 20;
   const QONMA_ARALIQ_MS = 250;
 
-  /**
-   * Vudu kuklasına sonradan sancılan 3 iynənin konfiqurasiyası:
-   *   tx, ty   — kukla qutusu (w × h) üzərində ucun batdığı nöqtə (0..1)
-   *   ox, oy   — başlanğıcda havadan gəldiyi istiqamət (w, h payı ilə)
-   *   aci      — iynənin kukla üzərindəki bucağı (dərəcə)
-   *   reng1/2  — başlıq kürəciyinin parıltılı qradiyenti
-   *   gecikme  — neçənci ms-də uçmağa başlayır
-   */
+  /* ---- Bibər alov zərrəcikləri (canvas qatı) ---- */
+  let alovCanvas = null, alovCtx = null, alovDpr = 1, alovRaf = 0, alovSon = 0;
+  const alovZerreler = [];
+
+  function qurAlovCanvas() {
+    if (alovCanvas) return;
+    alovCanvas = document.createElement('canvas');
+    alovCanvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:76';
+    document.body.appendChild(alovCanvas);
+    alovCtx = alovCanvas.getContext('2d');
+    const olcu = () => {
+      alovDpr = devicePixelRatio || 1;
+      alovCanvas.width = Math.max(1, innerWidth * alovDpr);
+      alovCanvas.height = Math.max(1, innerHeight * alovDpr);
+    };
+    olcu();
+    addEventListener('resize', olcu);
+  }
+
+  function alovDongu(now) {
+    if (!alovCanvas || !alovCtx) { alovRaf = 0; return; }
+    const dt = Math.min(0.05, Math.max(0.001, (now - alovSon) / 1000));
+    alovSon = now;
+    alovCtx.setTransform(alovDpr, 0, 0, alovDpr, 0, 0);
+    alovCtx.clearRect(0, 0, innerWidth, innerHeight);
+
+    const gizle = herHansiPencereAciqdirmi();
+    for (let i = alovZerreler.length - 1; i >= 0; i--) {
+      const p = alovZerreler[i];
+      p.t += dt;
+      if (p.t >= p.omur) { alovZerreler.splice(i, 1); continue; }
+      const u = p.t / p.omur;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy -= 42 * dt; // alov yuxarı qalxır
+
+      if (gizle) continue;
+      const r = Math.max(1, p.r * (1 - u * 0.72));
+      const a = Math.pow(1 - u, 1.35) * 0.95;
+
+      alovCtx.save();
+      alovCtx.globalCompositeOperation = 'lighter';
+      const g = alovCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+      g.addColorStop(0, `rgba(255, 250, 195, ${a})`);
+      g.addColorStop(0.38, `rgba(255, 165, 30, ${a * 0.92})`);
+      g.addColorStop(0.78, `rgba(255, 65, 10, ${a * 0.65})`);
+      g.addColorStop(1, 'rgba(190, 20, 0, 0)');
+      alovCtx.fillStyle = g;
+      alovCtx.beginPath();
+      alovCtx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      alovCtx.fill();
+      alovCtx.restore();
+    }
+
+    alovRaf = alovZerreler.length ? requestAnimationFrame(alovDongu) : 0;
+    if (!alovRaf) alovCtx.clearRect(0, 0, innerWidth, innerHeight);
+  }
+
+  function alovAt(x, y, vx, vy, r, omur) {
+    qurAlovCanvas();
+    alovZerreler.push({ x, y, vx, vy, r, omur, t: 0 });
+    if (!alovRaf) { alovSon = performance.now(); alovRaf = requestAnimationFrame(alovDongu); }
+  }
+
+  function alovPartlayis(x, y, olcu) {
+    const say = 28;
+    for (let i = 0; i < say; i++) {
+      const a = (Math.PI * 2 * i) / say + rnd(-0.22, 0.22);
+      const sp = rnd(25, 115) * (olcu / 36);
+      alovAt(
+        x + rnd(-6, 6),
+        y + rnd(-6, 6),
+        Math.cos(a) * sp,
+        Math.sin(a) * sp - 24,
+        rnd(10, 24) * (olcu / 36),
+        rnd(0.35, 0.72)
+      );
+    }
+  }
+
   const IYNELER = [
-    { tx: 0.36, ty: 0.44, ox: -0.62, oy: -0.26, aci: 26,  reng1: '#78d8ff', reng2: '#1565c0', gecikme: 60  }, // sol göy
-    { tx: 0.62, ty: 0.24, ox:  0.58, oy: -0.58, aci: 136, reng1: '#fff176', reng2: '#f57f17', gecikme: 220 }, // üst sarı
-    { tx: 0.66, ty: 0.46, ox:  0.66, oy: -0.18, aci: 162, reng1: '#ff8a80', reng2: '#c62828', gecikme: 380 }  // sağ qırmızı
+    { tx: 0.36, ty: 0.44, ox: -0.62, oy: -0.26, aci: 26,  reng1: '#78d8ff', reng2: '#1565c0', gecikme: 60  },
+    { tx: 0.62, ty: 0.24, ox:  0.58, oy: -0.58, aci: 136, reng1: '#fff176', reng2: '#f57f17', gecikme: 220 },
+    { tx: 0.66, ty: 0.46, ox:  0.66, oy: -0.18, aci: 162, reng1: '#ff8a80', reng2: '#c62828', gecikme: 380 }
   ];
 
   const qonmuslar = [];
@@ -650,7 +700,6 @@ const SekilUstu = (() => {
     );
   }
 
-  /** Qonmuş Vudu kuklasının üzərinə 3 iynə əlavə edir (ya uçub batır, ya da dərhal oturmuş qoyulur). */
   function iyneleriSanc(konteyner, w, h, oturmus) {
     const iyneEn = Math.max(16, w * 0.56);
     const iyneBoy = iyneEn * (32 / 120);
@@ -698,7 +747,6 @@ const SekilUstu = (() => {
     });
   }
 
-  /** Şəkli (və ya iynəli konteyneri) avatar üzərində yerləşdirir. */
   function sekilYerlestir(el, tip, m, fotoEn, X, Y, aci, olcek, sahe) {
     if (tip === 'duz' || tip === 'opus') {
       el.style.width = `${fotoEn * olcek}px`;
@@ -718,7 +766,6 @@ const SekilUstu = (() => {
     return { w, h };
   }
 
-  /* ---- Qonmuş hədiyyələrin avatarı izləməsi ---- */
   function izleDongu() {
     const pencereAciq = herHansiPencereAciqdirmi();
     const yaz = [];
@@ -742,7 +789,6 @@ const SekilUstu = (() => {
     if (!izleRaf) izleRaf = requestAnimationFrame(izleDongu);
   }
 
-  /* ---- Solma ---- */
   function tekSoldur(el, saniye = 1.8) {
     if (!el || el.__solur) return;
     el.__solur = true;
@@ -753,7 +799,6 @@ const SekilUstu = (() => {
     setTimeout(() => sil(el), saniye * 1000 + 80);
   }
 
-  /** Oyunçunun hədiyyələrini ardıcıl soldurur. Uçmaqda olanlar qonduqdan sonra solur. */
   function solsun(uid, opts = {}) {
     const s = String(uid);
     const { istisnaTip = null, yalnizTip = null, saniye = 1.8, sonuSaxla = false, istisnaEl = null } = opts;
@@ -791,7 +836,6 @@ const SekilUstu = (() => {
     }, SOLMA_GECIKME_MS);
   }
 
-  /* ---- Təmizlik ---- */
   function elementleriSil(selektor) {
     document.querySelectorAll(selektor).forEach((el) => {
       el.__ucur = false;
@@ -820,10 +864,14 @@ const SekilUstu = (() => {
       delete solmaPlanlari[k];
     });
     qonmuslar.length = 0;
+    alovZerreler.length = 0;
+    if (alovCtx && alovCanvas) {
+      alovCtx.setTransform(alovDpr, 0, 0, alovDpr, 0, 0);
+      alovCtx.clearRect(0, 0, innerWidth, innerHeight);
+    }
     elementleriSil('[data-yapisan-uid]');
   }
 
-  /* ---- Oynatma ---- */
   function oynat(cfg, kimdenUid, kimeUid, opts = {}) {
     const alanUid = String(kimeUid);
     const ilkHedef = avatarTap(alanUid);
@@ -831,16 +879,19 @@ const SekilUstu = (() => {
     const no = ++atilmaSayi;
     const tip = cfg.tip || 'firlanan';
     const iyneEffekti = cfg.effekt === 'iyne';
+    const alovEffekti = cfg.effekt === 'alov';
     const sec = sekilSec(cfg, opts.sekil);
     const ucanSrc = sec.src;
     const qonmusSrc = cfg.ezikSekil || ucanSrc;
 
     const kenar = tip === 'opus' ? 0.16 : (tip === 'duz' ? 0.18 : 0.04);
-    const rx = opts.rx != null ? opts.rx : rnd(kenar, 1 - kenar);
+    const rx = opts.rx != null ? opts.rx : (cfg.rx != null ? cfg.rx : rnd(kenar, 1 - kenar));
     const ry = opts.ry != null
       ? opts.ry
-      : rnd(tip === 'firlanan' ? 0.08 : kenar, tip === 'firlanan' ? 0.94 : 1 - kenar);
-    const sonAci = opts.aci != null ? opts.aci : (tip === 'opus' ? 89 : (tip === 'duz' ? 0 : rnd(0, 360)));
+      : (cfg.ry != null ? cfg.ry : rnd(tip === 'firlanan' ? 0.08 : kenar, tip === 'firlanan' ? 0.94 : 1 - kenar));
+    const sonAci = opts.aci != null
+      ? opts.aci
+      : (cfg.aci != null ? cfg.aci : (tip === 'opus' ? 89 : (tip === 'duz' ? 0 : rnd(0, 360))));
     const basAci = tip === 'opus' ? 7 : 0;
 
     const ucusMs = (cfg.ucusSaniye || (tip === 'opus' ? 4.87 : tip === 'duz' ? 4.9 : 5.1)) * 1000;
@@ -855,7 +906,6 @@ const SekilUstu = (() => {
     sekilOlcu(ucanSrc, (mUcan) => {
       sekilOlcu(qonmusSrc, (mQon) => {
 
-        /* Qonmuş hədiyyə. Avatar görünməyibsə hədiyyə itmir — bir neçə dəfə təkrar yoxlanılır. */
         const qon = (solurmu, ehtiyatRect, cehd = 0) => {
           const hEl = avatarTap(alanUid);
           const r = (hEl && gorunur(hEl)) ? hEl.getBoundingClientRect() : ehtiyatRect;
@@ -893,13 +943,18 @@ const SekilUstu = (() => {
             ? 0.307
             : (tip === 'duz' ? (cfg.olcu || 0.33) * 0.90 : (cfg.ezikSekil ? 1 : (cfg.sonOlcek || 0.70)));
 
+          const qonX = r.left + r.width * rx;
+          const qonY = r.top + r.height * ry;
           const pozisyon = (rect, X, Y) => sekilYerlestir(yer, tip, mQon, rect.width, X, Y, sonAci, qonOlcek, qonSahe);
-          const olcu = pozisyon(r, r.left + r.width * rx, r.top + r.height * ry);
+          const olcu = pozisyon(r, qonX, qonY);
           if (herHansiPencereAciqdirmi()) yer.style.visibility = 'hidden';
           document.body.appendChild(yer);
 
           if (iyneEffekti) {
             iyneleriSanc(yer, olcu.w, olcu.h, !!opts.oturmus);
+          }
+          if (alovEffekti && !opts.oturmus && !herHansiPencereAciqdirmi()) {
+            alovPartlayis(qonX, qonY, Math.max(olcu.w, olcu.h));
           }
 
           izleElaveEt(yer, alanUid, rx, ry, pozisyon);
@@ -932,6 +987,9 @@ const SekilUstu = (() => {
         ucan.style.cssText =
           'position:fixed;left:0;top:0;z-index:75;pointer-events:none;will-change:transform,opacity;' +
           'max-width:none;max-height:none;margin:0;opacity:1;';
+        if (alovEffekti) {
+          ucan.style.filter = 'drop-shadow(0 0 8px rgba(255,120,20,0.9))';
+        }
         if (herHansiPencereAciqdirmi()) ucan.style.visibility = 'hidden';
         document.body.appendChild(ucan);
 
@@ -946,6 +1004,7 @@ const SekilUstu = (() => {
           ? ilkHedef.getBoundingClientRect()
           : { left: innerWidth * 0.5 - 45, top: innerHeight * 0.4 - 45, width: 90, height: 90 };
         let t0 = null;
+        let sonAlovMs = 0;
 
         const kadr = (ts) => {
           if (!ucan.isConnected) return;
@@ -957,8 +1016,10 @@ const SekilUstu = (() => {
           const hEl = avatarTap(alanUid);
           if (hEl && gorunur(hEl)) sonHr = hEl.getBoundingClientRect();
 
-          const x = lerp(sabitBaslangic.x, sonHr.left + sonHr.width * rx, p);
-          const y = lerp(sabitBaslangic.y, sonHr.top + sonHr.height * ry, p);
+          const hedefX = sonHr.left + sonHr.width * rx;
+          const hedefY = sonHr.top + sonHr.height * ry;
+          const x = lerp(sabitBaslangic.x, hedefX, p);
+          const y = lerp(sabitBaslangic.y, hedefY, p);
 
           let sc;
           if (tip === 'opus') {
@@ -971,9 +1032,31 @@ const SekilUstu = (() => {
             sc = pop * (1 - (1 - (cfg.sonOlcek || 0.70)) * k);
           }
 
-          sekilYerlestir(ucan, tip, mUcan, sonHr.width, x, y, lerp(basAci, sonAci, tip === 'opus' ? tau : p), sc, 0.122);
-          // Pəncərə açıqdırsa yalnız gizlədirik — hədiyyə uçuşunu bitirib mütləq qonur
-          ucan.style.visibility = herHansiPencereAciqdirmi() ? 'hidden' : 'visible';
+          const ucanAci = alovEffekti ? lerp(0, 720 + sonAci, p) : lerp(basAci, sonAci, tip === 'opus' ? tau : p);
+          const ucanOlcu = sekilYerlestir(ucan, tip, mUcan, sonHr.width, x, y, ucanAci, sc, 0.122);
+
+          const gizli = herHansiPencereAciqdirmi();
+          ucan.style.visibility = gizli ? 'hidden' : 'visible';
+
+          // Bibər uçuşu zamanı arxasınca alov quyruğu buraxır
+          if (alovEffekti && !gizli && ts - sonAlovMs >= 16) {
+            sonAlovMs = ts;
+            const dx = sabitBaslangic.x - hedefX;
+            const dy = sabitBaslangic.y - hedefY;
+            const d = Math.max(1, Math.hypot(dx, dy));
+            const nx = dx / d, ny = dy / d;
+            const rBase = Math.max(8, Math.min(ucanOlcu.w, ucanOlcu.h) * 0.42);
+            for (let j = 0; j < 2; j++) {
+              alovAt(
+                x + nx * rBase * 0.45 + rnd(-4, 4),
+                y + ny * rBase * 0.45 + rnd(-4, 4),
+                nx * rnd(15, 55) + rnd(-16, 16),
+                ny * rnd(15, 55) + rnd(-16, 16),
+                rBase * rnd(0.65, 1.15),
+                rnd(0.28, 0.50)
+              );
+            }
+          }
 
           if (tau < 1) { requestAnimationFrame(kadr); return; }
 
@@ -1003,7 +1086,7 @@ const KenarAlt = (() => {
     '<path d="M16 28C16 28 2 18.5 2 9.5C2 5 5.4 2 9.2 2C12 2 14.6 3.6 16 6C17.4 3.6 20 2 22.8 2C26.6 2 30 5 30 9.5C30 18.5 16 28 16 28Z" fill="url(#kuG)"/>' +
     '<ellipse cx="9.5" cy="8" rx="3" ry="2" fill="#fff" opacity=".35"/></svg>';
 
-  const qalan = {};   // uid → [{ el, sol0, urek, olu, endi }]
+  const qalan = {};
 
   const tamSekilImg = (src) => {
     const im = document.createElement('img');
@@ -1033,8 +1116,9 @@ const KenarAlt = (() => {
       ? tamSekilImg(cfg.bosSekil)
       : (azalmaVar ? tamSekilImg(ucanSrc) : null);
     if (bosImg && azalmaVar) {
-      bosImg.style.opacity = '0.28';
-      bosImg.style.filter = 'grayscale(0.75) brightness(1.12)';
+      // Bankanın özü (şüşə və tərəvəz silueti) yerində qalır, yalnız içindəki su səviyyəsi azalır
+      bosImg.style.opacity = '0.92';
+      bosImg.style.filter = 'saturate(0.45) brightness(1.08)';
     }
     const img = tamSekilImg(ucanSrc);
     if (bosImg) wrap.appendChild(bosImg);
@@ -1043,7 +1127,6 @@ const KenarAlt = (() => {
 
     const sp = { el: wrap, sol0: null, urek: null, olu: false, endi: !!opts.oturmus };
 
-    // Yeni içki gələndə artıq enmiş köhnələr solmağa başlayır
     (qalan[alanUid] || []).forEach((kohne) => {
       if (kohne.sol0 === null && kohne.endi) kohne.sol0 = simdi;
     });
@@ -1053,7 +1136,7 @@ const KenarAlt = (() => {
     let sabitBas = { x: innerWidth / 2, y: innerHeight * 0.65 };
     if (g && gorunur(g)) {
       const r = g.getBoundingClientRect();
-      sabitBas = { x: r.left + r.width * 0.66, y: r.top + r.height * 0.20 };   // mərkəz + 0.16w, mərkəz − 0.30h
+      sabitBas = { x: r.left + r.width * 0.66, y: r.top + r.height * 0.20 };
     }
 
     const baslangicMs = opts.oturmus ? 6000 : (opts.baslangic || 0) * 1000;
@@ -1103,7 +1186,6 @@ const KenarAlt = (() => {
       if (a && gorunur(a)) sonAr = a.getBoundingClientRect();
       const avW = sonAr.width, avH = sonAr.height;
 
-      /* Ölçü */
       const m = olcuKesh[ucanSrc];
       const hazir = !!(m && m.hazir);
       const nisbet = (hazir && m.nw && m.nh)
@@ -1126,7 +1208,6 @@ const KenarAlt = (() => {
       w *= miqyas;
       h *= miqyas;
 
-      /* Mövqe */
       const sonX = sonAr.left + avW * (cfg.ofsetX ?? 1.07);
       const sonAltY = sonAr.bottom + avH * (cfg.ofsetY ?? 0.015);
       const sonY = sonAltY - h * (1 - altBosluq) + h / 2;
@@ -1145,8 +1226,11 @@ const KenarAlt = (() => {
         const azalma = clamp((s - 0.30) / 0.70, 0, 1);
         const y0 = hazir ? m.minY : 0.06;
         const y1 = hazir ? m.maxY : 0.94;
-        const maxAzalma = (y1 - y0) * 0.62;
-        const ustKesik = clamp(Math.round((y0 + azalma * maxAzalma) * 100), 0, 100);
+        // Bankanın boğazı sabit qalır, yalnız içindəki suyun səviyyəsi aşağı enir
+        const suBaslangic = y0 + (cfg.mayeYuxari ?? 0.24) * (y1 - y0);
+        const suBitis = y1 - 0.14 * (y1 - y0);
+        const suSeviyyesi = lerp(suBaslangic, suBitis, azalma);
+        const ustKesik = clamp(Math.round(suSeviyyesi * 100), 0, 100);
         img.style.clipPath = ustKesik > 0 ? `inset(${ustKesik}% 0 0 0)` : 'none';
       }
 
@@ -1156,7 +1240,6 @@ const KenarAlt = (() => {
       wrap.style.visibility = 'visible';
       wrap.style.transform = `translate(${cx - w / 2}px,${cy - h / 2}px)`;
 
-      /* Enmə anı */
       if (!enmeOldu && ms >= ENME_MS) {
         enmeOldu = true;
         sp.endi = true;
@@ -1166,7 +1249,6 @@ const KenarAlt = (() => {
         if ((cfg.urekBonus || 0) > 0) urekYarat(ts);
       }
 
-      /* Ürək effekti */
       if (sp.urek) {
         const q = clamp((ts - sp.urek.t0) / 900, 0, 1);
         if (q >= 1) {
@@ -1208,8 +1290,6 @@ const KenarAlt = (() => {
 })();
 
 /* ==================== FIREBASE SİNXRONU VƏ GÖNDƏRMƏ ==================== */
-
-/** Tək-hədiyyəli zonalar: DB düyünü, açar prefiksi, paket prefiksi və modul. */
 const TEK_ZONALAR = {
   bas_ustu:  { dugum: 'basUstu',  acar: 'bas',   onEk: 'b_', modul: BasUstu },
   kenar_alt: { dugum: 'kenarAlt', acar: 'kenar', onEk: 'k_', modul: KenarAlt }
@@ -1217,11 +1297,6 @@ const TEK_ZONALAR = {
 
 const KATALOG_MAP = Object.fromEntries(HEDIYYE_KATALOQ.map((h) => [h.id, h]));
 
-/**
- * Artıq oynadılmış paketlər: açar → { dugum, uid, vaxt, tesdiq }.
- * `tesdiq` — paket DB-də görünüb. Yalnız təsdiqlənmiş (və ya köhnəlmiş) paket
- * DB-dən yoxa çıxanda silinir; beləliklə göndərmə gecikməsi uçan hədiyyəni öldürmür.
- */
 const goruldu = new Map();
 function gorulduYaz(ac, dugum, uid) {
   const qeyd = { dugum, uid: String(uid), vaxt: Date.now(), tesdiq: false };
@@ -1251,7 +1326,6 @@ function butunHediyyeleriTemizle() {
   goruldu.clear();
 }
 
-/** Oyunçu düyünündəki ən son hədiyyənin server vaxtı (yoxdursa 0). */
 function uidSonVaxt(uNode) {
   let en = 0;
   Object.values(uNode || {}).forEach((d) => {
@@ -1262,7 +1336,6 @@ function uidSonVaxt(uNode) {
   return en;
 }
 
-/** Oturmayan və uzun müddətdir hədiyyə almayan oyunçunun düyünü köhnədir. */
 const kohneDuyun = (uid, uNode) =>
   oturacaqlarYuklendi &&
   !aktivOturmusUidler.has(uid) &&
@@ -1274,7 +1347,6 @@ function kohnelenleriTemizle() {
   });
 }
 
-/* -------------------- Göndərmə -------------------- */
 function tekZonaGonder(zona, cfg, gonderenUid, alanUid, lokal, dayandir) {
   const paketId = yeniPaketId(zona.onEk);
   gorulduYaz(`${zona.acar}_${alanUid}_${paketId}`, zona.dugum, alanUid);
@@ -1342,12 +1414,10 @@ function gonder(cfg, hedefOyuncu, opts = {}) {
   return Promise.resolve();
 }
 
-/* -------------------- Oturacaq izləməsi -------------------- */
 onValue(ref(rtdb, OTUR_YOL), (snap) => {
   const yeni = new Set();
   Object.values(snap.val() || {}).forEach((o) => { if (o && o.uid) yeni.add(String(o.uid)); });
 
-  // Oturacağı tərk edənin hədiyyələri silinir
   aktivOturmusUidler.forEach((uid) => {
     if (!yeni.has(uid)) uidTemizle(uid, true);
   });
@@ -1363,7 +1433,6 @@ onValue(ref(rtdb, OTUR_YOL), (snap) => {
   }
 });
 
-/* -------------------- Canlı dinləyici -------------------- */
 function tekZonaDugumuIsle(zona, sUid, node, aktivSet) {
   if (!node || !node.vaxt) return;
   aktivSet.add(sUid);
@@ -1432,13 +1501,12 @@ onValue(ref(rtdb, YAPISAN_YOL), (snap) => {
     sekilUstuDuyunleriIsle(sUid, uNode);
   });
 
-  // DB-dən götürülmüş baş üstü / kənar alt hədiyyələri ekrandan da götür
   const indi = Date.now();
   goruldu.forEach((e, ac) => {
     const zona = Object.values(TEK_ZONALAR).find((z) => z.dugum === e.dugum);
-    if (!zona) return;                                   // şəkil üstü paketləri burada silinmir
+    if (!zona) return;
     if (aktivler[e.dugum].has(e.uid)) return;
-    if (!e.tesdiq && indi - e.vaxt < TAZE_MS) return;    // göndərmə hələ DB-yə çatmayıb
+    if (!e.tesdiq && indi - e.vaxt < TAZE_MS) return;
     goruldu.delete(ac);
     zona.modul.temizleUid(e.uid);
   });
@@ -1458,7 +1526,6 @@ window.addEventListener('beforeunload', () => {
 
 window.HediyyeMuherrikTemizle = butunHediyyeleriTemizle;
 
-/* ==================== QLOBAL QEYDİYYAT + ŞƏKİLLƏRİN ÖNCƏDƏN YÜKLƏNMƏSİ ==================== */
 function hediyyeleriQeydiyyatEt() {
   window.HEDIYYELER = window.HEDIYYELER || {};
   const gozleyenler = [];
@@ -1489,7 +1556,6 @@ function hediyyeleriQeydiyyatEt() {
 
   if (!gozleyenler.length) return;
 
-  // UI gec yüklənirsə, hazır olanda qeydiyyat tamamlanır (maks. ~10 saniyə)
   let cehd = 0;
   const iv = setInterval(() => {
     if (typeof window.HediyyeElaveEt === 'function') {
