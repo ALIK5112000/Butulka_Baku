@@ -630,7 +630,7 @@ const SekilUstu = (() => {
       const u = p.t / p.omur;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy -= 42 * dt; // alov yuxarı qalxır
+      p.vy -= 42 * dt;
 
       if (gizle) continue;
       const r = Math.max(1, p.r * (1 - u * 0.72));
@@ -936,6 +936,9 @@ const SekilUstu = (() => {
           yer.style.cssText =
             `position:fixed;left:0;top:0;pointer-events:none;z-index:${tip === 'opus' ? 65 : 55};` +
             'max-width:none;max-height:none;margin:0;opacity:1;';
+          if (alovEffekti) {
+            yer.style.filter = 'drop-shadow(0 0 7px rgba(255,110,15,0.85))';
+          }
 
           const ezikCarp = cfg.ezikOlcek || 1;
           const qonSahe = 0.122 * ezikCarp * ezikCarp;
@@ -1196,7 +1199,6 @@ const KenarAlt = (() => {
       ? tamSekilImg(cfg.bosSekil)
       : (azalmaVar ? tamSekilImg(ucanSrc) : null);
     if (bosImg && azalmaVar) {
-      // Bankanın özü (şüşə və tərəvəz silueti) yerində qalır, yalnız içindəki su səviyyəsi azalır
       bosImg.style.opacity = '0.92';
       bosImg.style.filter = 'saturate(0.45) brightness(1.08)';
     }
@@ -1207,7 +1209,7 @@ const KenarAlt = (() => {
 
     const sp = {
       el: wrap, sol0: null, urek: null, olu: false, endi: !!opts.oturmus,
-      tustuBas: opts.oturmus ? null : null, sonTustuMs: 0
+      tustuBas: null, sonTustuMs: 0
     };
 
     (qalan[alanUid] || []).forEach((kohne) => {
@@ -1280,8 +1282,9 @@ const KenarAlt = (() => {
 
       let h = (avH * (cfg.boy || 0.62)) / gorunenH;
       let w = h * nisbet;
-      if (w * gorunenW > avW * 0.56) {
-        w = (avW * 0.56) / gorunenW;
+      const maksEn = cfg.maksEn || 0.56;
+      if (w * gorunenW > avW * maksEn) {
+        w = (avW * maksEn) / gorunenW;
         h = w / nisbet;
       }
 
@@ -1309,7 +1312,6 @@ const KenarAlt = (() => {
         const azalma = clamp((s - 0.30) / 0.70, 0, 1);
         const y0 = hazir ? m.minY : 0.06;
         const y1 = hazir ? m.maxY : 0.94;
-        // Bankanın boğazı sabit qalır, yalnız içindəki suyun səviyyəsi aşağı enir
         const suBaslangic = y0 + (cfg.mayeYuxari ?? 0.24) * (y1 - y0);
         const suBitis = y1 - 0.14 * (y1 - y0);
         const suSeviyyesi = lerp(suBaslangic, suBitis, azalma);
