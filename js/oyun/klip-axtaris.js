@@ -1,37 +1,26 @@
-// YouTube-dan klip siyahısı gətirir: populyar çart + mahnı adı ilə axtarış.
-//
-// 1) ƏSAS yol (sabit): rəsmi YouTube Data API v3. Açarı js/core/config.js-də YT_API_KEY-ə yaz.
-// 2) Açar yoxdursa / günlük limit bitibsə: bir neçə açıq mənbəyə EYNİ ANDA sorğu göndərilir,
-//    ilk düzgün cavab götürülür (Piped, Invidious və YouTube səhifəsi CORS körpüləri üzərindən).
-//    Bu mənbələr pulsuz və könüllülər tərəfindən saxlanılır, ona görə bəzən işləməyə bilər.
 import { YT_API_KEY, YT_REGION, KLIP_MAKS_SANIYE } from "../core/config.js";
 
 const API = "https://www.googleapis.com/youtube/v3/";
 const ID_RE = /^[\w-]{11}$/;
 const MIN_SANIYE = 15;
 
-// Açıq mənbələrin başlanğıc siyahısı (aşağıdakı "kəşf" siyahını təzələyir)
 const PIPED_TOHUM = [
   "https://pipedapi.kavin.rocks",
   "https://pipedapi.adminforge.de",
   "https://api.piped.private.coffee",
   "https://pipedapi.leptons.xyz",
   "https://pipedapi.nosebs.ru",
-  "https://pipedapi.reallyaweso.me",
-  "https://pipedapi.darkness.services",
-  "https://pipedapi.orangenet.cc"
+  "https://pipedapi.reallyaweso.me"
 ];
 const INVID_TOHUM = [
   "https://inv.nadeko.net",
   "https://yewtu.be",
   "https://invidious.nerdvpn.de",
   "https://invidious.privacyredirect.com",
-  "https://invidious.f5.si",
   "https://inv.tux.pizza"
 ];
 const PIPED_SIYAHI = "https://piped-instances.kavin.rocks/";
 const INVID_SIYAHI = "https://api.invidious.io/instances.json?sort_by=type,health";
-// YouTube-un öz axtarış səhifəsini CORS-a icazə verən körpülər vasitəsilə oxuyuruq
 const KORPU = [
   (u) => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u),
   (u) => "https://corsproxy.io/?url=" + encodeURIComponent(u),
@@ -40,7 +29,6 @@ const KORPU = [
 
 export const kicikSekil = (id) => "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg";
 
-// API işləməyəndə "Populyar" bölməsində görünən sabit siyahı
 export const POPULYAR_SABIT = [
   { videoId: "M7lc1UVf-VE", title: "OMER DEEP - Medusa (Original Mix)", durationSec: 377 },
   { videoId: "nVjsGKrE6E8", title: "Lana Del Rey - Summertime Sadness", durationSec: 265 },
@@ -56,13 +44,36 @@ export const POPULYAR_SABIT = [
   { videoId: "pRpeEdMmmQ0", title: "Shakira - Waka Waka", durationSec: 210 }
 ];
 
-// "PT4M13S" -> 253
+// Mətndən YouTube videoId və ya link çıxarır (limitsiz birbaşa qoşma üçün)
+export function ytIdCixar(giris) {
+  const s = String(giris || "").trim();
+  if (!s) return null;
+  if (ID_RE.test(s)) return s;
+  try {
+    const u = new URL(s.startsWith("http") ? s : "https://" + s);
+    const host = u.hostname.replace(/^www\./, "").toLowerCase();
+    if (host === "youtu.be") {
+      const id = u.pathname.split("/").filter(Boolean)[0];
+      return ID_RE.test(id || "") ? id : null;
+    }
+    if (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com")) {
+      const v = u.searchParams.get("v");
+      if (ID_RE.test(v || "")) return v;
+      const parts = u.pathname.split("/").filter(Boolean);
+      const idx = parts.findIndex((p) => p === "embed" || p === "shorts" || p === "live" || p === "v");
+      if (idx !== -1 && ID_RE.test(parts[idx + 1] || "")) return parts[idx + 1];
+    }
+  } catch (_) {}
+  const m = /(?:v=|\/embed\/|\/shorts\/|youtu\.be\/)([\w-]{11})/.exec(s);
+  return m && ID_RE.test(m[1]) ? m[1] : null;
+}
+
 export function muddetSaniye(iso) {
   const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso || "");
   if (!m) return 0;
   return (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0);
 }
-// "4:13" / "1:02:03" -> saniyə
+
 export function saatSaniye(t) {
   if (!/^\d+(:\d{1,2}){1,2}$/.test(String(t || "").trim())) return 0;
   return String(t).trim().split(":").reduce((a, x) => a * 60 + Number(x), 0);
@@ -70,7 +81,6 @@ export function saatSaniye(t) {
 
 const muddetUygun = (s) => s == null || (s >= MIN_SANIYE && s <= KLIP_MAKS_SANIYE);
 
-// ---------- yerli keş (eyni sorğu üçün şəbəkəni/limiti xərcləməsin) ----------
 function keshOxu(acar, omur) {
   try {
     const x = JSON.parse(localStorage.getItem("klipKesh:" + acar));
@@ -93,7 +103,7 @@ async function fetchMetn(url, ms) {
     clearTimeout(t);
   }
 }
-async function json(url, ms = 6000) {
+async function json(url, ms = 4500) {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), ms);
   try {
@@ -109,7 +119,6 @@ async function json(url, ms = 6000) {
   }
 }
 
-// ---------- ortaq: xam siyahını təmiz klip siyahısına çevir ----------
 export function suz(xam) {
   const gordu = new Set();
   const netice = [];
@@ -124,7 +133,6 @@ export function suz(xam) {
   return netice;
 }
 
-// ---------- YouTube Data API ----------
 function videodan(v) {
   const id = v && v.id;
   const sn = (v && v.snippet) || {};
@@ -151,7 +159,6 @@ async function apiAxtar(q) {
   return idler.length ? videolarYukle(idler) : [];
 }
 
-// ---------- açıq mənbələrin cavab formaları ----------
 export function pipedCevir(d) {
   const l = Array.isArray(d) ? d : (d && d.items) || [];
   return l
@@ -164,7 +171,6 @@ export function invidCevir(d) {
     .map((i) => ({ videoId: i.videoId, title: i.title, durationSec: Number(i.lengthSeconds) }));
 }
 
-// YouTube axtarış səhifəsinin içindəki ytInitialData JSON-unu çıxarır
 function ytVeri(html) {
   const m = /ytInitialData["'\]]*\s*=\s*/.exec(html || "");
   if (!m) return null;
@@ -204,16 +210,15 @@ export function ytHtmlCevir(html) {
       const san = saatSaniye(v.lengthText && v.lengthText.simpleText);
       return { videoId: v.videoId, title: baslik, durationSec: san || NaN };
     })
-    .filter((c) => c.durationSec > 0);        // müddəti yoxdursa (canlı yayım / tezliklə) götürmə
+    .filter((c) => c.durationSec > 0);
 }
 
-// ---------- mənbə siyahısı (təzələnir, 12 saat yadda qalır) ----------
 const sonuc = (a) => [...new Set(a.filter((u) => typeof u === "string" && /^https:\/\/[^/\s]+$/.test(u.replace(/\/+$/, ""))).map((u) => u.replace(/\/+$/, "")))];
 let instansVeed = null, instansBos = false, instansZaman = 0;
 async function instanslariTap() {
   const k = keshOxu("inst2", 12 * 3600e3);
   if (k) return k;
-  const [p, i] = await Promise.all([json(PIPED_SIYAHI, 4000).catch(() => null), json(INVID_SIYAHI, 4000).catch(() => null)]);
+  const [p, i] = await Promise.all([json(PIPED_SIYAHI, 3000).catch(() => null), json(INVID_SIYAHI, 3000).catch(() => null)]);
   const piped = Array.isArray(p) ? p.map((x) => x && x.api_url) : [];
   const invid = Array.isArray(i)
     ? i.filter((x) => Array.isArray(x) && x[1] && x[1].api === true && x[1].cors === true && x[1].type === "https").map((x) => x[1].uri)
@@ -222,9 +227,8 @@ async function instanslariTap() {
   if (v.piped.length || v.invid.length) keshYaz("inst2", v);
   return v;
 }
-// Axtarış bölməsi açılanda öncədən çağırılır ki, siyahı hazır olsun
+
 export function isit() {
-  // Siyahı alınmayıbsa (şəbəkə qırıldı və s.) 1 dəqiqədən sonra yenidən cəhd edilir
   if (!instansVeed || (instansBos && Date.now() - instansZaman > 60000)) {
     instansZaman = Date.now();
     instansVeed = instanslariTap()
@@ -237,26 +241,32 @@ export function isit() {
 const qarisdir = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 async function menbeler() {
-  const yeni = await Promise.race([isit(), new Promise((r) => setTimeout(() => r(null), 1200))]);
+  const yeni = await Promise.race([isit(), new Promise((r) => setTimeout(() => r(null), 900))]);
   const piped = qarisdir(sonuc([...(yeni ? yeni.piped : []), ...PIPED_TOHUM]));
   const invid = qarisdir(sonuc([...(yeni ? yeni.invid : []), ...INVID_TOHUM]));
-  return { piped: piped.slice(0, 5), invid: invid.slice(0, 5) };
+  return { piped: piped.slice(0, 4), invid: invid.slice(0, 4) };
 }
 
-// Hamısını eyni anda işə sal: ilk NƏTİCƏLİ cavab qalib gəlir. { netice, cavab } qaytarır.
-export function yaris(isler) {
+export function yaris(isler, timeoutMs = 4500) {
   return new Promise((bitdi) => {
-    let qalan = isler.length, cavab = false;
-    if (!qalan) return bitdi({ netice: null, cavab });
+    let qalan = isler.length, cavab = false, bitib = false;
+    const tamamla = (val) => {
+      if (bitib) return;
+      bitib = true;
+      clearTimeout(tm);
+      bitdi(val);
+    };
+    const tm = setTimeout(() => tamamla({ netice: null, cavab }), timeoutMs);
+    if (!qalan) return tamamla({ netice: null, cavab });
     isler.forEach((is) => {
       Promise.resolve()
         .then(is)
         .then((r) => {
-          if (r && r.length) bitdi({ netice: r, cavab: true });
+          if (r && r.length) tamamla({ netice: r, cavab: true });
           else if (r) cavab = true;
         })
         .catch(() => {})
-        .finally(() => { if (--qalan === 0) bitdi({ netice: null, cavab }); });
+        .finally(() => { if (--qalan === 0) tamamla({ netice: null, cavab }); });
     });
   });
 }
@@ -264,50 +274,57 @@ export function yaris(isler) {
 async function aciqAxtar(q) {
   const { piped, invid } = await menbeler();
   const e = encodeURIComponent(q);
-  const ytUrl = "https://www.youtube.com/results?hl=en&sp=EgIQAQ%253D%253D&search_query=" + e;   // sp = yalnız video
+  const ytUrl = "https://www.youtube.com/results?hl=en&sp=EgIQAQ%253D%253D&search_query=" + e;
   const isler = [
-    ...piped.map((b) => () => json(b + "/search?filter=videos&q=" + e, 6000).then(pipedCevir).then(suz)),
-    ...invid.map((b) => () => json(b + "/api/v1/search?type=video&q=" + e, 6000).then(invidCevir).then(suz)),
-    ...KORPU.map((k) => () => fetchMetn(k(ytUrl), 8000).then(ytHtmlCevir).then(suz))
+    ...piped.map((b) => () => json(b + "/search?filter=videos&q=" + e, 4000).then(pipedCevir).then(suz)),
+    ...invid.map((b) => () => json(b + "/api/v1/search?type=video&q=" + e, 4000).then(invidCevir).then(suz)),
+    ...KORPU.map((k) => () => fetchMetn(k(ytUrl), 4500).then(ytHtmlCevir).then(suz))
   ];
-  const r = await yaris(isler);
-  if (r.netice) return r.netice;
-  if (r.cavab) return [];
-  throw new Error("axtaris-islemir");
+  const r = await yaris(isler, 4800);
+  return r.netice || [];
 }
 
 export async function axtar(sorgu) {
-  const q = String(sorgu || "").trim().slice(0, 80);
-  if (q.length < 2) return [];
-  const acar = "a:" + q.toLowerCase();
-  const k = keshOxu(acar, 6 * 3600e3);
-  if (k) return k;
+  const raw = String(sorgu || "").trim();
+  if (raw.length < 2) return [];
 
-  let netice = null;
+  // 1) Link və ya videoId daxil edilibsə — limitə toxunmadan dərhal klip kimi qaytar
+  const birbasaId = ytIdCixar(raw);
+  if (birbasaId) {
+    return [{ videoId: birbasaId, title: `YouTube Klip (${birbasaId})`, durationSec: 0 }];
+  }
+
+  const q = raw.slice(0, 80);
+  const acar = "a:" + q.toLowerCase();
+  const k = keshOxu(acar, 12 * 3600e3);
+  if (k && k.length) return k;
+
+  let netice = [];
   if (YT_API_KEY) {
     try { netice = await apiAxtar(q); }
-    catch (e) { console.warn("YouTube API xətası (limit və ya açar problemi ola bilər), ehtiyat yola keçirik:", e.message); }
-  } else {
-    console.info("YT_API_KEY boşdur: axtarış açıq mənbələrlə işləyir (stabil deyil). Açar üçün js/core/config.js-ə bax.");
+    catch (_) { netice = []; }
   }
-  if (!netice) netice = await aciqAxtar(q);
-  if (netice.length) keshYaz(acar, netice);
+  if (!netice.length) {
+    netice = await aciqAxtar(q);
+  }
+  if (netice.length) {
+    keshYaz(acar, netice);
+  }
   return netice;
 }
 
-// ---------- populyar ----------
 async function aciqPopulyar() {
   const { invid } = await menbeler();
   const reg = encodeURIComponent(YT_REGION);
-  const isler = invid.map((b) => () => json(b + "/api/v1/trending?type=music&region=" + reg, 4000).then(invidCevir).then(suz));
-  const r = await yaris(isler);
+  const isler = invid.map((b) => () => json(b + "/api/v1/trending?type=music&region=" + reg, 3500).then(invidCevir).then(suz));
+  const r = await yaris(isler, 3800);
   return r.netice && r.netice.length >= 4 ? r.netice : null;
 }
 
 export async function populyar() {
   const acar = "p:" + YT_REGION;
   const k = keshOxu(acar, 30 * 60e3);
-  if (k) return k;
+  if (k && k.length) return k;
   if (YT_API_KEY) {
     try {
       const d = await json(
@@ -316,13 +333,11 @@ export async function populyar() {
       );
       const l = (d.items || []).map(videodan).filter(Boolean);
       if (l.length) { keshYaz(acar, l); return l; }
-    } catch (e) {
-      console.warn("YouTube API xətası (populyar):", e.message);
-    }
+    } catch (_) {}
   }
   try {
-    const l = await Promise.race([aciqPopulyar(), new Promise((r) => setTimeout(() => r(null), 3500))]);
+    const l = await aciqPopulyar();
     if (l) { keshYaz(acar, l); return l; }
-  } catch (e) {}
+  } catch (_) {}
   return POPULYAR_SABIT;
 }
