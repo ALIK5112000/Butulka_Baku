@@ -126,7 +126,15 @@ function klipSifarisEt(klip) {
   );
 }
 
-(function initKlipSecim() {
+function goster(el, aciq) {
+  if (!el) return;
+  el.hidden = !aciq;
+  el.style.display = aciq ? "flex" : "none";
+}
+
+function baslatKlipSecim() {
+  if (window.__klipSecimHazir) return;
+
   const pencere = document.getElementById("klipPenceresi");
   const baglaBtn = document.getElementById("kpBagla");
   const baslikEl = document.getElementById("kpBaslik");
@@ -144,16 +152,11 @@ function klipSifarisEt(klip) {
   const ktXeber = document.getElementById("ktXeber");
 
   if (!pencere || !siyahiEl) return;
+  window.__klipSecimHazir = true;
 
   let aktivTab = "popular";
   let secilmisKlip = null;
   let axtarTimer = null;
-
-  function goster(el, aciq) {
-    if (!el) return;
-    el.hidden = !aciq;
-    el.style.display = aciq ? "flex" : "none";
-  }
 
   function sevimliMi(id) {
     const kesh = keshOxu();
@@ -321,11 +324,28 @@ function klipSifarisEt(klip) {
     klipSifarisEt(gonderilecek);
   });
 
-  document.getElementById("musiqiBtn1")?.addEventListener("click", () => pencereAc("popular"));
-  document.getElementById("musiqiBtn2")?.addEventListener("click", () => pencereAc("search"));
+  document.addEventListener("click", (e) => {
+    const btn1 = e.target.closest("#musiqiBtn1");
+    if (btn1) {
+      e.preventDefault();
+      pencereAc("popular");
+      return;
+    }
+    const btn2 = e.target.closest("#musiqiBtn2");
+    if (btn2) {
+      e.preventDefault();
+      pencereAc("search");
+    }
+  });
 
   window.ButulkaKlipPencere = {
     ac: pencereAc,
     bagla: pencereBagla
   };
-})();
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", baslatKlipSecim);
+} else {
+  baslatKlipSecim();
+}
