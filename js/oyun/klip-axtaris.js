@@ -44,30 +44,6 @@ export const POPULYAR_SABIT = [
   { videoId: "pRpeEdMmmQ0", title: "Shakira - Waka Waka", durationSec: 210 }
 ];
 
-// Mətndən YouTube videoId və ya link çıxarır (limitsiz birbaşa qoşma üçün)
-export function ytIdCixar(giris) {
-  const s = String(giris || "").trim();
-  if (!s) return null;
-  if (ID_RE.test(s)) return s;
-  try {
-    const u = new URL(s.startsWith("http") ? s : "https://" + s);
-    const host = u.hostname.replace(/^www\./, "").toLowerCase();
-    if (host === "youtu.be") {
-      const id = u.pathname.split("/").filter(Boolean)[0];
-      return ID_RE.test(id || "") ? id : null;
-    }
-    if (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com")) {
-      const v = u.searchParams.get("v");
-      if (ID_RE.test(v || "")) return v;
-      const parts = u.pathname.split("/").filter(Boolean);
-      const idx = parts.findIndex((p) => p === "embed" || p === "shorts" || p === "live" || p === "v");
-      if (idx !== -1 && ID_RE.test(parts[idx + 1] || "")) return parts[idx + 1];
-    }
-  } catch (_) {}
-  const m = /(?:v=|\/embed\/|\/shorts\/|youtu\.be\/)([\w-]{11})/.exec(s);
-  return m && ID_RE.test(m[1]) ? m[1] : null;
-}
-
 export function muddetSaniye(iso) {
   const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso || "");
   if (!m) return 0;
@@ -285,16 +261,9 @@ async function aciqAxtar(q) {
 }
 
 export async function axtar(sorgu) {
-  const raw = String(sorgu || "").trim();
-  if (raw.length < 2) return [];
+  const q = String(sorgu || "").trim().slice(0, 80);
+  if (q.length < 2) return [];
 
-  // 1) Link və ya videoId daxil edilibsə — limitə toxunmadan dərhal klip kimi qaytar
-  const birbasaId = ytIdCixar(raw);
-  if (birbasaId) {
-    return [{ videoId: birbasaId, title: `YouTube Klip (${birbasaId})`, durationSec: 0 }];
-  }
-
-  const q = raw.slice(0, 80);
   const acar = "a:" + q.toLowerCase();
   const k = keshOxu(acar, 12 * 3600e3);
   if (k && k.length) return k;
