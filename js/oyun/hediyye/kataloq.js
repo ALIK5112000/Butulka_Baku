@@ -78,7 +78,8 @@ export const HEDIYYE_NOMRELERI = {
   qar: 75,
   qamci: 76,
   vaz2107: 77,
-  vaz2106: 78
+  vaz2106: 78,
+  vipuzuk: 79
 };
 
 const XAM_HEDIYYE_KATALOQ = [
@@ -967,6 +968,19 @@ const XAM_HEDIYYE_KATALOQ = [
     ucanSekil: 'images/hediyye/vaz2106.webp',
     sesAt: 'sesler/vaz.mp3',
     sesDus: 'sesler/vaz_dusme.mp3'
+  },
+  {
+    id: 'vipuzuk',
+    ad: 'VIP üzük',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.60,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/vipuzuk.webp',
+    ucanSekil: 'images/hediyye/vipuzuk.webp',
+    sesAt: 'sesler/vipuzuk.mp3',
+    sesDus: 'sesler/vipuzuk_dusme.mp3'
   },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
