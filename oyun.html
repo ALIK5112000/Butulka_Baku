@@ -3,8 +3,8 @@
 <head>
     <script>
 (function () {
-    if (window.top !== window.self) return;      // artıq iframe-in içindəyik
-    if (window.innerWidth <= 700) return;        // telefon: dəyişiklik yoxdur
+    if (window.top !== window.self) return;
+    if (window.innerWidth <= 700) return;
     var src = location.href;
     document.open();
     document.write(
@@ -42,6 +42,8 @@
     <link rel="stylesheet" href="css/profile-modal.css">
     <link rel="stylesheet" href="css/tepik.css">
     <link rel="stylesheet" href="css/masafon.css">
+    <link rel="stylesheet" href="css/urek-qara.css?v=1">
+    <link rel="stylesheet" href="css/vip-qara.css?v=1">
     <script src="js/oyun/tepik.js"></script>
     <!-- Təpik: bütün CONFIG (menimUid, masaId, bonusCix, masaniTerkEt və s.) yalnız bu faylda təyin olunur -->
     <script type="module" src="js/oyun/tepik-baglanti.js"></script>
@@ -52,6 +54,7 @@
 }
 #urekBtn,#urekSayi{cursor:pointer}
 #urekBtn,#urekSayi{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#klipPenceresi[hidden],#klipTesdiq[hidden]{display:none !important}
     </style>
 </head>
 <body>
@@ -193,21 +196,21 @@
 </div>
 
 <!-- TEXNİKİ İŞLƏR: icazəli ID-lərdən başqa hamıya "Texniki işlər gedir" pəncərəsi -->
-<script type="module" src="js/oyun/texniki.js?v=1"></script>
-<script type="module" src="js/oyun/olcu.js"></script>
-<script type="module" src="js/oyun/yukleme.js"></script>
-<script type="module" src="js/oyun/panel.js"></script>
-<script type="module" src="js/oyun/raund.js"></script>
-<script type="module" src="js/oyun/chat.js"></script>
-<script type="module" src="js/oyun/profile-modal.js"></script>
+<script type="module" src="js/oyun/texniki.js?v=2"></script>
+<script type="module" src="js/oyun/olcu.js?v=2"></script>
+<script type="module" src="js/oyun/yukleme.js?v=2"></script>
+<script type="module" src="js/oyun/panel.js?v=2"></script>
+<script type="module" src="js/oyun/raund.js?v=2"></script>
+<script type="module" src="js/oyun/chat.js?v=2"></script>
+<script type="module" src="js/oyun/profile-modal.js?v=2"></script>
 <!-- Gizli (şəxsi) mesaj: 1000 jeton / 30 gün. MODULE kimi yüklənməlidir (Firebase import edir) -->
-<script type="module" src="js/oyun/sexsi-mesaj.js?v=1"></script>
-<script type="module" src="js/oyun/smayl.js"></script>
-<!-- Klip sistemi: pleyer + seçim və təsdiq pəncərəsi -->
-<script type="module" src="js/oyun/klip.js"></script>
-<script type="module" src="js/oyun/klip-pencere.js"></script>
+<script type="module" src="js/oyun/sexsi-mesaj.js?v=2"></script>
+<script type="module" src="js/oyun/smayl.js?v=2"></script>
+<!-- Klip sistemi: pleyer + seçim pəncərəsi -->
+<script type="module" src="js/oyun/klip.js?v=2"></script>
+<script type="module" src="js/oyun/klip-secim.js?v=2"></script>
 <!-- Yeni Hədiyyə Pəncərəsi Sistemi -->
-<script type="module" src="js/oyun/hediyye/pencere.js"></script>
+<script type="module" src="js/oyun/hediyye/pencere.js?v=2"></script>
 <script src="js/oyun/masafon.js?v=8"></script>
 <script type="module" src="js/oyun/masafon-baglanti.js?v=8"></script>
 <script>
@@ -219,10 +222,8 @@ window.CARX_OPTIONS = {
 </script>
 
 <!-- ÜRƏK MAĞAZASI, BONUS VƏ VIP MODULU -->
-<script type="module" src="js/oyun/heart_shop.js?v=1"></script>
-<link rel="stylesheet" href="css/urek-qara.css?v=1">
-<script type="module" src="js/oyun/urek-sekil.js?v=1"></script>
-<link rel="stylesheet" href="css/vip-qara.css?v=1">
-<script type="module" src="js/oyun/vip-sekil.js?v=1"></script>
+<script type="module" src="js/oyun/heart_shop.js?v=2"></script>
+<script type="module" src="js/oyun/urek-sekil.js?v=2"></script>
+<script type="module" src="js/oyun/vip-sekil.js?v=2"></script>
 </body>
 </html>
