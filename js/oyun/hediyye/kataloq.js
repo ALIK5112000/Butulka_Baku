@@ -1,7 +1,5 @@
 /* js/oyun/hediyye/kataloq.js — Bütün hədiyyələrin yığcam siyahısı və nömrələnməsi */
 
-// Hər hədiyyənin qarşısındakı rəqəm onun kataloqda neçənci hədiyyə olacağını müəyyən edir.
-// Məsələn: 'tac': 5 yazsan, 5-ci hədiyyə 'tac' olacaq.
 export const HEDIYYE_NOMRELERI = {
   opus: 1,
   topaz: 2,
@@ -66,14 +64,25 @@ export const HEDIYYE_NOMRELERI = {
   malina: 61,
   biber: 62,
   suzgec: 63,
-  qelyan: 64
+  qelyan: 64,
+  lelek: 65,
+  boss: 66,
+  sevirem: 67,
+  oglansaat: 68,
+  qizsaat: 69,
+  oglantort: 70,
+  qiztort: 71,
+  pult: 72,
+  samalyot: 73,
+  taxi: 74,
+  qar: 75,
+  qamci: 76,
+  vaz2107: 77,
+  vaz2106: 78
 };
 
 const XAM_HEDIYYE_KATALOQ = [
   // ==================== 1. BAŞ ÜSTÜ (Tac, Papaq və s.) ====================
-  // bitisOlcu  — hədiyyənin eni (avatarın eninə nisbətən)
-  // ofsetX/Y   — hədiyyənin MƏRKƏZİ: avatarın sol-üst küncündən, avatar eninin payı ilə
-  // bitisBucaq — dərəcə (mənfi = saat əqrəbinin əksinə)
   {
     id: 'tac',
     ad: 'Tac',
@@ -291,6 +300,51 @@ const XAM_HEDIYYE_KATALOQ = [
     sekil: 'images/hediyye/suzgec.webp',
     sesAt: 'sesler/suzgec.mp3',
     sesDus: 'sesler/suzgec_dusme.mp3'
+  },
+  {
+    id: 'lelek',
+    ad: 'Lələk başlığı',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.62,
+    ofsetX: 0.04,
+    ofsetY: 0.06,
+    bitisBucaq: -45,
+    qiymet: 2,
+    sekil: 'images/hediyye/lelekrengli.webp',
+    sekiller: [
+      'images/hediyye/lelekrengli.webp',
+      'images/hediyye/lelekneon.webp',
+      'images/hediyye/lelekqara.webp'
+    ],
+    sesAt: 'sesler/lelek.mp3',
+    sesDus: 'sesler/lelek_dusme.mp3'
+  },
+  {
+    id: 'boss',
+    ad: 'BO$$ kepkası',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.56,
+    ofsetX: 0.08,
+    ofsetY: 0.14,
+    bitisBucaq: -42,
+    qiymet: 2,
+    sekil: 'images/hediyye/boss.webp',
+    sesAt: 'sesler/boss.mp3',
+    sesDus: 'sesler/boss_dusme.mp3'
+  },
+  {
+    id: 'taxi',
+    ad: 'Taksi',
+    zona: 'bas_ustu',
+    bitisOlcu: 0.56,
+    ofsetX: 0.05,
+    ofsetY: 0.05,
+    bitisBucaq: -42,
+    qiymet: 2,
+    sekil: 'images/hediyye/taxi.webp',
+    ezikSekil: 'images/hediyye/taxi_dusme.webp',
+    sesAt: 'sesler/taxi.mp3',
+    sesDus: 'sesler/taxi_dusme.mp3'
   },
 
   // ==================== 2. KƏNAR ALT / İÇKİLƏR VƏ TİPİNDƏ OLANLAR ====================
@@ -804,6 +858,116 @@ const XAM_HEDIYYE_KATALOQ = [
     sesAt: 'sesler/qelyan.mp3',
     sesDus: 'sesler/qelyan_dusme.mp3'
   },
+  {
+    id: 'oglansaat',
+    ad: 'Oğlan saatı',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.52,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/oglansaat.webp',
+    ucanSekil: 'images/hediyye/oglansaat.webp',
+    sesAt: 'sesler/saat.mp3',
+    sesDus: 'sesler/saat_dusme.mp3'
+  },
+  {
+    id: 'qizsaat',
+    ad: 'Qız saatı',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.52,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/qizsaat.webp',
+    ucanSekil: 'images/hediyye/qizsaat.webp',
+    sesAt: 'sesler/saat.mp3',
+    sesDus: 'sesler/saat_dusme.mp3'
+  },
+  {
+    id: 'oglantort',
+    ad: 'Oğlan tortu',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.48,
+    maksEn: 0.56,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/oglantort.webp',
+    ucanSekil: 'images/hediyye/oglantort.webp',
+    sesAt: 'sesler/tort.mp3',
+    sesDus: 'sesler/tort_dusme.mp3'
+  },
+  {
+    id: 'qiztort',
+    ad: 'Qız tortu',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.48,
+    maksEn: 0.56,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/qiztort.webp',
+    ucanSekil: 'images/hediyye/qiztort.webp',
+    sesAt: 'sesler/tort.mp3',
+    sesDus: 'sesler/qiztort_dusme.mp3'
+  },
+  {
+    id: 'pult',
+    ad: 'Oyun pultu',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.45,
+    maksEn: 0.56,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/pult.webp',
+    ucanSekil: 'images/hediyye/pult.webp',
+    sesAt: 'sesler/pult.mp3',
+    sesDus: 'sesler/pult_dusme.mp3'
+  },
+  {
+    id: 'samalyot',
+    ad: 'Təyyarə',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.48,
+    maksEn: 0.68,
+    qiymet: 1,
+    urekBonus: 0,
+    sekil: 'images/hediyye/samalyot.webp',
+    ucanSekil: 'images/hediyye/samalyot.webp',
+    sesAt: 'sesler/samalyot.mp3',
+    sesDus: 'sesler/samalyot_dusme.mp3'
+  },
+  {
+    id: 'vaz2107',
+    ad: 'VAZ-2107',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.52,
+    maksEn: 0.72,
+    qiymet: 3,
+    urekBonus: 0,
+    sekil: 'images/hediyye/vaz2107.webp',
+    ucanSekil: 'images/hediyye/vaz2107.webp',
+    sesAt: 'sesler/vaz.mp3',
+    sesDus: 'sesler/vaz_dusme.mp3'
+  },
+  {
+    id: 'vaz2106',
+    ad: 'VAZ-2106',
+    zona: 'kenar_alt',
+    effekt: 'duz',
+    boy: 0.52,
+    maksEn: 0.72,
+    qiymet: 3,
+    urekBonus: 0,
+    sekil: 'images/hediyye/vaz2106.webp',
+    ucanSekil: 'images/hediyye/vaz2106.webp',
+    sesAt: 'sesler/vaz.mp3',
+    sesDus: 'sesler/vaz_dusme.mp3'
+  },
 
   // ==================== 3. ŞƏKİL ÜSTÜ (Avatar üzərinə yapışanlar) ====================
   {
@@ -965,6 +1129,22 @@ const XAM_HEDIYYE_KATALOQ = [
     sesDus: 'sesler/vudu_dusme.mp3'
   },
   {
+    id: 'sevirem',
+    ad: 'Səni Sevirəm',
+    zona: 'sekil_ustu',
+    tip: 'firlanan',
+    qiymet: 1,
+    sonOlcek: 0.35,
+    sekil: 'images/hediyye/seviremaze.webp',
+    sekiller: [
+      'images/hediyye/seviremaze.webp',
+      'images/hediyye/seviremturk.webp',
+      'images/hediyye/seviremrus.webp'
+    ],
+    sesAt: 'sesler/sevirem.mp3',
+    sesDus: 'sesler/sevirem_dusme.mp3'
+  },
+  {
     id: 'opus',
     ad: 'Öpüş',
     zona: 'sekil_ustu',
@@ -973,6 +1153,31 @@ const XAM_HEDIYYE_KATALOQ = [
     sekil: 'images/hediyye/opus.webp',
     sesAt: 'sesler/opus_ucus.mp3',
     sesDus: 'sesler/opus_dusme.mp3'
+  },
+  {
+    id: 'qar',
+    ad: 'Qar topu',
+    zona: 'sekil_ustu',
+    tip: 'random_sekil',
+    qiymet: 1,
+    olcu: 0.32,
+    sonOlcek: 0.65,
+    sekil: 'images/hediyye/qar.webp',
+    ezikSekil: 'images/hediyye/qar_dusme.webp',
+    sesAt: 'sesler/qar.mp3',
+    sesDus: 'sesler/qar_dusme.mp3'
+  },
+  {
+    id: 'qamci',
+    ad: 'Qamçı',
+    zona: 'sekil_ustu',
+    tip: 'random_sekil',
+    qiymet: 2,
+    olcu: 0.42,
+    sonOlcek: 0.72,
+    sekil: 'images/hediyye/qamci.webp',
+    sesAt: 'sesler/qamci.mp3',
+    sesDus: 'sesler/qamci_dusme.mp3'
   }
 ];
 
