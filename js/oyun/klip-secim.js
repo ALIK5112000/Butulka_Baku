@@ -1,264 +1,341 @@
-// Klip seçim pəncərəsi: 🔥 populyar, ⭐ sevimli, 🕒 son qoşulanlar, 🔍 YouTube axtarışı + təsdiq pəncərəsi.
-import { KLIP_QIYMETI } from "../core/config.js";
-import { axtar, populyar, kicikSekil, isit, POPULYAR_SABIT } from "./klip-axtaris.js";
-import { klipQos, klipDurumu, secimSesi } from "./klip.js";
+// js/oyun/klip-secim.js
+import { YT_API_KEY, YT_REGION, KLIP_QIYMETI, KLIP_MAKS_SANIYE } from "../core/config.js";
 
-const $ = (id) => document.getElementById(id);
-const pen = $("klipPenceresi");
-const siyahi = $("kpSiyahi");
-const baslik = $("kpBaslik");
-const axtarQutu = $("kpAxtarQutu");
-const inp = $("kpAxtarInput");
-const tesdiq = $("klipTesdiq");
-const tablar = [...document.querySelectorAll(".kp-tab")];
+const POPULYAR_KLIPLER = [
+  { id: "dQw4w9WgXcQ", title: "Rick Astley - Never Gonna Give You Up", duration: 212, channel: "Rick Astley" },
+  { id: "kJQP7kiw5Fk", title: "Luis Fonsi - Despacito ft. Daddy Yankee", duration: 281, channel: "Luis Fonsi" },
+  { id: "JGwWNGJdvx8", title: "Ed Sheeran - Shape of You", duration: 233, channel: "Ed Sheeran" },
+  { id: "RgKAFK5djSk", title: "Wiz Khalifa - See You Again ft. Charlie Puth", duration: 229, channel: "Wiz Khalifa" },
+  { id: "OPf0YbXqDm0", title: "Mark Ronson - Uptown Funk ft. Bruno Mars", duration: 270, channel: "Mark Ronson" }
+];
 
-// Pəncərə görünməsi və boz geri sayım düyməsi üçün dəqiq qaydalar
-const gozleStil = document.createElement("style");
-gozleStil.textContent = `
-  #klipPenceresi[hidden], #klipTesdiq[hidden] { display: none !important; }
-  #klipPenceresi:not([hidden]) { display: flex !important; z-index: 9500 !important; }
-  #klipTesdiq:not([hidden]) { display: flex !important; z-index: 9600 !important; }
-  #ktIfa.gozle {
-    background: #c4c4c4 !important;
-    border-color: #c4c4c4 !important;
-    color: #fff !important;
-    opacity: 1 !important;
-    box-shadow: none !important;
-  }
-`;
-document.head.appendChild(gozleStil);
+const PIPED_INSTANCES = [
+  "https://pipedapi.kavin.rocks",
+  "https://pipedapi.adminforge.de",
+  "https://pipedapi.moomoo.me"
+];
 
-const FAV = "bb_fav_clips";
-const TAR = "bb_hist_clips";
-const ID_RE = /^[\w-]{11}$/;
-const BASLIQLAR = {
-  popular: "Populyar bölməsindən musiqi seç",
-  favorites: "Sevimli musiqilər",
-  history: "Son qoşulan kliplər",
-  search: "Musiqi axtar"
-};
+const KESH_KEY = "butulka_klip_kesh_v1";
 
-let aktivTab = "popular";
-let sayac = 0;          // köhnə (gec gələn) cavablar yeni ekranı pozmasın
-let axtarTimer = null;
-
-const oxu = (a) => { try { const x = JSON.parse(localStorage.getItem(a) || "[]"); return Array.isArray(x) ? x : []; } catch (e) { return []; } };
-const yaz = (a, v) => { try { localStorage.setItem(a, JSON.stringify(v)); } catch (e) {} };
-const sade = (c) => ({ videoId: c.videoId, title: c.title, durationSec: c.durationSec || 0 });
-
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-function dq(s) {
-  s = Math.round(Number(s) || 0);
-  if (s <= 0) return "";
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), n = s % 60;
-  const ikirq = (x) => String(x).padStart(2, "0");
-  return h ? `${h}:${ikirq(m)}:${ikirq(n)}` : `${ikirq(m)}:${ikirq(n)}`;
-}
-
-// ---------- siyahı ----------
-function goster(items, bosYazi) {
-  if (!siyahi) return;
-  siyahi.textContent = "";
-  const l = (items || []).filter((c) => c && ID_RE.test(String(c.videoId)));
-  siyahi.classList.toggle("bos", !l.length);
-  if (!l.length) { siyahi.textContent = bosYazi || "Hər hansı musiqi tapılmadı"; return; }
-
-  const sevimliler = oxu(FAV);
-  l.forEach((c) => {
-    const kart = el("div", "kp-kart");
-    const resim = el("div", "kp-resim");
-    const img = new Image();
-    img.src = kicikSekil(c.videoId);
-    img.alt = "";
-    img.loading = "lazy";
-    const ulduz = el("button", "kp-ulduz", sevimliler.some((x) => x.videoId === c.videoId) ? "★" : "☆");
-    ulduz.type = "button";
-    resim.append(img, ulduz);
-    if (dq(c.durationSec)) resim.append(el("span", "kp-muddet", dq(c.durationSec)));
-    kart.append(resim, el("div", "kp-ad", c.title));
-
-    ulduz.addEventListener("click", (e) => {
-      e.stopPropagation();
-      let f = oxu(FAV);
-      if (f.some((x) => x.videoId === c.videoId)) { f = f.filter((x) => x.videoId !== c.videoId); ulduz.textContent = "☆"; }
-      else { f.unshift(sade(c)); ulduz.textContent = "★"; }
-      yaz(FAV, f.slice(0, 40));
-    });
-    kart.addEventListener("click", () => tesdiqAc(c));
-    siyahi.appendChild(kart);
-  });
-}
-
-function mesaj(metn) {
-  if (!siyahi) return;
-  siyahi.classList.add("bos");
-  siyahi.textContent = metn;
-}
-
-// YouTube axtarışı cavab verməyəndə: səhv mesajı + yenidən cəhd + yerli (sevimli/tarixçə/populyar) uyğunluqlar
-function axtarisXetasi(q) {
-  if (!siyahi) return;
-  siyahi.textContent = "";
-  siyahi.classList.add("bos");
-  siyahi.append(el("div", "kp-xeta", "YouTube axtarışı hazırda cavab vermir."));
-  const yeniden = el("button", "kp-yeniden", "Yenidən cəhd et");
-  yeniden.type = "button";
-  yeniden.addEventListener("click", () => axtarIsle(q));
-  siyahi.append(yeniden);
-
-  const sozler = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const hovuz = [...oxu(FAV), ...oxu(TAR), ...POPULYAR_SABIT];
-  const gordu = new Set();
-  const yerli = hovuz.filter((c) => {
-    if (!c || gordu.has(c.videoId)) return false;
-    gordu.add(c.videoId);
-    const t = String(c.title || "").toLowerCase();
-    return sozler.every((w) => t.includes(w));
-  });
-  if (yerli.length) {
-    const alt = el("div", "kp-yerli-baslik", "Yadda saxlanılanlardan tapılanlar:");
-    const qutu = el("div", "kp-yerli-qutu");
-    siyahi.append(alt, qutu);
-    yerli.slice(0, 8).forEach((c) => {
-      const kart = el("div", "kp-kart");
-      const resim = el("div", "kp-resim");
-      const img = new Image();
-      img.src = kicikSekil(c.videoId); img.alt = ""; img.loading = "lazy";
-      resim.append(img);
-      kart.append(resim, el("div", "kp-ad", c.title));
-      kart.addEventListener("click", () => tesdiqAc(c));
-      qutu.append(kart);
-    });
-  }
-}
-
-// ---------- tablar ----------
-async function tabGoster(tab) {
-  aktivTab = tab;
-  const n = ++sayac;
-  tablar.forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === tab));
-  if (baslik) baslik.textContent = BASLIQLAR[tab] || "";
-  if (axtarQutu) axtarQutu.hidden = tab !== "search";
-
-  if (tab === "favorites") return goster(oxu(FAV));
-  if (tab === "history") return goster(oxu(TAR));
-  if (tab === "search") {
-    if (inp && inp.value.trim().length >= 2) return axtarIsle(inp.value);
-    mesaj("Mahnı və ya müğənni adını yaz");
-    isit();
-    if (inp) setTimeout(() => inp.focus(), 80);
-    return;
-  }
-  mesaj("Yüklənir...");
-  const l = await populyar();
-  if (n === sayac && aktivTab === "popular") goster(l);
-}
-
-async function axtarIsle(q) {
-  const n = ++sayac;
-  mesaj("Axtarılır...");
+function keshOxu() {
   try {
-    const l = await axtar(q);
-    if (n === sayac && aktivTab === "search") goster(l);
-  } catch (e) {
-    if (n === sayac && aktivTab === "search") axtarisXetasi(String(q).trim());
+    return JSON.parse(localStorage.getItem(KESH_KEY) || "{}") || {};
+  } catch {
+    return {};
   }
 }
 
-if (inp) {
-  inp.addEventListener("input", () => {
-    clearTimeout(axtarTimer);
-    const q = inp.value.trim();
-    if (q.length < 2) { sayac++; mesaj("Mahnı və ya müğənni adını yaz"); return; }
-    axtarTimer = setTimeout(() => axtarIsle(q), 700);
-  });
-  inp.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    clearTimeout(axtarTimer);
-    if (inp.value.trim().length >= 2) { axtarIsle(inp.value); inp.blur(); }
-  });
-}
-tablar.forEach((b) => b.addEventListener("click", () => tabGoster(b.dataset.tab)));
-
-// ---------- aç / bağla ----------
-function ac(tab) {
-  if (!pen) return;
-  pen.hidden = false;
-  secimSesi(true);
-  tabGoster(tab);
-}
-function bagla() {
-  if (!pen) return;
-  pen.hidden = true;
-  sayac++;
-  secimSesi(false);
-}
-if ($("kpBagla")) $("kpBagla").addEventListener("click", bagla);
-if (pen) pen.addEventListener("click", (e) => { if (e.target === pen) bagla(); });
-if ($("musiqiBtn1")) $("musiqiBtn1").addEventListener("click", () => ac("popular"));
-if ($("musiqiBtn2")) $("musiqiBtn2").addEventListener("click", () => ac("search"));
-if ($("klipAvatarQutu")) $("klipAvatarQutu").addEventListener("click", () => ac("popular"));
-
-// ---------- təsdiq pəncərəsi ----------
-let secilen = null;
-let ifaTimer = null;
-
-function ifaYenile() {
-  const d = klipDurumu();
-  const gozle = d.calir && !d.benim && d.qalan > 0;
-  const b = $("ktIfa");
-  if (!b) return;
-  b.classList.toggle("gozle", gozle);
-  b.disabled = gozle;
-  b.textContent = gozle ? dq(d.qalan) : "İfa etdir";
-  if ($("ktXeber")) $("ktXeber").hidden = !d.calir || gozle;
+function keshYaz(data) {
+  try {
+    localStorage.setItem(KESH_KEY, JSON.stringify(data));
+  } catch {}
 }
 
-function tesdiqAc(c) {
-  if (!tesdiq) return;
-  secilen = c;
-  const onizle = $("ktOnizle");
-  if (onizle) {
-    onizle.textContent = "";
-    const fr = document.createElement("iframe");
-    fr.src = "https://www.youtube-nocookie.com/embed/" + c.videoId + "?rel=0&playsinline=1&modestbranding=1";
-    fr.allow = "encrypted-media; picture-in-picture";
-    onizle.appendChild(fr);
+function vaxtFormat(san) {
+  const s = Math.max(0, Math.floor(Number(san) || 0));
+  const d = Math.floor(s / 60);
+  const q = s % 60;
+  return `${d}:${String(q).padStart(2, "0")}`;
+}
+
+function sekilUrl(id) {
+  return `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
+}
+
+async function youtubeApiAxtar(sorğu) {
+  if (!YT_API_KEY) return null;
+  const u = new URL("https://www.googleapis.com/youtube/v3/search");
+  u.searchParams.set("part", "snippet");
+  u.searchParams.set("type", "video");
+  u.searchParams.set("videoEmbeddable", "true");
+  u.searchParams.set("maxResults", "16");
+  u.searchParams.set("regionCode", YT_REGION || "AZ");
+  u.searchParams.set("q", sorğu);
+  u.searchParams.set("key", YT_API_KEY);
+
+  const res = await fetch(u.toString());
+  if (!res.ok) throw new Error("YT API xətası");
+  const json = await res.json();
+  const items = Array.isArray(json.items) ? json.items : [];
+  return items
+    .map((it) => ({
+      id: it?.id?.videoId || "",
+      title: it?.snippet?.title || "Musiqi",
+      channel: it?.snippet?.channelTitle || "",
+      duration: 0
+    }))
+    .filter((x) => x.id);
+}
+
+async function pipedAxtar(sorğu) {
+  for (const base of PIPED_INSTANCES) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 4500);
+      const url = `${base}/search?q=${encodeURIComponent(sorğu)}&filter=videos`;
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(t);
+      if (!res.ok) continue;
+      const data = await res.json();
+      const list = Array.isArray(data?.items) ? data.items : [];
+      const mapped = list
+        .map((it) => {
+          const rawUrl = String(it?.url || "");
+          const match =
+            rawUrl.match(/[?&]v=([^&]+)/) ||
+            rawUrl.match(/\/watch\?v=([^&]+)/) ||
+            rawUrl.match(/\/vi\/([^/]+)/);
+          const id = it?.id || (match ? match[1] : "");
+          const dur = Number(it?.duration || 0);
+          return {
+            id,
+            title: String(it?.title || "Musiqi"),
+            channel: String(it?.uploaderName || ""),
+            duration: Number.isFinite(dur) ? dur : 0
+          };
+        })
+        .filter((x) => x.id && (!x.duration || x.duration <= KLIP_MAKS_SANIYE));
+      if (mapped.length) return mapped;
+    } catch {}
   }
-  if ($("ktQiymet")) $("ktQiymet").textContent = String(KLIP_QIYMETI);
-  if ($("ktMetn")) $("ktMetn").textContent = ` üçün “${c.title}” musiqi hər kəs üçün ifa edilsin?`;
-  ifaYenile();
-  clearInterval(ifaTimer);
-  ifaTimer = setInterval(ifaYenile, 500);
-  tesdiq.hidden = false;
+  return [];
 }
-function tesdiqBagla() {
-  clearInterval(ifaTimer);
-  if (tesdiq) tesdiq.hidden = true;
-  if ($("ktOnizle")) $("ktOnizle").textContent = "";
-  secilen = null;
+
+async function mahniAxtar(sorğu) {
+  const q = String(sorğu || "").trim();
+  if (!q) return POPULYAR_KLIPLER;
+
+  if (window.ButulkaKlipAxtaris && typeof window.ButulkaKlipAxtaris.axtar === "function") {
+    try {
+      const xarici = await window.ButulkaKlipAxtaris.axtar(q);
+      if (Array.isArray(xarici) && xarici.length) return xarici;
+    } catch {}
+  }
+
+  try {
+    const apiList = await youtubeApiAxtar(q);
+    if (apiList && apiList.length) return apiList;
+  } catch {}
+
+  const pipedList = await pipedAxtar(q);
+  if (pipedList.length) return pipedList;
+
+  return POPULYAR_KLIPLER.filter((x) => x.title.toLowerCase().includes(q.toLowerCase()));
 }
-if ($("ktBagla")) $("ktBagla").addEventListener("click", tesdiqBagla);
-if ($("ktLegv")) $("ktLegv").addEventListener("click", tesdiqBagla);
-if (tesdiq) tesdiq.addEventListener("click", (e) => { if (e.target === tesdiq) tesdiqBagla(); });
-if ($("ktIfa")) {
-  $("ktIfa").addEventListener("click", async () => {
-    const c = secilen;
-    if (!c) return;
-    const d = klipDurumu();
-    if (d.calir && !d.benim && d.qalan > 0) return;
-    $("ktIfa").disabled = true;
-    const ok = await klipQos(c);
-    tesdiqBagla();
-    if (ok) {
-      yaz(TAR, [sade(c), ...oxu(TAR).filter((x) => x.videoId !== c.videoId)].slice(0, 30));
-      bagla();
+
+function klipSifarisEt(klip) {
+  const hedef = window.__klipHedef || null;
+  window.__klipHedef = null;
+  const kesh = keshOxu();
+  const history = Array.isArray(kesh.history) ? kesh.history : [];
+  kesh.history = [klip, ...history.filter((x) => x.id !== klip.id)].slice(0, 20);
+  keshYaz(kesh);
+
+  window.dispatchEvent(
+    new CustomEvent("butulka:klip-ifa", {
+      detail: {
+        klip,
+        qiymet: KLIP_QIYMETI,
+        hedef
+      }
+    })
+  );
+}
+
+(function initKlipPenceresi() {
+  const pencere = document.getElementById("klipPenceresi");
+  const baglaBtn = document.getElementById("kpBagla");
+  const baslikEl = document.getElementById("kpBaslik");
+  const axtarQutu = document.getElementById("kpAxtarQutu");
+  const axtarInput = document.getElementById("kpAxtarInput");
+  const siyahiEl = document.getElementById("kpSiyahi");
+
+  const tesdiq = document.getElementById("klipTesdiq");
+  const ktBagla = document.getElementById("ktBagla");
+  const ktLegv = document.getElementById("ktLegv");
+  const ktIfa = document.getElementById("ktIfa");
+  const ktOnizle = document.getElementById("ktOnizle");
+  const ktQiymet = document.getElementById("ktQiymet");
+  const ktMetn = document.getElementById("ktMetn");
+  const ktXeber = document.getElementById("ktXeber");
+
+  if (!pencere || !siyahiEl) return;
+
+  let aktivTab = "popular";
+  let secilmisKlip = null;
+  let axtarTimer = null;
+
+  function sevimliMi(id) {
+    const kesh = keshOxu();
+    return Array.isArray(kesh.favorites) && kesh.favorites.some((x) => x.id === id);
+  }
+
+  function sevimliDeyis(klip) {
+    const kesh = keshOxu();
+    const favs = Array.isArray(kesh.favorites) ? kesh.favorites : [];
+    const movcuddur = favs.some((x) => x.id === klip.id);
+    kesh.favorites = movcuddur ? favs.filter((x) => x.id !== klip.id) : [klip, ...favs];
+    keshYaz(kesh);
+  }
+
+  function tesdiqAc(klip) {
+    secilmisKlip = klip;
+    if (!tesdiq) return;
+    if (ktQiymet) ktQiymet.textContent = String(KLIP_QIYMETI);
+    if (ktMetn) ktMetn.textContent = ` — ${klip.title}`;
+    if (ktOnizle) {
+      ktOnizle.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(klip.id)}?autoplay=1&playsinline=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
     }
+    if (ktXeber) {
+      const kart = document.getElementById("klipKart");
+      ktXeber.hidden = !(kart && !kart.hidden);
+    }
+    tesdiq.hidden = false;
+  }
+
+  function tesdiqBagla() {
+    if (!tesdiq) return;
+    tesdiq.hidden = true;
+    if (ktOnizle) ktOnizle.innerHTML = "";
+    secilmisKlip = null;
+  }
+
+  function kartlariCek(list, bosMetn) {
+    siyahiEl.innerHTML = "";
+    if (!Array.isArray(list) || !list.length) {
+      siyahiEl.classList.add("bos");
+      siyahiEl.innerHTML = `<div class="kp-xeta">${bosMetn || "Nəticə tapılmadı"}</div>`;
+      return;
+    }
+    siyahiEl.classList.remove("bos");
+
+    const frag = document.createDocumentFragment();
+    list.forEach((klip) => {
+      const card = document.createElement("div");
+      card.className = "kp-kart";
+
+      const resim = document.createElement("div");
+      resim.className = "kp-resim";
+
+      const img = document.createElement("img");
+      img.src = sekilUrl(klip.id);
+      img.alt = klip.title;
+      img.loading = "lazy";
+      img.onerror = () => {
+        img.src = "images/avatar/nophoto.svg";
+      };
+
+      const ulduz = document.createElement("button");
+      ulduz.type = "button";
+      ulduz.className = "kp-ulduz";
+      ulduz.textContent = sevimliMi(klip.id) ? "★" : "☆";
+      ulduz.addEventListener("click", (e) => {
+        e.stopPropagation();
+        sevimliDeyis(klip);
+        ulduz.textContent = sevimliMi(klip.id) ? "★" : "☆";
+        if (aktivTab === "favorites") tabYukle("favorites");
+      });
+
+      resim.append(img, ulduz);
+      if (klip.duration > 0) {
+        const muddet = document.createElement("span");
+        muddet.className = "kp-muddet";
+        muddet.textContent = vaxtFormat(klip.duration);
+        resim.appendChild(muddet);
+      }
+
+      const ad = document.createElement("div");
+      ad.className = "kp-ad";
+      ad.textContent = klip.title;
+
+      card.append(resim, ad);
+      card.addEventListener("click", () => tesdiqAc(klip));
+      frag.appendChild(card);
+    });
+
+    siyahiEl.appendChild(frag);
+  }
+
+  async function tabYukle(tab) {
+    aktivTab = tab;
+    pencere.querySelectorAll(".kp-tab").forEach((b) => {
+      b.classList.toggle("aktiv", b.dataset.tab === tab);
+    });
+
+    if (axtarQutu) axtarQutu.hidden = tab !== "search";
+
+    const kesh = keshOxu();
+    if (tab === "popular") {
+      if (baslikEl) baslikEl.textContent = "Populyar kliplər";
+      kartlariCek(POPULYAR_KLIPLER, "Populyar siyahı boşdur");
+      return;
+    }
+    if (tab === "favorites") {
+      if (baslikEl) baslikEl.textContent = "Sevimli kliplər";
+      kartlariCek(kesh.favorites || [], "Hələ sevimli klip əlavə edilməyib");
+      return;
+    }
+    if (tab === "history") {
+      if (baslikEl) baslikEl.textContent = "Son qoşulan kliplər";
+      kartlariCek(kesh.history || [], "Hələ klip qoşulmayıb");
+      return;
+    }
+    if (tab === "search") {
+      if (baslikEl) baslikEl.textContent = "YouTube-da mahnı axtar";
+      const q = axtarInput ? axtarInput.value.trim() : "";
+      if (!q) {
+        kartlariCek(POPULYAR_KLIPLER, "Mahnı adı yazın");
+        return;
+      }
+      siyahiEl.classList.add("bos");
+      siyahiEl.textContent = "Axtarılır...";
+      const tapilan = await mahniAxtar(q);
+      kartlariCek(tapilan, `"${q}" üzrə mahnı tapılmadı`);
+    }
+  }
+
+  function pencereAc(ilkTab = "popular") {
+    pencere.hidden = false;
+    tabYukle(ilkTab);
+    if (ilkTab === "search" && axtarInput) {
+      setTimeout(() => axtarInput.focus(), 60);
+    }
+  }
+
+  function pencereBagla() {
+    pencere.hidden = true;
+    tesdiqBagla();
+  }
+
+  pencere.querySelectorAll(".kp-tab").forEach((btn) => {
+    btn.addEventListener("click", () => tabYukle(btn.dataset.tab || "popular"));
   });
-}
+
+  if (axtarInput) {
+    axtarInput.addEventListener("input", () => {
+      clearTimeout(axtarTimer);
+      axtarTimer = setTimeout(() => {
+        if (aktivTab === "search") tabYukle("search");
+      }, 320);
+    });
+  }
+
+  baglaBtn?.addEventListener("click", pencereBagla);
+  ktBagla?.addEventListener("click", tesdiqBagla);
+  ktLegv?.addEventListener("click", tesdiqBagla);
+  ktIfa?.addEventListener("click", () => {
+    if (!secilmisKlip) return;
+    const gonderilecek = secilmisKlip;
+    tesdiqBagla();
+    pencereBagla();
+    klipSifarisEt(gonderilecek);
+  });
+
+  document.getElementById("musiqiBtn1")?.addEventListener("click", () => pencereAc("popular"));
+  document.getElementById("musiqiBtn2")?.addEventListener("click", () => pencereAc("search"));
+
+  window.ButulkaKlipPencere = {
+    ac: pencereAc,
+    bagla: pencereBagla
+  };
+})();
