@@ -27,13 +27,16 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   const HALQA_UZUNLUQ = 207.35;
   let aktivKlip = null;
   let aktivHedef = null;
+  let aktivYazId = "";
   let cariVaxt = 0;
   let umumiMuddet = 0;
   let oynayir = false;
   let sayacTimer = null;
+  let masaYoxlaTimer = null;
   let olcuHal = 0;
   let sonYazilanId = "";
   let dinlenenMasaRef = null;
+  let dinlenenMasaYolu = "";
 
   function cariMasaKodu() {
     const urlMasa = new URLSearchParams(location.search).get("masa");
@@ -64,11 +67,22 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     halqaYenile();
   }
 
+  function onizlemeniTemizle() {
+    const ktOnizle = document.getElementById("ktOnizle");
+    if (ktOnizle) ktOnizle.innerHTML = "";
+  }
+
+  function iframeTemizle() {
+    oynaticiQutu.innerHTML = "";
+  }
+
   function iframeYukle(videoId, sesFaiz, sessiz, baslangicSan = 0) {
-    const muteFlag = sessiz || sesFaiz === 0 ? 1 : 0;
+    onizlemeniTemizle();
+    iframeTemizle();
+    const muteFlag = sessiz || Number(sesFaiz) === 0 ? 1 : 0;
     const startSan = Math.max(0, Math.floor(Number(baslangicSan) || 0));
     const startParam = startSan > 0 ? `&start=${startSan}` : "";
-    oynaticiQutu.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=${muteFlag}&playsinline=1&controls=0&rel=0&modestbranding=1${startParam}" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    oynaticiQutu.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=${muteFlag}&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3${startParam}" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   }
 
   function chatBildirisiYaz(klip, hedef) {
@@ -96,9 +110,10 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     clearInterval(sayacTimer);
     aktivKlip = null;
     aktivHedef = null;
+    aktivYazId = "";
     kart.hidden = true;
     kart.classList.remove("oynayir", "kk-acik");
-    oynaticiQutu.innerHTML = "";
+    iframeTemizle();
     chatYeriEl?.classList.remove("klip-var");
   }
 
@@ -112,15 +127,22 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         oynayir = false;
         kart.classList.remove("oynayir");
         clearInterval(sayacTimer);
+        iframeTemizle();
       }
       vaxtUIYenile();
     }, 1000);
   }
 
-  function klipiBaslat(klip, hedef = null, baslangicSan = 0, masaYazi = true) {
+  function klipiBaslat(klip, hedef = null, baslangicSan = 0, masaYazi = true, yazId = "") {
     if (!klip || !klip.id) return;
+
+    if (!masaYazi && yazId && yazId === aktivYazId && !kart.hidden) {
+      return;
+    }
+
     aktivKlip = klip;
     aktivHedef = hedef;
+    aktivYazId = yazId || `${klip.id}_${Date.now()}`;
     umumiMuddet = Number(klip.duration || 0);
     cariVaxt = umumiMuddet > 0 ? Math.min(umumiMuddet, Math.max(0, Number(baslangicSan) || 0)) : Math.max(0, Number(baslangicSan) || 0);
     oynayir = true;
@@ -141,18 +163,21 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     vaxtDovrunuBaslat();
 
     const masa = cariMasaKodu();
-    localStorage.setItem(`butulka_masa_klip_${masa}`, JSON.stringify({
-      klip,
-      hedef,
-      startedAt: Date.now() - cariVaxt * 1000
-    }));
+    localStorage.setItem(
+      `butulka_masa_klip_${masa}`,
+      JSON.stringify({
+        yazId: aktivYazId,
+        klip,
+        hedef,
+        startedAt: Date.now() - cariVaxt * 1000
+      })
+    );
 
     if (masaYazi) {
+      sonYazilanId = aktivYazId;
       chatBildirisiYaz(klip, hedef);
-      const yazId = `${klip.id}_${Date.now()}`;
-      sonYazilanId = yazId;
       set(ref(rtdb, `masalar/${masa}/klip`), {
-        yazId,
+        yazId: aktivYazId,
         klip,
         hedef,
         startedAt: Date.now()
@@ -162,9 +187,13 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
 
   function masaKlipDinle() {
     const masa = cariMasaKodu();
+    const yeniYol = `masalar/${masa}/klip`;
+    if (dinlenenMasaRef && dinlenenMasaYolu === yeniYol) return;
+
     if (dinlenenMasaRef) {
       off(dinlenenMasaRef);
       dinlenenMasaRef = null;
+      dinlenenMasaYolu = "";
     }
 
     try {
@@ -173,7 +202,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         const kecen = Math.max(0, Math.floor((Date.now() - Number(lokal.startedAt || Date.now())) / 1000));
         const dur = Number(lokal.klip.duration || 0);
         if (!dur || kecen < dur) {
-          klipiBaslat(lokal.klip, lokal.hedef || null, kecen, false);
+          klipiBaslat(lokal.klip, lokal.hedef || null, kecen, false, lokal.yazId || "");
         } else {
           kartiGizle();
         }
@@ -184,13 +213,17 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
       kartiGizle();
     }
 
-    const mRef = ref(rtdb, `masalar/${masa}/klip`);
+    const mRef = ref(rtdb, yeniYol);
     dinlenenMasaRef = mRef;
+    dinlenenMasaYolu = yeniYol;
+
     onValue(mRef, (snap) => {
       const val = snap.val();
       if (!val || !val.klip || !val.klip.id) {
+        kartiGizle();
         return;
       }
+      if (val.yazId && val.yazId === aktivYazId) return;
       if (val.yazId && val.yazId === sonYazilanId) return;
 
       const kecen = Math.max(0, Math.floor((Date.now() - Number(val.startedAt || Date.now())) / 1000));
@@ -199,7 +232,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         kartiGizle();
         return;
       }
-      klipiBaslat(val.klip, val.hedef || null, kecen, false);
+      klipiBaslat(val.klip, val.hedef || null, kecen, false, val.yazId || "");
     });
   }
 
@@ -210,9 +243,11 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
 
   window.addEventListener("hashchange", masaKlipDinle);
   window.addEventListener("popstate", masaKlipDinle);
-  setInterval(() => {
-    const yeniMasa = cariMasaKodu();
-    if (dinlenenMasaRef && !dinlenenMasaRef.toString().endsWith(`/masalar/${yeniMasa}/klip`)) {
+
+  clearInterval(masaYoxlaTimer);
+  masaYoxlaTimer = setInterval(() => {
+    const yeniYol = `masalar/${cariMasaKodu()}/klip`;
+    if (dinlenenMasaYolu !== yeniYol) {
       masaKlipDinle();
     }
   }, 1500);
@@ -227,7 +262,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     oynayir = !oynayir;
     kart.classList.toggle("oynayir", oynayir);
     if (!oynayir) {
-      oynaticiQutu.innerHTML = "";
+      iframeTemizle();
     } else {
       const ses = sesInput ? Number(sesInput.value || 85) : 85;
       const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
@@ -238,11 +273,21 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   geriBtn?.addEventListener("click", () => {
     cariVaxt = Math.max(0, cariVaxt - 10);
     vaxtUIYenile();
+    if (aktivKlip && oynayir) {
+      const ses = sesInput ? Number(sesInput.value || 85) : 85;
+      const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
+      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt);
+    }
   });
 
   iraliBtn?.addEventListener("click", () => {
     cariVaxt = umumiMuddet > 0 ? Math.min(umumiMuddet, cariVaxt + 10) : cariVaxt + 10;
     vaxtUIYenile();
+    if (aktivKlip && oynayir) {
+      const ses = sesInput ? Number(sesInput.value || 85) : 85;
+      const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
+      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt);
+    }
   });
 
   seekInput?.addEventListener("input", () => {
@@ -250,6 +295,11 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     const faiz = Number(seekInput.value || 0);
     cariVaxt = Math.round((faiz / 100) * umumiMuddet);
     vaxtUIYenile();
+    if (aktivKlip && oynayir) {
+      const ses = sesInput ? Number(sesInput.value || 85) : 85;
+      const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
+      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt);
+    }
   });
 
   sesBtn?.addEventListener("click", () => {
