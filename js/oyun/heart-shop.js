@@ -12,11 +12,11 @@ const BONUS_PAKET = { hearts: 105, cost: 100 };
 const PACKS = [
   { top: "PREMIUM<br>İCAZƏNAMƏ", icon: "🎟️", img: "premium.png", btn: "Təfərrüatlar", color: "blue" },
   { top: "<b>VIP</b><small>STATUS</small>", icon: "👑", img: "vip.png", btn: "Təfərrüatlar", color: "blue", vip: true },
-  { hearts: 14000, bonus: 40, cost: 10000, icon: "🧰", img: "sandiq.png", color: "green", tag: ["Ən yaxşı təklif", "pink"], big: true },
-  { hearts: 6500, bonus: 30, cost: 5000, icon: "🛢️", img: "cellek.png", color: "green" },
-  { hearts: 1200, bonus: 20, cost: 1000, icon: "🏺", img: "qazan.png", color: "green", tag: ["Ən yaxşı", "purple"] },
-  { hearts: 575, bonus: 15, cost: 500, icon: "👝", img: "kise.png", color: "green" },
-  { hearts: 270, bonus: 8, cost: 250, icon: "🎁", img: "hediyye.png", color: "green" },
+  { hearts: 14000, bonus: 40, cost: 10000, icon: "🧰", img: "sandiq.png", btn: "10000", color: "green", tag: ["Ən yaxşı təklif", "pink"], big: true },
+  { hearts: 6500, bonus: 30, cost: 5000, icon: "🛢️", img: "cellek.png", btn: "5000", color: "green" },
+  { hearts: 1200, bonus: 20, cost: 1000, icon: "🏺", img: "qazan.png", btn: "1000", color: "green", tag: ["Ən yaxşı", "purple"] },
+  { hearts: 575, bonus: 15, cost: 500, icon: "👝", img: "kise.png", btn: "500", color: "green" },
+  { hearts: 270, bonus: 8, cost: 250, icon: "🎁", img: "hediyye.png", btn: "250", color: "green" },
   { bonusKart: true, icon: "❤️", img: "urekler.png", color: "cyan", tag: ["Pulsuz", "purple"], free: true }
 ];
 
@@ -24,8 +24,8 @@ if (!document.getElementById("hs-style")) {
   const st = document.createElement("style");
   st.id = "hs-style";
   st.textContent = `
-body .hs-overlay{position:fixed;inset:0;z-index:99990;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62)}
-body .hs-overlay.open{display:flex;opacity:1;visibility:visible;pointer-events:auto}
+body .hs-overlay{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62)}
+body .hs-overlay.open{display:flex!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important}
 body .hs-overlay .hs-modal{position:relative;width:min(94vw,430px);max-height:92vh;display:flex;flex-direction:column;box-sizing:border-box;padding:12px 11px 13px;border-radius:22px;border:2px solid #6e5646;
   background:radial-gradient(120% 60% at 15% 0%,rgba(150,105,70,.18),transparent 60%),radial-gradient(90% 50% at 100% 80%,rgba(150,105,70,.14),transparent 60%),linear-gradient(165deg,#1f1b21,#121014);
   box-shadow:0 10px 40px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,210,160,.10);transform:none}
@@ -63,7 +63,7 @@ body .hs-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);ma
 body .hs-toast.show{opacity:1}
 body .hs-fly{position:fixed;z-index:100001;width:24px;height:24px;pointer-events:none;will-change:transform,opacity}
 body .hs-fly svg{width:100%;height:100%;filter:drop-shadow(0 2px 4px rgba(0,0,0,.45))}
-body .hs-vipov{z-index:99995}
+body .hs-vipov{z-index:100000}
 body .vp-box{position:relative;width:min(90vw,390px);border-radius:20px;border:2px solid #8b6c58;background:linear-gradient(165deg,#241f27,#141117);color:#f4ead8;padding:14px;box-shadow:0 12px 40px rgba(0,0,0,.75)}
 body .vp-title{text-align:center;font:700 19px/1.3 Arial,sans-serif;color:#ead9bf;margin-bottom:6px}
 body .vp-desc{text-align:center;font:400 13px/1.4 Arial,sans-serif;color:#cbb89b;margin-bottom:10px}
@@ -222,8 +222,7 @@ function al(p, btn) {
   }));
 }
 
-// Saatlıq bonus kartı
-const bonus = { yuklendi: false, qalan: BONUS_SANIYE, seviyye: 0 };
+const bonus = { yuklendi: true, qalan: BONUS_SANIYE, seviyye: 0 };
 const B = {};
 const fmt = (s) => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
 const lk = () => "bonus_qalan_" + ((cariOyuncu() || {}).docId || "qonaq");
@@ -277,18 +276,17 @@ async function bonusAl() {
 }
 
 async function bonusBasla() {
-  const cari = cariOyuncu();
-  if (!cari || !cari.docId) return;
   try {
     const l = JSON.parse(localStorage.getItem(lk()) || "null");
     if (l && Number.isFinite(l.q)) {
       bonus.seviyye = Number.isFinite(l.l) ? l.l : 0;
       bonus.qalan = Math.max(0, Math.min(BONUS_SANIYE, l.q));
-      bonus.yuklendi = true;
       bonusGuncelle();
     }
   } catch (_) {}
 
+  const cari = cariOyuncu();
+  if (!cari || !cari.docId) return;
   try {
     const d = (await getDoc(doc(fsdb, "users", cari.docId))).data() || {};
     bonus.seviyye = Number.isFinite(d.bonusSeviyye) ? d.bonusSeviyye : 0;
@@ -298,7 +296,6 @@ async function bonusBasla() {
       if (l && l.l === bonus.seviyye && Number.isFinite(l.q) && l.q < q) q = l.q;
     } catch (_) {}
     bonus.qalan = Math.max(0, Math.min(BONUS_SANIYE, q));
-    bonus.yuklendi = true;
     bonusGuncelle();
   } catch (e) {
     console.error(e);
@@ -331,7 +328,6 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", yazFs);
 
-// VIP pəncərəsi
 const vipOv = document.createElement("div");
 vipOv.className = "hs-overlay hs-vipov";
 vipOv.innerHTML = `
@@ -363,6 +359,7 @@ function vStatus(bitis) {
   }
 }
 
+let openedAt = 0;
 function vipAc() {
   vStatus();
   openedAt = Date.now();
@@ -375,7 +372,7 @@ function vipBagla() {
 
 vipOv.querySelector(".hs-close").onclick = vipBagla;
 vipOv.addEventListener("click", (e) => {
-  if (e.target === vipOv && Date.now() - openedAt > 400) vipBagla();
+  if (e.target === vipOv && Date.now() - openedAt > 350) vipBagla();
 });
 
 async function vipAl(gun, cost) {
@@ -421,7 +418,6 @@ vipOv.querySelectorAll(".vp-buy").forEach((b) => {
   b.onclick = () => vipAl(+b.dataset.gun, +b.dataset.cost);
 });
 
-// Kartların qurulması
 PACKS.forEach((p) => {
   const c = document.createElement("div");
   c.className = "hs-card" + (p.big ? " big" : "") + (p.free ? " free" : "");
@@ -457,10 +453,10 @@ PACKS.forEach((p) => {
   grid.appendChild(c);
 });
 
-let openedAt = 0;
 const open = () => {
   openedAt = Date.now();
   bonusBasla();
+  bonusGuncelle();
   ov.classList.add("open");
 };
 const close = () => {
@@ -470,26 +466,34 @@ const close = () => {
 
 ov.querySelector(".hs-close").onclick = close;
 ov.addEventListener("click", (e) => {
-  if (e.target === ov && Date.now() - openedAt > 500) close();
+  if (e.target === ov && Date.now() - openedAt > 350) close();
 });
 
 function inside(el, x, y) {
   if (!el) return false;
   const r = el.getBoundingClientRect();
   if (!r.width || !r.height) return false;
-  return x >= r.left - 10 && x <= r.right + 10 && y >= r.top - 10 && y <= r.bottom + 10;
+  return x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 12 && y <= r.bottom + 12;
 }
 
 let lastOpen = 0;
-window.addEventListener("click", (e) => {
-  if (ov.classList.contains("open") || Date.now() - lastOpen < 400) return;
-  if (inside(document.getElementById("urekBtn"), e.clientX, e.clientY) || inside(document.getElementById("urekSayi"), e.clientX, e.clientY)) {
+function triggerIfHeart(x, y) {
+  if (typeof x !== "number" || typeof y !== "number") return;
+  if (ov.classList.contains("open") || Date.now() - lastOpen < 350) return;
+  if (inside(document.getElementById("urekBtn"), x, y) || inside(document.getElementById("urekSayi"), x, y)) {
     lastOpen = Date.now();
     open();
   }
+}
+
+window.addEventListener("pointerdown", (e) => {
+  triggerIfHeart(e.clientX, e.clientY);
 }, true);
 
-// Keşdən ilkin ürək sayını dərhal bərpa et
+window.addEventListener("click", (e) => {
+  triggerIfHeart(e.clientX, e.clientY);
+}, true);
+
 try {
   const kUrek = localStorage.getItem("son_urek_sayi");
   if (kUrek !== null && !isNaN(Number(kUrek))) yaz(Number(kUrek));
