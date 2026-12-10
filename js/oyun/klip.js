@@ -139,7 +139,8 @@ if (sesInp) {
   });
 }
 if (sesBtn) {
-  sesBtn.addEventListener("click", () => {
+  sesBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
     sessiz = !sessiz;
     lsYaz("klipSessiz", sessiz ? "1" : "0");
     sesUI(); sesiTetbiqEt();
@@ -158,7 +159,7 @@ const TAB_BASLIQLARI = {
 function klipPenceresiniAc(tab = "popular") {
   if (!klipPenceresi) return;
   klipPenceresi.hidden = false;
-  klipPenceresi.style.display = "";
+  klipPenceresi.style.display = "flex";
   secimSesi(true);
   tabSec(tab);
 }
@@ -166,6 +167,7 @@ function klipPenceresiniAc(tab = "popular") {
 function klipPenceresiniBagla() {
   if (!klipPenceresi) return;
   klipPenceresi.hidden = true;
+  klipPenceresi.style.display = "none";
   secimSesi(false);
 }
 
@@ -180,16 +182,16 @@ function tabSec(tab) {
   }
   if (typeof window.KlipTabYukle === "function") {
     window.KlipTabYukle(tab, kpSiyahi, kpAxtarInput ? kpAxtarInput.value : "");
-  } else if (kpSiyahi && !kpSiyahi.children.length) {
+  } else if (kpSiyahi) {
     kpSiyahi.innerHTML = `<div style="padding:16px;text-align:center;opacity:.8">Klip siyahısı hazırlanır...</div>`;
   }
 }
 
 const btn1 = $("musiqiBtn1");
 const btn2 = $("musiqiBtn2");
-if (btn1) btn1.addEventListener("click", (e) => { e.stopPropagation(); klipPenceresiniAc("popular"); });
-if (btn2) btn2.addEventListener("click", (e) => { e.stopPropagation(); klipPenceresiniAc("search"); });
-if (kpBagla) kpBagla.addEventListener("click", (e) => { e.stopPropagation(); klipPenceresiniBagla(); });
+if (btn1) btn1.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); klipPenceresiniAc("popular"); });
+if (btn2) btn2.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); klipPenceresiniAc("search"); });
+if (kpBagla) kpBagla.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); klipPenceresiniBagla(); });
 if (klipPenceresi) {
   klipPenceresi.addEventListener("click", (e) => {
     if (e.target === klipPenceresi) klipPenceresiniBagla();
@@ -200,7 +202,9 @@ if (klipPenceresi) {
 
 // ---------- ölçü: 1-ci toxunuş 1x, 2-ci 2x, 3-cü orijinala qayıt ----------
 if ($("klipOlcuBtn")) {
-  $("klipOlcuBtn").addEventListener("click", () => {
+  $("klipOlcuBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!kart) return;
     zoom = (zoom + 1) % 3;
     kart.classList.remove("z1", "z2");
     if (zoom) kart.classList.add("z" + zoom);
@@ -233,9 +237,11 @@ function ytYukle() {
     if (window.YT && window.YT.Player) return res();
     const evvel = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => { if (typeof evvel === "function") evvel(); res(); };
-    const s = document.createElement("script");
-    s.src = "https://www.youtube.com/iframe_api";
-    document.head.appendChild(s);
+    if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
+      const s = document.createElement("script");
+      s.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(s);
+    }
   });
 }
 
@@ -263,12 +269,12 @@ function blok() {
   if (!aktiv || !oynatici) return;
   try { oynatici.mute(); oynatici.playVideo(); } catch (e) {}
   sesliGozle = true;
-  kart.classList.add("klik-gozle");
+  if (kart) kart.classList.add("klik-gozle");
 }
 document.addEventListener("pointerdown", () => {
   if (!sesliGozle) return;
   sesliGozle = false;
-  kart.classList.remove("klik-gozle");
+  if (kart) kart.classList.remove("klik-gozle");
   sesiTetbiqEt();
   try { if (oynatici && oynatici.playVideo) oynatici.playVideo(); } catch (e) {}
 }, true);
@@ -446,14 +452,24 @@ function stateDeyisdi(st) {
   if (!serbest && (m <= 0 || kecen(aktiv) >= m - 5)) bitir(aktiv);
 }
 
-if (kkDokunus) {
-  kkDokunus.addEventListener("click", (e) => {
-    if (e.target.closest("button, input")) return;
-    kkGoster(!kart.classList.contains("kk-acik"));
-  });
+// Kart və ya klipDokunus üzərinə toxunanda idarəetməni aç/bağla
+function klipKartToxunus(e) {
+  if (!aktiv || !kart) return;
+  if (e.target.closest("button, input")) return;
+  e.stopPropagation();
+  kkGoster(!kart.classList.contains("kk-acik"));
 }
+
+if (kkDokunus) {
+  kkDokunus.addEventListener("click", klipKartToxunus);
+}
+if (kart) {
+  kart.addEventListener("click", klipKartToxunus);
+}
+
 if (kkOyna) {
-  kkOyna.addEventListener("click", () => {
+  kkOyna.addEventListener("click", (e) => {
+    e.stopPropagation();
     const p = oynatici;
     if (!p || !aktiv) return;
     let st = -1;
@@ -472,10 +488,11 @@ if (kkOyna) {
     kkGoster(true);
   });
 }
-if ($("kkGeri")) $("kkGeri").addEventListener("click", () => { lokalSeek(cariVaxt() - 10); kkGoster(true); });
-if ($("kkIrali")) $("kkIrali").addEventListener("click", () => { lokalSeek(cariVaxt() + 10); kkGoster(true); });
+if ($("kkGeri")) $("kkGeri").addEventListener("click", (e) => { e.stopPropagation(); lokalSeek(cariVaxt() - 10); kkGoster(true); });
+if ($("kkIrali")) $("kkIrali").addEventListener("click", (e) => { e.stopPropagation(); lokalSeek(cariVaxt() + 10); kkGoster(true); });
 if ($("kkCanli")) {
-  $("kkCanli").addEventListener("click", () => {
+  $("kkCanli").addEventListener("click", (e) => {
+    e.stopPropagation();
     const p = oynatici, d = aktiv;
     if (!p || !d) return;
     lokalPauza = false; serbestYaz(false);
@@ -484,6 +501,7 @@ if ($("kkCanli")) {
   });
 }
 if (kkSeek) {
+  kkSeek.addEventListener("pointerdown", (e) => e.stopPropagation());
   kkSeek.addEventListener("input", () => {
     suruk = true;
     const m = muddetAl(), v = Number(kkSeek.value);
