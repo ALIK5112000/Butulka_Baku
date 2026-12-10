@@ -1,5 +1,6 @@
 // js/oyun/klip-secim.js
-import { YT_API_KEY, YT_REGION, KLIP_QIYMETI, KLIP_MAKS_SANIYE } from "../core/config.js";
+import { KLIP_QIYMETI } from "../core/config.js";
+import { youtubeKlipAxtar } from "./klip-axtaris.js";
 
 const POPULYAR_KLIPLER = [
   { id: "dQw4w9WgXcQ", title: "Rick Astley - Never Gonna Give You Up", duration: 212, channel: "Rick Astley" },
@@ -7,12 +8,6 @@ const POPULYAR_KLIPLER = [
   { id: "JGwWNGJdvx8", title: "Ed Sheeran - Shape of You", duration: 233, channel: "Ed Sheeran" },
   { id: "RgKAFK5djSk", title: "Wiz Khalifa - See You Again ft. Charlie Puth", duration: 229, channel: "Wiz Khalifa" },
   { id: "OPf0YbXqDm0", title: "Mark Ronson - Uptown Funk ft. Bruno Mars", duration: 270, channel: "Mark Ronson" }
-];
-
-const PIPED_INSTANCES = [
-  "https://pipedapi.kavin.rocks",
-  "https://pipedapi.adminforge.de",
-  "https://pipedapi.moomoo.me"
 ];
 
 const KESH_KEY = "butulka_klip_kesh_v1";
@@ -42,87 +37,6 @@ function sekilUrl(id) {
   return `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
 }
 
-async function youtubeApiAxtar(sorğu) {
-  if (!YT_API_KEY) return null;
-  const u = new URL("https://www.googleapis.com/youtube/v3/search");
-  u.searchParams.set("part", "snippet");
-  u.searchParams.set("type", "video");
-  u.searchParams.set("videoEmbeddable", "true");
-  u.searchParams.set("maxResults", "16");
-  u.searchParams.set("regionCode", YT_REGION || "AZ");
-  u.searchParams.set("q", sorğu);
-  u.searchParams.set("key", YT_API_KEY);
-
-  const res = await fetch(u.toString());
-  if (!res.ok) throw new Error("YT API xətası");
-  const json = await res.json();
-  const items = Array.isArray(json.items) ? json.items : [];
-  return items
-    .map((it) => ({
-      id: it?.id?.videoId || "",
-      title: it?.snippet?.title || "Musiqi",
-      channel: it?.snippet?.channelTitle || "",
-      duration: 0
-    }))
-    .filter((x) => x.id);
-}
-
-async function pipedAxtar(sorğu) {
-  for (const base of PIPED_INSTANCES) {
-    try {
-      const controller = new AbortController();
-      const t = setTimeout(() => controller.abort(), 4500);
-      const url = `${base}/search?q=${encodeURIComponent(sorğu)}&filter=videos`;
-      const res = await fetch(url, { signal: controller.signal });
-      clearTimeout(t);
-      if (!res.ok) continue;
-      const data = await res.json();
-      const list = Array.isArray(data?.items) ? data.items : [];
-      const mapped = list
-        .map((it) => {
-          const rawUrl = String(it?.url || "");
-          const match =
-            rawUrl.match(/[?&]v=([^&]+)/) ||
-            rawUrl.match(/\/watch\?v=([^&]+)/) ||
-            rawUrl.match(/\/vi\/([^/]+)/);
-          const id = it?.id || (match ? match[1] : "");
-          const dur = Number(it?.duration || 0);
-          return {
-            id,
-            title: String(it?.title || "Musiqi"),
-            channel: String(it?.uploaderName || ""),
-            duration: Number.isFinite(dur) ? dur : 0
-          };
-        })
-        .filter((x) => x.id && (!x.duration || x.duration <= KLIP_MAKS_SANIYE));
-      if (mapped.length) return mapped;
-    } catch {}
-  }
-  return [];
-}
-
-async function mahniAxtar(sorğu) {
-  const q = String(sorğu || "").trim();
-  if (!q) return POPULYAR_KLIPLER;
-
-  if (window.ButulkaKlipAxtaris && typeof window.ButulkaKlipAxtaris.axtar === "function") {
-    try {
-      const xarici = await window.ButulkaKlipAxtaris.axtar(q);
-      if (Array.isArray(xarici) && xarici.length) return xarici;
-    } catch {}
-  }
-
-  try {
-    const apiList = await youtubeApiAxtar(q);
-    if (apiList && apiList.length) return apiList;
-  } catch {}
-
-  const pipedList = await pipedAxtar(q);
-  if (pipedList.length) return pipedList;
-
-  return POPULYAR_KLIPLER.filter((x) => x.title.toLowerCase().includes(q.toLowerCase()));
-}
-
 function klipSifarisEt(klip) {
   const hedef = window.__klipHedef || null;
   window.__klipHedef = null;
@@ -133,11 +47,7 @@ function klipSifarisEt(klip) {
 
   window.dispatchEvent(
     new CustomEvent("butulka:klip-ifa", {
-      detail: {
-        klip,
-        qiymet: KLIP_QIYMETI,
-        hedef
-      }
+      detail: { klip, qiymet: KLIP_QIYMETI, hedef }
     })
   );
 }
@@ -289,7 +199,7 @@ function klipSifarisEt(klip) {
       }
       siyahiEl.classList.add("bos");
       siyahiEl.textContent = "Axtarılır...";
-      const tapilan = await mahniAxtar(q);
+      const tapilan = await youtubeKlipAxtar(q);
       kartlariCek(tapilan, `"${q}" üzrə mahnı tapılmadı`);
     }
   }
