@@ -4,6 +4,9 @@ import { MASA_NOMRESI } from "../core/config.js";
 import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 (function initKlipPleyer() {
+  if (window.__butulkaKlipPleyerQuruldu) return;
+  window.__butulkaKlipPleyerQuruldu = true;
+
   const kart = document.getElementById("klipKart");
   const oynaticiQutu = document.getElementById("klipOynatici");
   const dokunus = document.getElementById("klipDokunus");
@@ -26,8 +29,10 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
 
   const HALQA_UZUNLUQ = 207.35;
   let aktivKlip = null;
+  let aktivQosan = null;
   let aktivHedef = null;
   let aktivYazId = "";
+  let aktivIframeKey = "";
   let cariVaxt = 0;
   let umumiMuddet = 0;
   let oynayir = false;
@@ -35,6 +40,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   let masaYoxlaTimer = null;
   let olcuHal = 0;
   let sonYazilanId = "";
+  let sonBildirisYazId = "";
   let dinlenenMasaRef = null;
   let dinlenenMasaYolu = "";
 
@@ -73,22 +79,62 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   }
 
   function iframeTemizle() {
+    aktivIframeKey = "";
+    const kohneIframekler = document.querySelectorAll("#klipOynatici iframe");
+    kohneIframekler.forEach((ifr) => {
+      try {
+        ifr.src = "about:blank";
+      } catch {}
+    });
     oynaticiQutu.innerHTML = "";
   }
 
-  function iframeYukle(videoId, sesFaiz, sessiz, baslangicSan = 0) {
+  function iframeYukle(videoId, sesFaiz, sessiz, baslangicSan = 0, forceReload = false) {
     onizlemeniTemizle();
-    iframeTemizle();
     const muteFlag = sessiz || Number(sesFaiz) === 0 ? 1 : 0;
     const startSan = Math.max(0, Math.floor(Number(baslangicSan) || 0));
+    const key = `${videoId}_${muteFlag}_${startSan}`;
+    if (!forceReload && aktivIframeKey === key && oynaticiQutu.querySelector("iframe")) {
+      return;
+    }
+
+    iframeTemizle();
+    aktivIframeKey = key;
     const startParam = startSan > 0 ? `&start=${startSan}` : "";
-    oynaticiQutu.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=${muteFlag}&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3${startParam}" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    const iframe = document.createElement("iframe");
+    iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=${muteFlag}&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3${startParam}`;
+    iframe.allow = "autoplay; encrypted-media";
+    iframe.referrerPolicy = "strict-origin-when-cross-origin";
+    oynaticiQutu.appendChild(iframe);
   }
 
-  function chatBildirisiYaz(klip, hedef) {
+  function avatarYenile(qosan, hedef) {
+    if (!avatarImg) return;
+    const sekil =
+      (qosan && qosan.avatar) ||
+      (hedef && hedef.avatar) ||
+      "images/avatar/nophoto.svg";
+    avatarImg.src = sekil;
+    avatarImg.onerror = () => {
+      avatarImg.src = "images/avatar/nophoto.svg";
+    };
+  }
+
+  function chatBildirisiYaz(klip, qosan, hedef, yazId = "") {
     if (!mesajlarEl) return;
+    if (yazId && yazId === sonBildirisYazId) return;
+    if (yazId) sonBildirisYazId = yazId;
+
+    const qosanAd = (qosan && qosan.ad) || "Oyunçu";
+    const qosanFoto = (qosan && qosan.avatar) || "images/avatar/nophoto.svg";
+    const hedefAd = hedef && hedef.ad ? String(hedef.ad).trim() : "";
+
     const sira = document.createElement("div");
     sira.className = "mesaj";
+
+    const fotoDiv = document.createElement("div");
+    fotoDiv.className = "mfoto";
+    fotoDiv.style.backgroundImage = `url("${qosanFoto.replace(/"/g, "")}")`;
 
     const govde = document.createElement("div");
     govde.className = "mgovde klip-bildiris";
@@ -97,10 +143,13 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     setir.className = "klip-musiqi";
 
     const adSpan = document.createElement("span");
-    adSpan.textContent = hedef && hedef.ad ? `♪ ${hedef.ad} üçün: ${klip.title}` : `♪ ${klip.title}`;
+    adSpan.textContent = hedefAd
+      ? `${qosanAd} → ${hedefAd}: ♪ ${klip.title}`
+      : `${qosanAd}: ♪ ${klip.title}`;
+
     setir.appendChild(adSpan);
     govde.appendChild(setir);
-    sira.appendChild(govde);
+    sira.append(fotoDiv, govde);
     mesajlarEl.appendChild(sira);
     mesajlarEl.scrollTop = mesajlarEl.scrollHeight;
   }
@@ -109,6 +158,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     oynayir = false;
     clearInterval(sayacTimer);
     aktivKlip = null;
+    aktivQosan = null;
     aktivHedef = null;
     aktivYazId = "";
     kart.hidden = true;
@@ -133,18 +183,22 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     }, 1000);
   }
 
-  function klipiBaslat(klip, hedef = null, baslangicSan = 0, masaYazi = true, yazId = "") {
+  function klipiBaslat(klip, qosan = null, hedef = null, baslangicSan = 0, masaYazi = true, yazId = "", bildirisYaz = false) {
     if (!klip || !klip.id) return;
 
-    if (!masaYazi && yazId && yazId === aktivYazId && !kart.hidden) {
+    if (!masaYazi && yazId && yazId === aktivYazId && !kart.hidden && oynayir) {
       return;
     }
 
     aktivKlip = klip;
+    aktivQosan = qosan;
     aktivHedef = hedef;
     aktivYazId = yazId || `${klip.id}_${Date.now()}`;
     umumiMuddet = Number(klip.duration || 0);
-    cariVaxt = umumiMuddet > 0 ? Math.min(umumiMuddet, Math.max(0, Number(baslangicSan) || 0)) : Math.max(0, Number(baslangicSan) || 0);
+    cariVaxt =
+      umumiMuddet > 0
+        ? Math.min(umumiMuddet, Math.max(0, Number(baslangicSan) || 0))
+        : Math.max(0, Number(baslangicSan) || 0);
     oynayir = true;
 
     kart.hidden = false;
@@ -152,13 +206,11 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     kart.classList.remove("klik-gozle");
     chatYeriEl?.classList.add("klip-var");
 
-    if (avatarImg && hedef && hedef.avatar) {
-      avatarImg.src = hedef.avatar;
-    }
+    avatarYenile(aktivQosan, aktivHedef);
 
     const ses = sesInput ? Number(sesInput.value || 85) : 85;
     const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
-    iframeYukle(klip.id, ses, sessiz, cariVaxt);
+    iframeYukle(klip.id, ses, sessiz, cariVaxt, true);
     vaxtUIYenile();
     vaxtDovrunuBaslat();
 
@@ -168,18 +220,23 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
       JSON.stringify({
         yazId: aktivYazId,
         klip,
-        hedef,
+        qosan: aktivQosan,
+        hedef: aktivHedef,
         startedAt: Date.now() - cariVaxt * 1000
       })
     );
 
+    if (bildirisYaz) {
+      chatBildirisiYaz(klip, aktivQosan, aktivHedef, aktivYazId);
+    }
+
     if (masaYazi) {
       sonYazilanId = aktivYazId;
-      chatBildirisiYaz(klip, hedef);
       set(ref(rtdb, `masalar/${masa}/klip`), {
         yazId: aktivYazId,
         klip,
-        hedef,
+        qosan: aktivQosan,
+        hedef: aktivHedef,
         startedAt: Date.now()
       }).catch(() => {});
     }
@@ -202,7 +259,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         const kecen = Math.max(0, Math.floor((Date.now() - Number(lokal.startedAt || Date.now())) / 1000));
         const dur = Number(lokal.klip.duration || 0);
         if (!dur || kecen < dur) {
-          klipiBaslat(lokal.klip, lokal.hedef || null, kecen, false, lokal.yazId || "");
+          klipiBaslat(lokal.klip, lokal.qosan || null, lokal.hedef || null, kecen, false, lokal.yazId || "", false);
         } else {
           kartiGizle();
         }
@@ -232,13 +289,15 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         kartiGizle();
         return;
       }
-      klipiBaslat(val.klip, val.hedef || null, kecen, false, val.yazId || "");
+      klipiBaslat(val.klip, val.qosan || null, val.hedef || null, kecen, false, val.yazId || "", true);
     });
   }
 
   window.addEventListener("butulka:klip-ifa", (e) => {
     const detail = e?.detail || {};
-    if (detail.klip) klipiBaslat(detail.klip, detail.hedef || null, 0, true);
+    if (detail.klip) {
+      klipiBaslat(detail.klip, detail.qosan || null, detail.hedef || null, 0, true, "", true);
+    }
   });
 
   window.addEventListener("hashchange", masaKlipDinle);
@@ -266,7 +325,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     } else {
       const ses = sesInput ? Number(sesInput.value || 85) : 85;
       const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
-      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt);
+      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt, true);
     }
   });
 
@@ -276,7 +335,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     if (aktivKlip && oynayir) {
       const ses = sesInput ? Number(sesInput.value || 85) : 85;
       const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
-      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt);
+      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt, true);
     }
   });
 
@@ -286,7 +345,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     if (aktivKlip && oynayir) {
       const ses = sesInput ? Number(sesInput.value || 85) : 85;
       const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
-      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt);
+      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt, true);
     }
   });
 
@@ -298,7 +357,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     if (aktivKlip && oynayir) {
       const ses = sesInput ? Number(sesInput.value || 85) : 85;
       const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
-      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt);
+      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt, true);
     }
   });
 
@@ -308,7 +367,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     kart.classList.remove("klik-gozle");
     if (aktivKlip && oynayir) {
       const ses = sesInput ? Number(sesInput.value || 85) : 85;
-      iframeYukle(aktivKlip.id, ses, indiSessiz, cariVaxt);
+      iframeYukle(aktivKlip.id, ses, indiSessiz, cariVaxt, true);
     }
   });
 
