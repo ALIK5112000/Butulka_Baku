@@ -49,6 +49,49 @@ function sekilUrl(id) {
   return `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
 }
 
+function cariQosanProfiliniTap() {
+  const gl = window.CONFIG || window.OYUN_CONFIG || window.ButulkaConfig || {};
+  let ad =
+    gl.menimAd ||
+    gl.ad ||
+    window.menimAd ||
+    localStorage.getItem("butulka_menim_ad") ||
+    localStorage.getItem("ad") ||
+    "";
+
+  let avatar =
+    gl.menimAvatar ||
+    gl.avatar ||
+    window.menimAvatar ||
+    localStorage.getItem("butulka_menim_avatar") ||
+    "";
+
+  if (!avatar) {
+    const adayImg =
+      document.querySelector(".yer.men .foto, .yer.ozum .foto, #menimAvatar, [data-men='1'] img") ||
+      document.querySelector(".yer .foto");
+    if (adayImg) {
+      if (adayImg.tagName === "IMG" && adayImg.src) {
+        avatar = adayImg.src;
+      } else {
+        const bg = getComputedStyle(adayImg).backgroundImage || "";
+        const m = bg.match(/url\(["']?(.*?)["']?\)/i);
+        if (m && m[1]) avatar = m[1];
+      }
+    }
+  }
+
+  if (!ad) {
+    const adEl = document.querySelector(".yer.men .ad, .yer.ozum .ad, #menimAd");
+    if (adEl && adEl.textContent) ad = adEl.textContent.trim();
+  }
+
+  return {
+    ad: String(ad || "Oyunçu").trim(),
+    avatar: String(avatar || "images/avatar/nophoto.svg").trim()
+  };
+}
+
 async function fetchJsonQisa(url, ms = 3500) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
@@ -66,7 +109,10 @@ async function fetchJsonQisa(url, ms = 3500) {
 function ytIdCixar(raw) {
   const s = String(raw || "");
   if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
-  const m = s.match(/[?&]v=([a-zA-Z0-9_-]{11})/) || s.match(/\/vi\/([a-zA-Z0-9_-]{11})/) || s.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
+  const m =
+    s.match(/[?&]v=([a-zA-Z0-9_-]{11})/) ||
+    s.match(/\/vi\/([a-zA-Z0-9_-]{11})/) ||
+    s.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
   return m ? m[1] : "";
 }
 
@@ -145,6 +191,8 @@ async function youtubeAxtar(sorğu) {
 function klipSifarisEt(klip) {
   const hedef = window.__klipHedef || null;
   window.__klipHedef = null;
+  const qosan = cariQosanProfiliniTap();
+
   const kesh = keshOxu();
   const history = Array.isArray(kesh.history) ? kesh.history : [];
   kesh.history = [klip, ...history.filter((x) => x.id !== klip.id)].slice(0, 20);
@@ -152,7 +200,12 @@ function klipSifarisEt(klip) {
 
   window.dispatchEvent(
     new CustomEvent("butulka:klip-ifa", {
-      detail: { klip, qiymet: KLIP_QIYMETI, hedef }
+      detail: {
+        klip,
+        qiymet: KLIP_QIYMETI,
+        qosan,
+        hedef
+      }
     })
   );
 }
@@ -208,7 +261,7 @@ function baslatKlipSecim() {
     if (ktQiymet) ktQiymet.textContent = String(KLIP_QIYMETI);
     if (ktMetn) ktMetn.textContent = ` — ${klip.title}`;
     if (ktOnizle) {
-      ktOnizle.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(klip.id)}?autoplay=1&playsinline=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+      ktOnizle.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(klip.id)}?autoplay=1&playsinline=1&rel=0&modestbranding=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
     }
     if (ktXeber) {
       const kart = document.getElementById("klipKart");
