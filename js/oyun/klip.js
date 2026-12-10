@@ -28,11 +28,14 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   if (!kart || !oynaticiQutu) return;
 
   const HALQA_UZUNLUQ = 207.35;
+  let ytPlayer = null;
+  let ytApiHazir = false;
+  let gozleyenEmr = null;
+
   let aktivKlip = null;
   let aktivQosan = null;
   let aktivHedef = null;
   let aktivYazId = "";
-  let aktivIframeKey = "";
   let cariVaxt = 0;
   let umumiMuddet = 0;
   let oynayir = false;
@@ -78,34 +81,96 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     if (ktOnizle) ktOnizle.innerHTML = "";
   }
 
-  function iframeTemizle() {
-    aktivIframeKey = "";
-    const kohneIframekler = document.querySelectorAll("#klipOynatici iframe");
-    kohneIframekler.forEach((ifr) => {
-      try {
-        ifr.src = "about:blank";
-      } catch {}
-    });
-    oynaticiQutu.innerHTML = "";
+  function cariSesFaizi() {
+    if (sesBtn && sesBtn.classList.contains("sessiz")) return 0;
+    return sesInput ? Math.max(0, Math.min(100, Number(sesInput.value || 85))) : 85;
   }
 
-  function iframeYukle(videoId, sesFaiz, sessiz, baslangicSan = 0, forceReload = false) {
-    onizlemeniTemizle();
-    const muteFlag = sessiz || Number(sesFaiz) === 0 ? 1 : 0;
-    const startSan = Math.max(0, Math.floor(Number(baslangicSan) || 0));
-    const key = `${videoId}_${muteFlag}_${startSan}`;
-    if (!forceReload && aktivIframeKey === key && oynaticiQutu.querySelector("iframe")) {
+  function sesiPleyereTetbiqEt() {
+    if (!ytPlayer || typeof ytPlayer.setVolume !== "function") return;
+    const ses = cariSesFaizi();
+    try {
+      if (ses === 0) {
+        ytPlayer.mute?.();
+      } else {
+        ytPlayer.unMute?.();
+        ytPlayer.setVolume(ses);
+      }
+    } catch {}
+  }
+
+  function pleyerEmrVer(fn) {
+    if (ytPlayer && ytApiHazir) {
+      try {
+        fn(ytPlayer);
+      } catch {}
+    } else {
+      gozleyenEmr = fn;
+    }
+  }
+
+  function ytApiYukle() {
+    if (window.YT && window.YT.Player) {
+      ytApiHazir = true;
       return;
     }
-
-    iframeTemizle();
-    aktivIframeKey = key;
-    const startParam = startSan > 0 ? `&start=${startSan}` : "";
-    const iframe = document.createElement("iframe");
-    iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=${muteFlag}&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3${startParam}`;
-    iframe.allow = "autoplay; encrypted-media";
-    iframe.referrerPolicy = "strict-origin-when-cross-origin";
-    oynaticiQutu.appendChild(iframe);
+    if (!document.getElementById("yt-iframe-api-script")) {
+      const tag = document.createElement("script");
+      tag.id = "yt-iframe-api-script";
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+    }
+    const evvelki = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = function () {
+      if (typeof evvelki === "function") evvelki();
+      ytApiHazir = true;
+      if (!ytPlayer) {
+        let hedefDiv = document.getElementById("ytPlayerDiv");
+        if (!hedefDiv) {
+          oynaticiQutu.innerHTML = '<div id="ytPlayerDiv"></div>';
+          hedefDiv = document.getElementById("ytPlayerDiv");
+        }
+        ytPlayer = new window.YT.Player("ytPlayerDiv", {
+          host: "https://www.youtube-nocookie.com",
+          playerVars: {
+            autoplay: 0,
+            controls: 0,
+            rel: 0,
+            modestbranding: 1,
+            playsinline: 1,
+            iv_load_policy: 3
+          },
+          events: {
+            onReady: () => {
+              sesiPleyereTetbiqEt();
+              if (typeof gozleyenEmr === "function") {
+                const fn = gozleyenEmr;
+                gozleyenEmr = null;
+                fn(ytPlayer);
+              }
+            },
+            onStateChange: (ev) => {
+              if (ev.data === window.YT.PlayerState.PLAYING) {
+                oynayir = true;
+                kart.classList.add("oynayir");
+                sesiPleyereTetbiqEt();
+                const dur = Number(ytPlayer.getDuration?.() || 0);
+                if (dur > 0 && (!umumiMuddet || Math.abs(dur - umumiMuddet) > 2)) {
+                  umumiMuddet = Math.floor(dur);
+                  vaxtUIYenile();
+                }
+              } else if (ev.data === window.YT.PlayerState.ENDED) {
+                oynayir = false;
+                kart.classList.remove("oynayir");
+                clearInterval(sayacTimer);
+                if (umumiMuddet > 0) cariVaxt = umumiMuddet;
+                vaxtUIYenile();
+              }
+            }
+          }
+        });
+      }
+    };
   }
 
   function avatarYenile(qosan, hedef) {
@@ -163,21 +228,27 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     aktivYazId = "";
     kart.hidden = true;
     kart.classList.remove("oynayir", "kk-acik");
-    iframeTemizle();
     chatYeriEl?.classList.remove("klip-var");
+    pleyerEmrVer((p) => p.stopVideo?.());
   }
 
   function vaxtDovrunuBaslat() {
     clearInterval(sayacTimer);
     sayacTimer = setInterval(() => {
       if (!oynayir) return;
-      cariVaxt += 1;
+      if (ytPlayer && typeof ytPlayer.getCurrentTime === "function") {
+        const realSan = Number(ytPlayer.getCurrentTime() || 0);
+        if (realSan > 0) cariVaxt = Math.floor(realSan);
+        else cariVaxt += 1;
+      } else {
+        cariVaxt += 1;
+      }
+
       if (umumiMuddet > 0 && cariVaxt >= umumiMuddet) {
         cariVaxt = umumiMuddet;
         oynayir = false;
         kart.classList.remove("oynayir");
         clearInterval(sayacTimer);
-        iframeTemizle();
       }
       vaxtUIYenile();
     }, 1000);
@@ -189,6 +260,9 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     if (!masaYazi && yazId && yazId === aktivYazId && !kart.hidden && oynayir) {
       return;
     }
+
+    onizlemeniTemizle();
+    ytApiYukle();
 
     aktivKlip = klip;
     aktivQosan = qosan;
@@ -207,12 +281,17 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     chatYeriEl?.classList.add("klip-var");
 
     avatarYenile(aktivQosan, aktivHedef);
-
-    const ses = sesInput ? Number(sesInput.value || 85) : 85;
-    const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
-    iframeYukle(klip.id, ses, sessiz, cariVaxt, true);
     vaxtUIYenile();
     vaxtDovrunuBaslat();
+
+    pleyerEmrVer((p) => {
+      p.loadVideoById({
+        videoId: klip.id,
+        startSeconds: cariVaxt
+      });
+      sesiPleyereTetbiqEt();
+      p.playVideo?.();
+    });
 
     const masa = cariMasaKodu();
     localStorage.setItem(
@@ -321,32 +400,25 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     oynayir = !oynayir;
     kart.classList.toggle("oynayir", oynayir);
     if (!oynayir) {
-      iframeTemizle();
+      pleyerEmrVer((p) => p.pauseVideo?.());
     } else {
-      const ses = sesInput ? Number(sesInput.value || 85) : 85;
-      const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
-      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt, true);
+      pleyerEmrVer((p) => {
+        sesiPleyereTetbiqEt();
+        p.playVideo?.();
+      });
     }
   });
 
   geriBtn?.addEventListener("click", () => {
     cariVaxt = Math.max(0, cariVaxt - 10);
     vaxtUIYenile();
-    if (aktivKlip && oynayir) {
-      const ses = sesInput ? Number(sesInput.value || 85) : 85;
-      const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
-      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt, true);
-    }
+    pleyerEmrVer((p) => p.seekTo?.(cariVaxt, true));
   });
 
   iraliBtn?.addEventListener("click", () => {
     cariVaxt = umumiMuddet > 0 ? Math.min(umumiMuddet, cariVaxt + 10) : cariVaxt + 10;
     vaxtUIYenile();
-    if (aktivKlip && oynayir) {
-      const ses = sesInput ? Number(sesInput.value || 85) : 85;
-      const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
-      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt, true);
-    }
+    pleyerEmrVer((p) => p.seekTo?.(cariVaxt, true));
   });
 
   seekInput?.addEventListener("input", () => {
@@ -354,21 +426,14 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     const faiz = Number(seekInput.value || 0);
     cariVaxt = Math.round((faiz / 100) * umumiMuddet);
     vaxtUIYenile();
-    if (aktivKlip && oynayir) {
-      const ses = sesInput ? Number(sesInput.value || 85) : 85;
-      const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
-      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt, true);
-    }
+    pleyerEmrVer((p) => p.seekTo?.(cariVaxt, true));
   });
 
   sesBtn?.addEventListener("click", () => {
     const indiSessiz = !sesBtn.classList.contains("sessiz");
     sesBtn.classList.toggle("sessiz", indiSessiz);
     kart.classList.remove("klik-gozle");
-    if (aktivKlip && oynayir) {
-      const ses = sesInput ? Number(sesInput.value || 85) : 85;
-      iframeYukle(aktivKlip.id, ses, indiSessiz, cariVaxt, true);
-    }
+    sesiPleyereTetbiqEt();
   });
 
   sesInput?.addEventListener("input", () => {
@@ -376,6 +441,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     sesInput.style.setProperty("--d", `${val}%`);
     const sessiz = val === 0;
     sesBtn?.classList.toggle("sessiz", sessiz);
+    sesiPleyereTetbiqEt();
   });
 
   olcuBtn?.addEventListener("click", () => {
@@ -389,6 +455,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     window.ButulkaKlipPencere?.ac("search");
   });
 
+  ytApiYukle();
   masaKlipDinle();
 
   window.ButulkaKlip = {
