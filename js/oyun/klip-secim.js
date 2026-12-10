@@ -1,7 +1,4 @@
 // js/oyun/klip-secim.js
-import { KLIP_QIYMETI } from "../core/config.js";
-import { youtubeKlipAxtar } from "./klip-axtaris.js";
-
 const POPULYAR_KLIPLER = [
   { id: "dQw4w9WgXcQ", title: "Rick Astley - Never Gonna Give You Up", duration: 212, channel: "Rick Astley" },
   { id: "kJQP7kiw5Fk", title: "Luis Fonsi - Despacito ft. Daddy Yankee", duration: 281, channel: "Luis Fonsi" },
@@ -10,7 +7,15 @@ const POPULYAR_KLIPLER = [
   { id: "OPf0YbXqDm0", title: "Mark Ronson - Uptown Funk ft. Bruno Mars", duration: 270, channel: "Mark Ronson" }
 ];
 
+const PIPED_INSTANCES = [
+  "https://pipedapi.kavin.rocks",
+  "https://pipedapi.adminforge.de",
+  "https://pipedapi.moomoo.me"
+];
+
 const KESH_KEY = "butulka_klip_kesh_v1";
+const KLIP_QIYMETI = 9;
+const KLIP_MAKS_SANIYE = 720;
 
 function keshOxu() {
   try {
@@ -37,6 +42,75 @@ function sekilUrl(id) {
   return `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
 }
 
+async function youtubeAxtar(sorğu) {
+  const q = String(sorğu || "").trim();
+  if (!q) return POPULYAR_KLIPLER;
+
+  const apiKey = typeof window.YT_API_KEY === "string" ? window.YT_API_KEY.trim() : "";
+  const region = typeof window.YT_REGION === "string" && window.YT_REGION.trim() ? window.YT_REGION.trim() : "AZ";
+
+  if (apiKey) {
+    try {
+      const u = new URL("https://www.googleapis.com/youtube/v3/search");
+      u.searchParams.set("part", "snippet");
+      u.searchParams.set("type", "video");
+      u.searchParams.set("videoEmbeddable", "true");
+      u.searchParams.set("maxResults", "16");
+      u.searchParams.set("regionCode", region);
+      u.searchParams.set("q", q);
+      u.searchParams.set("key", apiKey);
+
+      const res = await fetch(u.toString());
+      if (res.ok) {
+        const json = await res.json();
+        const items = Array.isArray(json.items) ? json.items : [];
+        const list = items
+          .map((it) => ({
+            id: it?.id?.videoId || "",
+            title: it?.snippet?.title || "Musiqi",
+            channel: it?.snippet?.channelTitle || "",
+            duration: 0
+          }))
+          .filter((x) => x.id);
+        if (list.length) return list;
+      }
+    } catch {}
+  }
+
+  for (const base of PIPED_INSTANCES) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 4500);
+      const url = `${base}/search?q=${encodeURIComponent(q)}&filter=videos`;
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(t);
+      if (!res.ok) continue;
+      const data = await res.json();
+      const items = Array.isArray(data?.items) ? data.items : [];
+      const list = items
+        .map((it) => {
+          const rawUrl = String(it?.url || "");
+          const match =
+            rawUrl.match(/[?&]v=([^&]+)/) ||
+            rawUrl.match(/\/watch\?v=([^&]+)/) ||
+            rawUrl.match(/\/vi\/([^/]+)/);
+          const id = it?.id || (match ? match[1] : "");
+          const dur = Number(it?.duration || 0);
+          return {
+            id,
+            title: String(it?.title || "Musiqi"),
+            channel: String(it?.uploaderName || ""),
+            duration: Number.isFinite(dur) ? dur : 0
+          };
+        })
+        .filter((x) => x.id && (!x.duration || x.duration <= KLIP_MAKS_SANIYE));
+      if (list.length) return list;
+    } catch {}
+  }
+
+  return POPULYAR_KLIPLER.filter((x) => x.title.toLowerCase().includes(q.toLowerCase()));
+}
+
 function klipSifarisEt(klip) {
   const hedef = window.__klipHedef || null;
   window.__klipHedef = null;
@@ -52,7 +126,7 @@ function klipSifarisEt(klip) {
   );
 }
 
-(function initKlipPenceresi() {
+(function initKlipSecim() {
   const pencere = document.getElementById("klipPenceresi");
   const baglaBtn = document.getElementById("kpBagla");
   const baslikEl = document.getElementById("kpBaslik");
@@ -74,6 +148,12 @@ function klipSifarisEt(klip) {
   let aktivTab = "popular";
   let secilmisKlip = null;
   let axtarTimer = null;
+
+  function goster(el, aciq) {
+    if (!el) return;
+    el.hidden = !aciq;
+    el.style.display = aciq ? "flex" : "none";
+  }
 
   function sevimliMi(id) {
     const kesh = keshOxu();
@@ -100,12 +180,12 @@ function klipSifarisEt(klip) {
       const kart = document.getElementById("klipKart");
       ktXeber.hidden = !(kart && !kart.hidden);
     }
-    tesdiq.hidden = false;
+    goster(tesdiq, true);
   }
 
   function tesdiqBagla() {
     if (!tesdiq) return;
-    tesdiq.hidden = true;
+    goster(tesdiq, false);
     if (ktOnizle) ktOnizle.innerHTML = "";
     secilmisKlip = null;
   }
@@ -199,13 +279,13 @@ function klipSifarisEt(klip) {
       }
       siyahiEl.classList.add("bos");
       siyahiEl.textContent = "Axtarılır...";
-      const tapilan = await youtubeKlipAxtar(q);
+      const tapilan = await youtubeAxtar(q);
       kartlariCek(tapilan, `"${q}" üzrə mahnı tapılmadı`);
     }
   }
 
   function pencereAc(ilkTab = "popular") {
-    pencere.hidden = false;
+    goster(pencere, true);
     tabYukle(ilkTab);
     if (ilkTab === "search" && axtarInput) {
       setTimeout(() => axtarInput.focus(), 60);
@@ -213,7 +293,7 @@ function klipSifarisEt(klip) {
   }
 
   function pencereBagla() {
-    pencere.hidden = true;
+    goster(pencere, false);
     tesdiqBagla();
   }
 
