@@ -46,6 +46,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   let sonBildirisYazId = "";
   let dinlenenMasaRef = null;
   let dinlenenMasaYolu = "";
+  let sonBaslatmaVaxti = 0;
 
   function cariMasaKodu() {
     const urlMasa = new URLSearchParams(location.search).get("masa");
@@ -100,7 +101,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   }
 
   function pleyerEmrVer(fn) {
-    if (ytPlayer && ytApiHazir) {
+    if (ytPlayer && ytApiHazir && typeof ytPlayer.loadVideoById === "function") {
       try {
         fn(ytPlayer);
       } catch {}
@@ -112,36 +113,23 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   function ytApiYukle() {
     if (window.YT && window.YT.Player) {
       ytApiHazir = true;
-      return;
-    }
-    if (!document.getElementById("yt-iframe-api-script")) {
-      const tag = document.createElement("script");
-      tag.id = "yt-iframe-api-script";
-      tag.src = "https://www.youtube.com/iframe_api";
-      document.head.appendChild(tag);
-    }
-    const evvelki = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = function () {
-      if (typeof evvelki === "function") evvelki();
-      ytApiHazir = true;
-      if (!ytPlayer) {
-        let hedefDiv = document.getElementById("ytPlayerDiv");
-        if (!hedefDiv) {
-          oynaticiQutu.innerHTML = '<div id="ytPlayerDiv"></div>';
-          hedefDiv = document.getElementById("ytPlayerDiv");
-        }
+      if (!ytPlayer && !window.__butulkaYtPlayerYaradilir) {
+        window.__butulkaYtPlayerYaradilir = true;
+        oynaticiQutu.innerHTML = '<div id="ytPlayerDiv"></div>';
         ytPlayer = new window.YT.Player("ytPlayerDiv", {
-          host: "https://www.youtube-nocookie.com",
+          host: "https://www.youtube.com",
           playerVars: {
             autoplay: 0,
             controls: 0,
             rel: 0,
             modestbranding: 1,
             playsinline: 1,
-            iv_load_policy: 3
+            iv_load_policy: 3,
+            disablekb: 1
           },
           events: {
             onReady: () => {
+              window.__butulkaYtPlayerYaradilir = false;
               sesiPleyereTetbiqEt();
               if (typeof gozleyenEmr === "function") {
                 const fn = gozleyenEmr;
@@ -150,6 +138,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
               }
             },
             onStateChange: (ev) => {
+              if (!window.YT || !window.YT.PlayerState) return;
               if (ev.data === window.YT.PlayerState.PLAYING) {
                 oynayir = true;
                 kart.classList.add("oynayir");
@@ -170,14 +159,30 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
           }
         });
       }
+      return;
+    }
+
+    if (!document.getElementById("yt-iframe-api-script")) {
+      const tag = document.createElement("script");
+      tag.id = "yt-iframe-api-script";
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+    }
+
+    const evvelki = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = function () {
+      if (typeof evvelki === "function") evvelki();
+      ytApiHazir = true;
+      ytApiYukle();
     };
   }
 
   function avatarYenile(qosan, hedef) {
     if (!avatarImg) return;
     const sekil =
-      (qosan && qosan.avatar) ||
+      (qosan && qosan.avatar && qosan.avatar !== "images/avatar/nophoto.svg" && qosan.avatar) ||
       (hedef && hedef.avatar) ||
+      (qosan && qosan.avatar) ||
       "images/avatar/nophoto.svg";
     avatarImg.src = sekil;
     avatarImg.onerror = () => {
@@ -257,6 +262,12 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   function klipiBaslat(klip, qosan = null, hedef = null, baslangicSan = 0, masaYazi = true, yazId = "", bildirisYaz = false) {
     if (!klip || !klip.id) return;
 
+    const indi = Date.now();
+    if (masaYazi && indi - sonBaslatmaVaxti < 500 && aktivKlip && aktivKlip.id === klip.id) {
+      return;
+    }
+    sonBaslatmaVaxti = indi;
+
     if (!masaYazi && yazId && yazId === aktivYazId && !kart.hidden && oynayir) {
       return;
     }
@@ -285,6 +296,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     vaxtDovrunuBaslat();
 
     pleyerEmrVer((p) => {
+      p.stopVideo?.();
       p.loadVideoById({
         videoId: klip.id,
         startSeconds: cariVaxt
