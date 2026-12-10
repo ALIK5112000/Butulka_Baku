@@ -1,9 +1,12 @@
 // js/oyun/klip.js
+import { rtdb } from "../core/firebase.js";
+import { MASA_NOMRESI } from "../core/config.js";
+import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
 (function initKlipPleyer() {
   const kart = document.getElementById("klipKart");
   const oynaticiQutu = document.getElementById("klipOynatici");
   const dokunus = document.getElementById("klipDokunus");
-  const kontrol = document.getElementById("klipKontrol");
   const oynaBtn = document.getElementById("kkOyna");
   const geriBtn = document.getElementById("kkGeri");
   const iraliBtn = document.getElementById("kkIrali");
@@ -29,6 +32,14 @@
   let oynayir = false;
   let sayacTimer = null;
   let olcuHal = 0;
+  let sonYazilanId = "";
+  let dinlenenMasaRef = null;
+
+  function cariMasaKodu() {
+    const urlMasa = new URLSearchParams(location.search).get("masa");
+    const domMasa = document.getElementById("masaNo")?.textContent?.trim();
+    return String(urlMasa || domMasa || MASA_NOMRESI || "511").trim();
+  }
 
   function formatSan(s) {
     const n = Math.max(0, Math.floor(Number(s) || 0));
@@ -53,9 +64,11 @@
     halqaYenile();
   }
 
-  function iframeYukle(videoId, sesFaiz, sessiz) {
+  function iframeYukle(videoId, sesFaiz, sessiz, baslangicSan = 0) {
     const muteFlag = sessiz || sesFaiz === 0 ? 1 : 0;
-    oynaticiQutu.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=${muteFlag}&playsinline=1&controls=0&rel=0&modestbranding=1" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    const startSan = Math.max(0, Math.floor(Number(baslangicSan) || 0));
+    const startParam = startSan > 0 ? `&start=${startSan}` : "";
+    oynaticiQutu.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=${muteFlag}&playsinline=1&controls=0&rel=0&modestbranding=1${startParam}" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   }
 
   function chatBildirisiYaz(klip, hedef) {
@@ -78,6 +91,17 @@
     mesajlarEl.scrollTop = mesajlarEl.scrollHeight;
   }
 
+  function kartiGizle() {
+    oynayir = false;
+    clearInterval(sayacTimer);
+    aktivKlip = null;
+    aktivHedef = null;
+    kart.hidden = true;
+    kart.classList.remove("oynayir", "kk-acik");
+    oynaticiQutu.innerHTML = "";
+    chatYeriEl?.classList.remove("klip-var");
+  }
+
   function vaxtDovrunuBaslat() {
     clearInterval(sayacTimer);
     sayacTimer = setInterval(() => {
@@ -93,12 +117,12 @@
     }, 1000);
   }
 
-  function klipiBaslat(klip, hedef = null) {
+  function klipiBaslat(klip, hedef = null, baslangicSan = 0, masaYazi = true) {
     if (!klip || !klip.id) return;
     aktivKlip = klip;
     aktivHedef = hedef;
-    cariVaxt = 0;
     umumiMuddet = Number(klip.duration || 0);
+    cariVaxt = umumiMuddet > 0 ? Math.min(umumiMuddet, Math.max(0, Number(baslangicSan) || 0)) : Math.max(0, Number(baslangicSan) || 0);
     oynayir = true;
 
     kart.hidden = false;
@@ -112,16 +136,86 @@
 
     const ses = sesInput ? Number(sesInput.value || 85) : 85;
     const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
-    iframeYukle(klip.id, ses, sessiz);
+    iframeYukle(klip.id, ses, sessiz, cariVaxt);
     vaxtUIYenile();
     vaxtDovrunuBaslat();
-    chatBildirisiYaz(klip, hedef);
+
+    const masa = cariMasaKodu();
+    localStorage.setItem(`butulka_masa_klip_${masa}`, JSON.stringify({
+      klip,
+      hedef,
+      startedAt: Date.now() - cariVaxt * 1000
+    }));
+
+    if (masaYazi) {
+      chatBildirisiYaz(klip, hedef);
+      const yazId = `${klip.id}_${Date.now()}`;
+      sonYazilanId = yazId;
+      set(ref(rtdb, `masalar/${masa}/klip`), {
+        yazId,
+        klip,
+        hedef,
+        startedAt: Date.now()
+      }).catch(() => {});
+    }
+  }
+
+  function masaKlipDinle() {
+    const masa = cariMasaKodu();
+    if (dinlenenMasaRef) {
+      off(dinlenenMasaRef);
+      dinlenenMasaRef = null;
+    }
+
+    try {
+      const lokal = JSON.parse(localStorage.getItem(`butulka_masa_klip_${masa}`) || "null");
+      if (lokal && lokal.klip && lokal.klip.id) {
+        const kecen = Math.max(0, Math.floor((Date.now() - Number(lokal.startedAt || Date.now())) / 1000));
+        const dur = Number(lokal.klip.duration || 0);
+        if (!dur || kecen < dur) {
+          klipiBaslat(lokal.klip, lokal.hedef || null, kecen, false);
+        } else {
+          kartiGizle();
+        }
+      } else {
+        kartiGizle();
+      }
+    } catch {
+      kartiGizle();
+    }
+
+    const mRef = ref(rtdb, `masalar/${masa}/klip`);
+    dinlenenMasaRef = mRef;
+    onValue(mRef, (snap) => {
+      const val = snap.val();
+      if (!val || !val.klip || !val.klip.id) {
+        return;
+      }
+      if (val.yazId && val.yazId === sonYazilanId) return;
+
+      const kecen = Math.max(0, Math.floor((Date.now() - Number(val.startedAt || Date.now())) / 1000));
+      const dur = Number(val.klip.duration || 0);
+      if (dur > 0 && kecen >= dur) {
+        kartiGizle();
+        return;
+      }
+      klipiBaslat(val.klip, val.hedef || null, kecen, false);
+    });
   }
 
   window.addEventListener("butulka:klip-ifa", (e) => {
     const detail = e?.detail || {};
-    if (detail.klip) klipiBaslat(detail.klip, detail.hedef || null);
+    if (detail.klip) klipiBaslat(detail.klip, detail.hedef || null, 0, true);
   });
+
+  window.addEventListener("hashchange", masaKlipDinle);
+  window.addEventListener("popstate", masaKlipDinle);
+  setInterval(() => {
+    const yeniMasa = cariMasaKodu();
+    if (dinlenenMasaRef && !dinlenenMasaRef.toString().endsWith(`/masalar/${yeniMasa}/klip`)) {
+      masaKlipDinle();
+    }
+  }, 1500);
 
   dokunus?.addEventListener("click", (e) => {
     if (e.target.closest("button, input")) return;
@@ -137,7 +231,7 @@
     } else {
       const ses = sesInput ? Number(sesInput.value || 85) : 85;
       const sessiz = sesBtn ? sesBtn.classList.contains("sessiz") : false;
-      iframeYukle(aktivKlip.id, ses, sessiz);
+      iframeYukle(aktivKlip.id, ses, sessiz, cariVaxt);
     }
   });
 
@@ -164,7 +258,7 @@
     kart.classList.remove("klik-gozle");
     if (aktivKlip && oynayir) {
       const ses = sesInput ? Number(sesInput.value || 85) : 85;
-      iframeYukle(aktivKlip.id, ses, indiSessiz);
+      iframeYukle(aktivKlip.id, ses, indiSessiz, cariVaxt);
     }
   });
 
@@ -186,15 +280,10 @@
     window.ButulkaKlipPencere?.ac("search");
   });
 
+  masaKlipDinle();
+
   window.ButulkaKlip = {
     cal: klipiBaslat,
-    bagla: () => {
-      oynayir = false;
-      clearInterval(sayacTimer);
-      kart.hidden = true;
-      kart.classList.remove("oynayir", "kk-acik");
-      oynaticiQutu.innerHTML = "";
-      chatYeriEl?.classList.remove("klip-var");
-    }
+    bagla: kartiGizle
   };
 })();
