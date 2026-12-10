@@ -10,7 +10,14 @@ const POPULYAR_KLIPLER = [
 const PIPED_INSTANCES = [
   "https://pipedapi.kavin.rocks",
   "https://pipedapi.adminforge.de",
-  "https://pipedapi.moomoo.me"
+  "https://pipedapi.moomoo.me",
+  "https://api.piped.private.coffee"
+];
+
+const INVIDIOUS_INSTANCES = [
+  "https://inv.nadeko.net",
+  "https://yewtu.be",
+  "https://invidious.nerdvpn.de"
 ];
 
 const KESH_KEY = "butulka_klip_kesh_v1";
@@ -42,6 +49,27 @@ function sekilUrl(id) {
   return `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
 }
 
+async function fetchJsonQisa(url, ms = 3500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function ytIdCixar(raw) {
+  const s = String(raw || "");
+  if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
+  const m = s.match(/[?&]v=([a-zA-Z0-9_-]{11})/) || s.match(/\/vi\/([a-zA-Z0-9_-]{11})/) || s.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : "";
+}
+
 async function youtubeAxtar(sorğu) {
   const q = String(sorğu || "").trim();
   if (!q) return POPULYAR_KLIPLER;
@@ -50,65 +78,68 @@ async function youtubeAxtar(sorğu) {
   const region = typeof window.YT_REGION === "string" && window.YT_REGION.trim() ? window.YT_REGION.trim() : "AZ";
 
   if (apiKey) {
-    try {
-      const u = new URL("https://www.googleapis.com/youtube/v3/search");
-      u.searchParams.set("part", "snippet");
-      u.searchParams.set("type", "video");
-      u.searchParams.set("videoEmbeddable", "true");
-      u.searchParams.set("maxResults", "16");
-      u.searchParams.set("regionCode", region);
-      u.searchParams.set("q", q);
-      u.searchParams.set("key", apiKey);
+    const u = new URL("https://www.googleapis.com/youtube/v3/search");
+    u.searchParams.set("part", "snippet");
+    u.searchParams.set("type", "video");
+    u.searchParams.set("videoEmbeddable", "true");
+    u.searchParams.set("maxResults", "16");
+    u.searchParams.set("regionCode", region);
+    u.searchParams.set("q", q);
+    u.searchParams.set("key", apiKey);
 
-      const res = await fetch(u.toString());
-      if (res.ok) {
-        const json = await res.json();
-        const items = Array.isArray(json.items) ? json.items : [];
-        const list = items
-          .map((it) => ({
-            id: it?.id?.videoId || "",
-            title: it?.snippet?.title || "Musiqi",
-            channel: it?.snippet?.channelTitle || "",
-            duration: 0
-          }))
-          .filter((x) => x.id);
-        if (list.length) return list;
-      }
-    } catch {}
+    const json = await fetchJsonQisa(u.toString(), 4000);
+    const items = Array.isArray(json?.items) ? json.items : [];
+    const list = items
+      .map((it) => ({
+        id: ytIdCixar(it?.id?.videoId || ""),
+        title: String(it?.snippet?.title || "Musiqi"),
+        channel: String(it?.snippet?.channelTitle || ""),
+        duration: 0
+      }))
+      .filter((x) => x.id);
+    if (list.length) return list;
   }
 
   for (const base of PIPED_INSTANCES) {
-    try {
-      const controller = new AbortController();
-      const t = setTimeout(() => controller.abort(), 4500);
-      const url = `${base}/search?q=${encodeURIComponent(q)}&filter=videos`;
-      const res = await fetch(url, { signal: controller.signal });
-      clearTimeout(t);
-      if (!res.ok) continue;
-      const data = await res.json();
-      const items = Array.isArray(data?.items) ? data.items : [];
-      const list = items
-        .map((it) => {
-          const rawUrl = String(it?.url || "");
-          const match =
-            rawUrl.match(/[?&]v=([^&]+)/) ||
-            rawUrl.match(/\/watch\?v=([^&]+)/) ||
-            rawUrl.match(/\/vi\/([^/]+)/);
-          const id = it?.id || (match ? match[1] : "");
-          const dur = Number(it?.duration || 0);
-          return {
-            id,
-            title: String(it?.title || "Musiqi"),
-            channel: String(it?.uploaderName || ""),
-            duration: Number.isFinite(dur) ? dur : 0
-          };
-        })
-        .filter((x) => x.id && (!x.duration || x.duration <= KLIP_MAKS_SANIYE));
-      if (list.length) return list;
-    } catch {}
+    const data = await fetchJsonQisa(`${base}/search?q=${encodeURIComponent(q)}&filter=videos`, 3500);
+    const items = Array.isArray(data?.items) ? data.items : [];
+    const list = items
+      .map((it) => {
+        const id = ytIdCixar(it?.id || it?.url || "");
+        const dur = Number(it?.duration || 0);
+        return {
+          id,
+          title: String(it?.title || "Musiqi"),
+          channel: String(it?.uploaderName || ""),
+          duration: Number.isFinite(dur) ? dur : 0
+        };
+      })
+      .filter((x) => x.id && (!x.duration || x.duration <= KLIP_MAKS_SANIYE));
+    if (list.length) return list;
   }
 
-  return POPULYAR_KLIPLER.filter((x) => x.title.toLowerCase().includes(q.toLowerCase()));
+  for (const base of INVIDIOUS_INSTANCES) {
+    const data = await fetchJsonQisa(`${base}/api/v1/search?q=${encodeURIComponent(q)}&type=video`, 3500);
+    const items = Array.isArray(data) ? data : [];
+    const list = items
+      .map((it) => ({
+        id: ytIdCixar(it?.videoId || ""),
+        title: String(it?.title || "Musiqi"),
+        channel: String(it?.author || ""),
+        duration: Number(it?.lengthSeconds || 0)
+      }))
+      .filter((x) => x.id && (!x.duration || x.duration <= KLIP_MAKS_SANIYE));
+    if (list.length) return list;
+  }
+
+  const kesh = keshOxu();
+  const yigilmis = [
+    ...(Array.isArray(kesh.history) ? kesh.history : []),
+    ...(Array.isArray(kesh.favorites) ? kesh.favorites : []),
+    ...POPULYAR_KLIPLER
+  ];
+  const kicik = q.toLowerCase();
+  return yigilmis.filter((x) => String(x.title || "").toLowerCase().includes(kicik));
 }
 
 function klipSifarisEt(klip) {
