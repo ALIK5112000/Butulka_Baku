@@ -1,11 +1,11 @@
 import { masaniBasla } from "./masa.js";
 
-// Fon naxışı (tək DOM əlavəsi ilə sürətli yaradılır)
+// Fon naxışı
 const emojiler = ["🍾", "💋", "🎁", "👑", "🎵", "❤️"];
 const naxis = document.getElementById("naxis");
 if (naxis && !naxis.hasChildNodes()) {
   const frag = document.createDocumentFragment();
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 40; i++) {
     const s = document.createElement("span");
     s.textContent = emojiler[i % emojiler.length];
     frag.appendChild(s);
@@ -23,7 +23,7 @@ function yuklemeniSil() {
   if (ye) {
     ye.classList.remove("aktiv");
     ye.style.display = "none";
-    ye.remove(); // DOM-dan tam silinir, bir daha görünməz
+    ye.remove();
   }
 }
 
@@ -34,6 +34,7 @@ function oyunuAc() {
 
   try {
     sessionStorage.setItem("oyunYuklendi", "1");
+    sessionStorage.removeItem("masaYoneldirilir");
   } catch (e) {}
 
   clearInterval(timer);
@@ -50,52 +51,101 @@ function oyunuAc() {
   yuklemeniSil();
 }
 
+// Taxta və ya masa fon şəkli tam yüklənənə qədər gözləyir ki, əvvəl düz rəng görünməsin
+function taxtaFonunuGozle() {
+  return new Promise((resolve) => {
+    const taxta = document.getElementById("taxta");
+    if (!taxta) return resolve();
+
+    const kontrolEt = () => {
+      const bg = getComputedStyle(taxta).backgroundImage;
+      if (!bg || bg === "none") return null;
+      const m = bg.match(/url\(["']?([^"')]+)["']?\)/);
+      return m ? m[1] : null;
+    };
+
+    const url = kontrolEt();
+    if (!url) {
+      // masafon.js hələ fonu təyin etməyibsə qısa yoxlayırıq
+      let say = 0;
+      const iv = setInterval(() => {
+        say++;
+        const u = kontrolEt();
+        if (u) {
+          clearInterval(iv);
+          const img = new Image();
+          img.onload = img.onerror = () => resolve();
+          img.src = u;
+        } else if (say >= 15) {
+          clearInterval(iv);
+          resolve();
+        }
+      }, 40);
+      return;
+    }
+
+    const img = new Image();
+    img.onload = img.onerror = () => resolve();
+    img.src = url;
+  });
+}
+
 function masaniBirDefeBasla() {
   if (window.__masaBaslandi) return window.__masaBaslandi;
 
-  window.__masaBaslandi = Promise.resolve()
-    .then(() => masaniBasla())
-    .then(() => {
-      masaHazirdir = true;
-    })
-    .catch((err) => {
-      console.error("Masa başlama xətası:", err);
-      masaHazirdir = true;
-    });
+  const hasMasa = new URLSearchParams(location.search).has("masa");
+  if (!hasMasa) {
+    try { sessionStorage.setItem("masaYoneldirilir", "1"); } catch (e) {}
+  }
+
+  window.__masaBaslandi = Promise.all([
+    Promise.resolve().then(() => masaniBasla()).catch((err) => console.error("Masa xətası:", err)),
+    taxtaFonunuGozle()
+  ]).then(() => {
+    masaHazirdir = true;
+  });
 
   return window.__masaBaslandi;
 }
 
 (function yuklemeniBaslat() {
-  const barDolu = document.getElementById("barDolu");
-  let faiz = 0;
+  let yoneldirilir = false;
+  try {
+    yoneldirilir = sessionStorage.getItem("masaYoneldirilir") === "1";
+  } catch (e) {}
 
-  if (barDolu) barDolu.style.width = "0%";
+  const barDolu = document.getElementById("barDolu");
+  let faiz = yoneldirilir ? 90 : 15;
+  if (barDolu) barDolu.style.width = faiz + "%";
 
   masaniBirDefeBasla();
 
-  let evvelYuklenib = false;
-  try {
-    evvelYuklenib = sessionStorage.getItem("oyunYuklendi") === "1";
-  } catch (e) {}
-
-  // Əvvəl açılıbsa belə, masa məlumatı hazır olmadan ekranı yarımçıq açmırıq
-  if (window.__oyunYuklendi || evvelYuklenib) {
-    faiz = 70;
-    if (barDolu) barDolu.style.width = "70%";
+  // Yönləndirmədən gəlibsə (2-ci dəfə bar görünməsin deyə) hazır olan kimi anında açır
+  if (yoneldirilir) {
+    const suretliYoxla = setInterval(() => {
+      if (masaHazirdir) {
+        clearInterval(suretliYoxla);
+        oyunuAc();
+      }
+    }, 20);
+    setTimeout(() => {
+      clearInterval(suretliYoxla);
+      oyunuAc();
+    }, 1800);
+    return;
   }
 
+  // Sürətli bar dolumu (18ms)
   timer = setInterval(() => {
     if (acildi) {
       clearInterval(timer);
       return;
     }
 
-    // Masa hazırdırsa bar sürətlə 100%-ə dolur, deyilsə 92%-də gözləyir
     if (masaHazirdir) {
-      faiz += 25;
+      faiz += 30;
     } else if (faiz < 92) {
-      faiz += 5;
+      faiz += 8;
     }
 
     if (faiz > 100) faiz = 100;
@@ -104,15 +154,13 @@ function masaniBirDefeBasla() {
     if (faiz >= 100 && masaHazirdir) {
       clearInterval(timer);
       timer = null;
-      setTimeout(oyunuAc, 120);
+      oyunuAc();
     }
-  }, 60);
+  }, 18);
 
-  // Gecikmə olarsa barı 96%-də saxlayır; hazır olanda interval 100% edib açır
+  // Maksimum 2.2 saniyə gözləmə təhlükəsizliyi
   fallbackTimer = setTimeout(() => {
-    if (!acildi && !masaHazirdir && barDolu) {
-      faiz = Math.max(faiz, 96);
-      barDolu.style.width = faiz + "%";
-    }
-  }, 4500);
+    masaHazirdir = true;
+    oyunuAc();
+  }, 2200);
 })();
