@@ -57,6 +57,7 @@ let offset = 0;
 let oturmusam = false;
 let berpaTimer = null;
 let ozSmaylAciqdir = false;
+let oturacaqlarDinlenir = false;
 
 const cariIstifadeciOxu = () => {
   try { return JSON.parse(localStorage.getItem("currentUser")) || null; } catch (e) { return null; }
@@ -73,12 +74,16 @@ const menimUid = () => {
   return (c && c.docId) ? String(c.docId) : null;
 };
 
+const yerAcar = (uid) => {
+  const id = uid || menimUid();
+  return id ? `sonYer_${MASA_NOMRESI}_${id}` : null;
+};
+
 function smaylPanelAciqdir() {
   const S = window.SmaylPanel;
   const rootEl = document.querySelector(".sp-root");
   const byClass = !!(rootEl && (rootEl.classList.contains("open") || getComputedStyle(rootEl).display !== "none"));
   const byApi = !!(S && typeof S.acikdir === "function" && S.acikdir());
-  // Real vəziyyətə baxırıq; köhnə ozSmaylAciqdir bayrağı bəzən ilişib qalırdı
   return byClass || byApi;
 }
 
@@ -93,7 +98,6 @@ function ozSekleToxunanda(uid) {
     H.bagla();
   }
 
-  // Smayl pəncərəsi açıqdırsa -> bağla və öz profil kartını aç
   if (smaylPanelAciqdir()) {
     ozSmaylAciqdir = false;
     if (S && typeof S.bagla === "function") S.bagla();
@@ -103,7 +107,6 @@ function ozSekleToxunanda(uid) {
     return;
   }
 
-  // 1-ci toxunuş -> smayl pəncərəsini aç
   if (S && typeof S.ac === "function") {
     ozSmaylAciqdir = true;
     S.ac();
@@ -159,7 +162,7 @@ onValue(ref(rtdb, ayrYol), (s) => {
 });
 
 function ayrilmisMi(o) {
-  if (!o || !o.uid || o.uid === menimUid()) return false;
+  if (!o || !o.uid || String(o.uid) === String(menimUid())) return false;
   const t = ayrilma[o.uid];
   return !!t && (Date.now() + offset - t) >= GORUNEN_GRACE;
 }
@@ -179,7 +182,7 @@ async function oyuncunuTamSil(uid) {
   const hamisi = (await get(ref(rtdb, yol))).val() || {};
   await Promise.all(
     Object.keys(hamisi)
-      .filter((k) => hamisi[k] && hamisi[k].uid === uid)
+      .filter((k) => hamisi[k] && String(hamisi[k].uid) === String(uid))
       .map((k) => remove(ref(rtdb, `${yol}/${k}`)))
   );
   await Promise.all([
@@ -198,14 +201,23 @@ function ardicil(fn) {
   return p;
 }
 
-const sonYerOxu = () => {
+const sonYerOxu = (uid) => {
   try {
-    const v = sessionStorage.getItem(`sonYer_${MASA_NOMRESI}_${aktivOyuncu && aktivOyuncu.uid}`);
-    return v === null ? null : Number(v);
+    const key = yerAcar(uid);
+    if (!key) return null;
+    const v = sessionStorage.getItem(key);
+    if (v === null || v === "") return null;
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 0 && n < OTURACAQ_SAYI ? n : null;
   } catch (e) { return null; }
 };
-const sonYerYaz = (i) => {
-  try { sessionStorage.setItem(`sonYer_${MASA_NOMRESI}_${aktivOyuncu && aktivOyuncu.uid}`, String(i)); } catch (e) {}
+
+const sonYerYaz = (i, uid) => {
+  try {
+    const key = yerAcar(uid);
+    if (!key) return;
+    sessionStorage.setItem(key, String(i));
+  } catch (e) {}
 };
 
 function presenceKur(uid) {
@@ -217,10 +229,10 @@ function presenceKur(uid) {
 async function tazele() {
   if (!oturmusam || !aktivOyuncu || window.__masaCixir || !girisVar()) return;
   presenceKur(aktivOyuncu.uid);
-  const i = sonYerOxu();
+  const i = sonYerOxu(aktivOyuncu.uid);
   if (i === null) return;
   const cur = (await get(ref(rtdb, `${yol}/${i}`))).val();
-  if (!cur || cur.uid !== aktivOyuncu.uid) berpa();
+  if (!cur || String(cur.uid) !== String(aktivOyuncu.uid)) berpa();
 }
 onValue(ref(rtdb, ".info/connected"), (s) => { if (s.val()) tazele().catch(() => {}); });
 
@@ -229,7 +241,7 @@ function temizle() {
   const indi = Date.now() + offset;
   for (const k in xamData) {
     const o = xamData[k];
-    if (!o || !o.uid || o.uid === menimUid()) continue;
+    if (!o || !o.uid || String(o.uid) === String(menimUid())) continue;
     const t = ayrilma[o.uid];
     if (!t || indi - t < GRACE) continue;
 
@@ -237,7 +249,7 @@ function temizle() {
     if (temizlenir.has(kilid)) continue;
     temizlenir.add(kilid);
 
-    runTransaction(ref(rtdb, `${yol}/${k}`), (cur) => (cur && cur.uid === o.uid ? null : undefined), { applyLocally: false })
+    runTransaction(ref(rtdb, `${yol}/${k}`), (cur) => (cur && String(cur.uid) === String(o.uid) ? null : undefined), { applyLocally: false })
       .then((n) => {
         if (n.committed) {
           remove(ref(rtdb, `${ayrYol}/${o.uid}`)).catch(() => {});
@@ -298,23 +310,24 @@ document.addEventListener("blok-deyisdi", () => { cizdir(sonData); });
 
 function yerliGoster(i, oyuncu) {
   const d = {};
-  for (const k in sonData) if (sonData[k] && sonData[k].uid !== oyuncu.uid) d[k] = sonData[k];
+  for (const k in sonData) if (sonData[k] && String(sonData[k].uid) !== String(oyuncu.uid)) d[k] = sonData[k];
   d[i] = oyuncu;
   cizdir(d);
 }
 
 function gosterData(data) {
-  if (oturmusam && aktivOyuncu && !window.__masaCixir && girisVar()) {
-    const var_ = Object.values(data).some((o) => o && o.uid === aktivOyuncu.uid);
+  const uid = menimUid();
+  if (oturmusam && aktivOyuncu && !window.__masaCixir && girisVar() && uid) {
+    const var_ = Object.values(data).some((o) => o && String(o.uid) === String(uid));
     if (!var_) {
-      const i = sonYerOxu();
+      const i = sonYerOxu(uid);
       if (i !== null && !data[i]) return { ...data, [i]: aktivOyuncu };
     } else {
-      const oz = Object.keys(data).filter((k) => data[k] && data[k].uid === aktivOyuncu.uid);
-      const ev = String(sonYerOxu());
-      if (oz.length > 1 && oz.includes(ev)) {
+      const oz = Object.keys(data).filter((k) => data[k] && String(data[k].uid) === String(uid));
+      const ev = sonYerOxu(uid);
+      if (oz.length > 1 && ev !== null && oz.includes(String(ev))) {
         const d = { ...data };
-        oz.forEach((k) => { if (k !== ev) delete d[k]; });
+        oz.forEach((k) => { if (k !== String(ev)) delete d[k]; });
         return d;
       }
     }
@@ -323,13 +336,16 @@ function gosterData(data) {
 }
 
 function yerItdiYoxla(data) {
-  if (!oturmusam || !aktivOyuncu || window.__masaCixir || !girisVar()) return;
+  const uid = menimUid();
+  if (!oturmusam || !aktivOyuncu || window.__masaCixir || !girisVar() || !uid) return;
   clearTimeout(berpaTimer);
-  const var_ = Object.values(data).some((o) => o && o.uid === aktivOyuncu.uid);
+  const var_ = Object.values(data).some((o) => o && String(o.uid) === String(uid));
   if (var_) return;
   berpaTimer = setTimeout(() => {
-    if (document.visibilityState === "visible") berpa();
-  }, 200);
+    if (document.visibilityState === "visible" && oturmusam && !window.__masaCixir) {
+      berpa();
+    }
+  }, 800);
 }
 
 async function dublikatlariSil(uid, saxlaIndeks = null) {
@@ -337,7 +353,7 @@ async function dublikatlariSil(uid, saxlaIndeks = null) {
   const hamisi = snap.val() || {};
   const silinecekler = [];
   for (const k in hamisi) {
-    if (hamisi[k] && hamisi[k].uid === uid && String(k) !== String(saxlaIndeks)) {
+    if (hamisi[k] && String(hamisi[k].uid) === String(uid) && String(k) !== String(saxlaIndeks)) {
       silinecekler.push(remove(ref(rtdb, `${yol}/${k}`)));
     }
   }
@@ -349,7 +365,7 @@ async function dublikatlariSil(uid, saxlaIndeks = null) {
 async function saxla(oyuncu, k, movcud) {
   const r = ref(rtdb, `${yol}/${k}`);
   oturmusam = true;
-  sonYerYaz(k);
+  sonYerYaz(k, oyuncu.uid);
   yerliGoster(k, oyuncu);
   const eyni = movcud && ["uid", "ad", "sekil", "vip", "cins"].every((f) => (movcud[f] || "") === (oyuncu[f] || ""));
   if (!eyni) await set(r, oyuncu);
@@ -362,7 +378,7 @@ async function yerTutIc(oyuncu, istisna) {
 
   if (istisna === null) {
     for (const k in hamisi) {
-      if (hamisi[k] && hamisi[k].uid === oyuncu.uid) {
+      if (hamisi[k] && String(hamisi[k].uid) === String(oyuncu.uid)) {
         await saxla(oyuncu, k, hamisi[k]);
         return true;
       }
@@ -376,7 +392,7 @@ async function yerTutIc(oyuncu, istisna) {
   }
   qarish(bos);
   if (istisna === null) {
-    const ev = sonYerOxu();
+    const ev = sonYerOxu(oyuncu.uid);
     const p = bos.indexOf(ev);
     if (p > 0) { bos.splice(p, 1); bos.unshift(ev); }
   }
@@ -385,19 +401,19 @@ async function yerTutIc(oyuncu, istisna) {
     const r = ref(rtdb, `${yol}/${i}`);
     const netice = await runTransaction(r, (cur) => {
       if (!cur) return oyuncu;
-      if (cur.uid === oyuncu.uid) return oyuncu;
+      if (String(cur.uid) === String(oyuncu.uid)) return oyuncu;
       const t = ayrilma[cur.uid];
       if (t && (Date.now() + offset - t) >= GRACE) return oyuncu;
       return undefined;
     }, { applyLocally: false });
     if (netice.committed) {
       oturmusam = true;
-      sonYerYaz(i);
+      sonYerYaz(i, oyuncu.uid);
       yerliGoster(i, oyuncu);
       presenceKur(oyuncu.uid);
       if (istisna !== null) {
         const eski = ref(rtdb, `${yol}/${istisna}`);
-        runTransaction(eski, (cur) => (cur && cur.uid === oyuncu.uid ? null : undefined)).catch(() => {});
+        runTransaction(eski, (cur) => (cur && String(cur.uid) === String(oyuncu.uid) ? null : undefined)).catch(() => {});
         remove(ref(rtdb, `${opusYol}/${oyuncu.uid}`)).catch(() => {});
         hediyyeTemizle(oyuncu.uid);
         window.dispatchEvent(new CustomEvent("oyuncuYerDeyisdi", { detail: { uid: oyuncu.uid, kohne: Number(istisna), yeni: i } }));
@@ -416,7 +432,7 @@ async function oturacaqTap(oyuncu) {
   if (window.TepikVur && window.TepikVur.qadagaVarmi(MASA_NOMRESI)) return;
 
   const hamisi = (await get(ref(rtdb, yol))).val() || {};
-  const oz = Object.keys(hamisi).filter((k) => hamisi[k] && hamisi[k].uid === oyuncu.uid);
+  const oz = Object.keys(hamisi).filter((k) => hamisi[k] && String(hamisi[k].uid) === String(oyuncu.uid));
 
   if (oz.length > 0) {
     await saxla(oyuncu, oz[0], hamisi[oz[0]]);
@@ -473,7 +489,7 @@ export function yerDeyis() {
       if (window.TepikVur && window.TepikVur.qadagaVarmi(MASA_NOMRESI)) return false;
       window.__masaCixir = false;
       const hamisi = (await get(ref(rtdb, yol))).val() || {};
-      const oz = Object.keys(hamisi).filter((k) => hamisi[k] && hamisi[k].uid === aktivOyuncu.uid);
+      const oz = Object.keys(hamisi).filter((k) => hamisi[k] && String(hamisi[k].uid) === String(aktivOyuncu.uid));
       if (!oz.length) return await yerTutIc(aktivOyuncu, null);
       return await yerTutIc(aktivOyuncu, oz[0]);
     } catch (e) {
@@ -536,7 +552,7 @@ async function kohneHediyyeleriTemizle(uid) {
       get(ref(rtdb, `${ayrYol}/${uid}`))
     ]);
     const hamisi = hamisiSnap.val() || {};
-    const varYer = Object.values(hamisi).some((o) => o && o.uid === uid);
+    const varYer = Object.values(hamisi).some((o) => o && String(o.uid) === String(uid));
     const ayr = ayrSnap.val();
     const uzaqdaIdim = !varYer || (ayr && Date.now() + offset - ayr >= GRACE);
     if (uzaqdaIdim) {
@@ -608,6 +624,26 @@ async function tesadufiMasaSec() {
   return yoxlamalar.find(Boolean) || null;
 }
 
+function oturacaqlariDinleBaslat() {
+  if (oturacaqlarDinlenir) return Promise.resolve();
+  oturacaqlarDinlenir = true;
+
+  return new Promise((res) => {
+    let ilkResolved = false;
+    onValue(ref(rtdb, yol), (s) => {
+      const data = s.val() || {};
+      xamData = data;
+      cizdir(gosterData(data));
+      yerItdiYoxla(data);
+      temizle();
+      if (!ilkResolved) {
+        ilkResolved = true;
+        res();
+      }
+    });
+  });
+}
+
 export async function masaniBasla() {
   const cari = cariIstifadeciOxu();
   if (!cari || !cari.docId) { location.href = "index.html"; return; }
@@ -623,21 +659,6 @@ export async function masaniBasla() {
 
     const icazeP = girisIcazesi(MASA_NOMRESI).catch((e) => (offlineXetasiMi(e) ? true : Promise.reject(e)));
 
-    let ilkResolved = false;
-    const ilk = new Promise((res) => {
-      onValue(ref(rtdb, yol), (s) => {
-        const data = s.val() || {};
-        xamData = data;
-        cizdir(gosterData(data));
-        yerItdiYoxla(data);
-        temizle();
-        if (!ilkResolved) {
-          ilkResolved = true;
-          res();
-        }
-      });
-    });
-
     const icaze = await icazeP;
     if (!icaze) {
       alert("Bu masa parolludur");
@@ -646,8 +667,8 @@ export async function masaniBasla() {
       return;
     }
 
-    katil(cari, profilP);
-    await ilk;
+    await oturacaqlariDinleBaslat();
+    await katil(cari, profilP);
   } catch (e) {
     if (!offlineXetasiMi(e)) {
       console.warn("Masa başlatma xətası:", e);
