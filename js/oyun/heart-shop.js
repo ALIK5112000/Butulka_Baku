@@ -494,12 +494,35 @@ window.addEventListener("click", (e) => {
   triggerIfHeart(e.clientX, e.clientY);
 }, true);
 
-try {
-  const kUrek = localStorage.getItem("son_urek_sayi");
-  if (kUrek !== null && !isNaN(Number(kUrek))) yaz(Number(kUrek));
-} catch (_) {}
+async function urekSayiniSenkronla() {
+  try {
+    const kUrek = localStorage.getItem("son_urek_sayi");
+    if (kUrek !== null && !isNaN(Number(kUrek))) {
+      yaz(Number(kUrek));
+    }
+  } catch (_) {}
+
+  const cari = cariOyuncu();
+  if (!cari || !cari.docId) return;
+
+  try {
+    const snap = await getDoc(doc(fsdb, "users", cari.docId));
+    if (!snap.exists()) return;
+    const d = snap.data() || {};
+    if (d.hearts !== undefined && d.hearts !== null && isFinite(Number(d.hearts))) {
+      const realSay = Number(d.hearts);
+      window.__urekSon = realSay;
+      if (!window.__urekHold) {
+        yaz(realSay);
+      }
+    }
+  } catch (e) {
+    console.warn("Ürək sayı oxuna bilmədi:", e);
+  }
+}
 
 bonusBasla();
 bonusGuncelle();
+urekSayiniSenkronla();
 
 window.HeartShop = { open, close };
