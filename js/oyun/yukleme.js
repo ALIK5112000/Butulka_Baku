@@ -1,5 +1,7 @@
 import { masaniBasla } from "./masa.js";
 
+const FON_WEBP_YOLU = "images/masa/fon.webp";
+
 // Fon naxışı
 const emojiler = ["🍾", "💋", "🎁", "👑", "🎵", "❤️"];
 const naxis = document.getElementById("naxis");
@@ -51,42 +53,16 @@ function oyunuAc() {
   yuklemeniSil();
 }
 
-// Taxta və ya masa fon şəkli tam yüklənənə qədər gözləyir ki, əvvəl düz rəng görünməsin
 function taxtaFonunuGozle() {
   return new Promise((resolve) => {
     const taxta = document.getElementById("taxta");
-    if (!taxta) return resolve();
-
-    const kontrolEt = () => {
-      const bg = getComputedStyle(taxta).backgroundImage;
-      if (!bg || bg === "none") return null;
-      const m = bg.match(/url\(["']?([^"')]+)["']?\)/);
-      return m ? m[1] : null;
-    };
-
-    const url = kontrolEt();
-    if (!url) {
-      // masafon.js hələ fonu təyin etməyibsə qısa yoxlayırıq
-      let say = 0;
-      const iv = setInterval(() => {
-        say++;
-        const u = kontrolEt();
-        if (u) {
-          clearInterval(iv);
-          const img = new Image();
-          img.onload = img.onerror = () => resolve();
-          img.src = u;
-        } else if (say >= 15) {
-          clearInterval(iv);
-          resolve();
-        }
-      }, 40);
-      return;
+    if (taxta && !taxta.style.backgroundImage) {
+      taxta.style.backgroundImage = `url("${FON_WEBP_YOLU}")`;
     }
 
     const img = new Image();
     img.onload = img.onerror = () => resolve();
-    img.src = url;
+    img.src = FON_WEBP_YOLU;
   });
 }
 
@@ -120,7 +96,6 @@ function masaniBirDefeBasla() {
 
   masaniBirDefeBasla();
 
-  // Yönləndirmədən gəlibsə (2-ci dəfə bar görünməsin deyə) hazır olan kimi anında açır
   if (yoneldirilir) {
     const suretliYoxla = setInterval(() => {
       if (masaHazirdir) {
@@ -135,7 +110,6 @@ function masaniBirDefeBasla() {
     return;
   }
 
-  // Sürətli bar dolumu (18ms)
   timer = setInterval(() => {
     if (acildi) {
       clearInterval(timer);
@@ -158,7 +132,6 @@ function masaniBirDefeBasla() {
     }
   }, 18);
 
-  // Maksimum 2.2 saniyə gözləmə təhlükəsizliyi
   fallbackTimer = setTimeout(() => {
     masaHazirdir = true;
     oyunuAc();
