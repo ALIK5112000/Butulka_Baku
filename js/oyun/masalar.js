@@ -2,7 +2,7 @@ import { rtdb, fsdb } from "../core/firebase.js";
 import { MASA_NOMRESI, OTURACAQ_SAYI } from "../core/config.js";
 import { cariOyuncu, toast } from "./yardimci.js";
 import { dostBolmesi } from "./dostlar.js";
-import { ref, get, remove, onValue } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import { ref, get, set, remove, onValue, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import { doc, getDoc, updateDoc, runTransaction, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 document.head.insertAdjacentHTML("beforeend", '<link rel="stylesheet" href="css/masalar.css">');
@@ -149,6 +149,17 @@ async function git(n) {
   sessionStorage.setItem("sonMasa", MASA_NOMRESI);
   try { sessionStorage.setItem("masaKecidiNoYukleme", "1"); } catch (e) {}
   try { sessionStorage.removeItem("masaYoneldirilir"); } catch (e) {}
+
+  if (cari.docId) {
+    const sid = sessionStorage.getItem(`tabSession_${cari.docId}`) || `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+    try { sessionStorage.setItem(`tabSession_${cari.docId}`, sid); } catch (_) {}
+    await set(ref(rtdb, `aktifOyun/${cari.docId}`), {
+      sessionId: sid,
+      masaNo: String(n),
+      sonAktiv: serverTimestamp(),
+      clientTime: Date.now()
+    }).catch(() => {});
+  }
 
   const temizle = (async () => {
     const yolu = `masalar/${MASA_NOMRESI}/oturacaqlar`;
