@@ -44,7 +44,7 @@ async function senediOxuGuvenli(docRef, cehdSayi = 2) {
         } catch (_) {}
       }
       if (!offlineXetasiMi(e) || c === cehdSayi - 1) throw e;
-      await gozle(500 * (c + 1));
+      await gozle(400 * (c + 1));
     }
   }
 }
@@ -315,7 +315,6 @@ function yerliGoster(i, oyuncu) {
   cizdir(d);
 }
 
-// Hoppanmanı önləmək üçün yalnız bazada artıq var olan yeri saxlayırıq; təxmini/köhnə yerə müvəqqəti salmırıq
 function gosterData(data) {
   const uid = menimUid();
   if (oturmusam && aktivOyuncu && !window.__masaCixir && girisVar() && uid) {
@@ -345,7 +344,7 @@ function yerItdiYoxla(data) {
       const hələYoxdur = !Object.values(xamData).some((o) => o && String(o.uid) === String(uid));
       if (hələYoxdur) berpa();
     }
-  }, 1500);
+  }, 1200);
 }
 
 async function dublikatlariSil(uid, saxlaIndeks = null) {
@@ -376,7 +375,6 @@ async function saxla(oyuncu, k, movcud) {
 async function yerTutIc(oyuncu, istisna) {
   const hamisi = (await get(ref(rtdb, yol))).val() || {};
 
-  // Əgər bu masada oyunçunun artıq yeri varsa, birbaşa həmin yeri saxlayırıq (hoppanma olmasın)
   if (istisna === null) {
     for (const k in hamisi) {
       if (hamisi[k] && String(hamisi[k].uid) === String(oyuncu.uid)) {
@@ -469,7 +467,7 @@ async function aktivOyuncuHazirla() {
   }
   try {
     const snap = await senediOxuGuvenli(doc(fsdb, "users", cari.docId), 1);
-    if (snap.exists() && !snap.data().banned && !snap.data().gizli) {
+    if (snap && snap.exists() && !snap.data().banned && !snap.data().gizli) {
       aktivOyuncu = cariProfilObyekti(cari, snap.data());
     }
   } catch (e) {}
@@ -570,6 +568,14 @@ async function kohneHediyyeleriTemizle(uid) {
 async function katil(cari, profilP) {
   try {
     aktivOyuncu = cariProfilObyekti(cari);
+
+    // İlk çizimi gecikdirmədən yerli oturacaqla hazırla
+    const evYer = sonYerOxu(cari.docId);
+    if (evYer !== null && !xamData[evYer]) {
+      oturmusam = true;
+      yerliGoster(evYer, aktivOyuncu);
+    }
+
     await ardicil(() => oturacaqTap(aktivOyuncu));
 
     const snap = await (profilP || senediOxuGuvenli(doc(fsdb, "users", cari.docId), 1));
@@ -618,7 +624,7 @@ async function tesadufiMasaSec() {
         ]);
         const md = m && m.exists() ? m.data() : null;
         if (md && md.bitis > Date.now() && md.parolHash) return null;
-        const dolu = Object.values((oSnap && oSnap.val()) || {}).filter(Boolean).length;
+        const dolu = Object.values((oSnap && oSnap.val()) || {}).filter((x) => x && x.uid).length;
         if (dolu >= OTURACAQ_SAYI) return null;
         return n;
       } catch (e) {
