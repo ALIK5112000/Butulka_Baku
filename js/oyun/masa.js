@@ -162,14 +162,23 @@ function coxTetbiqEkraniniGoster(hedefMasaNo) {
 
     const btn = ov.querySelector("#coxTetbiqGeriBtn");
     if (btn) {
-      btn.onclick = () => {
+      btn.onclick = async () => {
+        let hedef = mNo;
         try {
-          localStorage.setItem("coxTetbiqXeberdarliq", JSON.stringify({
-            masaNo: mNo,
-            vaxt: Date.now()
-          }));
+          const uid = menimUid();
+          if (uid) {
+            const s = await get(ref(rtdb, `aktifOyun/${uid}`));
+            const v = s.val();
+            if (v && v.masaNo) hedef = String(v.masaNo);
+          }
         } catch (_) {}
-        location.href = "index.html";
+
+        try {
+          sessionStorage.setItem("masaKecidiNoYukleme", "1");
+          sessionStorage.removeItem("masaYoneldirilir");
+        } catch (_) {}
+
+        location.replace("oyun.html?masa=" + encodeURIComponent(hedef));
       };
     }
   }
@@ -184,7 +193,7 @@ async function aktivSessiyaniYoxlaVeQur(uid) {
   const indi = Date.now() + offset;
 
   if (cur && cur.sessionId && cur.sessionId !== sid) {
-    const sonVaxt = Number(cur.sonAktiv || 0);
+    const sonVaxt = Number(cur.sonAktiv || cur.clientTime || 0);
     if (sonVaxt > 0 && (indi - sonVaxt) < AKTIF_TIMEOUT) {
       coxTetbiqEkraniniGoster(cur.masaNo || MASA_NOMRESI);
       return false;
@@ -207,7 +216,7 @@ async function aktivSessiyaniYoxlaVeQur(uid) {
       const checkSnap = await get(sessiyaRef);
       const checkVal = checkSnap.val();
       if (checkVal && checkVal.sessionId && checkVal.sessionId !== sid) {
-        const t = Number(checkVal.sonAktiv || 0);
+        const t = Number(checkVal.sonAktiv || checkVal.clientTime || 0);
         if (t > 0 && (Date.now() + offset - t) < AKTIF_TIMEOUT) {
           coxTetbiqEkraniniGoster(checkVal.masaNo || MASA_NOMRESI);
           return;
