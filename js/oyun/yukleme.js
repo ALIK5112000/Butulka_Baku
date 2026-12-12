@@ -36,6 +36,7 @@ function oyunuAc() {
   try {
     sessionStorage.setItem("oyunYuklendi", "1");
     sessionStorage.removeItem("masaYoneldirilir");
+    sessionStorage.removeItem("masaKecidiNoYukleme");
   } catch (e) {}
 
   clearInterval(timer);
@@ -84,13 +85,23 @@ function masaniBirDefeBasla() {
 
 (function yuklemeniBaslat() {
   let yoneldirilir = false;
+  let kecidNoYukleme = false;
   try {
     yoneldirilir = sessionStorage.getItem("masaYoneldirilir") === "1";
+    kecidNoYukleme = sessionStorage.getItem("masaKecidiNoYukleme") === "1";
   } catch (e) {}
 
   masaniBirDefeBasla();
 
-  if (yoneldirilir) {
+  if (yoneldirilir || kecidNoYukleme) {
+    const ye = document.getElementById("yuklemeEkrani");
+    if (ye) ye.style.display = "none";
+    const oe = document.getElementById("oyunEkrani");
+    if (oe) {
+      oe.style.opacity = "1";
+      oe.style.visibility = "visible";
+      oe.classList.add("aktiv");
+    }
     oyunuAc();
     return;
   }
