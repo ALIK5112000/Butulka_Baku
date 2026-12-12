@@ -63,14 +63,6 @@ body .hs-toast{position:fixed!important;left:50%!important;bottom:24px!important
 body .hs-toast.show{opacity:1!important}
 body .hs-fly{position:fixed!important;z-index:100001!important;width:24px!important;height:24px!important;pointer-events:none!important;will-change:transform,opacity!important}
 body .hs-fly svg{width:100%!important;height:100%!important;filter:drop-shadow(0 2px 4px rgba(0,0,0,.45))!important}
-body .hs-vipov{z-index:100000!important}
-body .vp-box{position:relative!important;width:min(90vw,390px)!important;max-width:100%!important;border-radius:20px!important;border:2px solid #8b6c58!important;background:linear-gradient(165deg,#241f27,#141117)!important;color:#f4ead8!important;padding:14px!important;box-shadow:0 12px 40px rgba(0,0,0,.75)!important;box-sizing:border-box!important}
-body .vp-title{text-align:center!important;font:700 19px/1.3 Arial,sans-serif!important;color:#ead9bf!important;margin-bottom:6px!important}
-body .vp-desc{text-align:center!important;font:400 13px/1.4 Arial,sans-serif!important;color:#cbb89b!important;margin-bottom:10px!important}
-body .vp-aktiv{text-align:center!important;font:700 13px/1.3 Arial,sans-serif!important;color:#7bd856!important;min-height:18px!important;margin-bottom:8px!important}
-body .vp-row{display:flex!important;align-items:center!important;justify-content:space-between!important;padding:10px 4px!important;border-top:1px solid rgba(255,210,160,.12)!important}
-body .vp-lbl{font:700 15px Arial,sans-serif!important;color:#f2e4cf!important}
-body .vp-buy{border:0!important;border-radius:9px!important;padding:8px 14px!important;font:700 15px Arial,sans-serif!important;color:#fff!important;background:linear-gradient(#2d7d5a,#15513a)!important;border:1px solid #c9a47a!important;cursor:pointer!important}
 `;
   document.head.appendChild(st);
 }
@@ -333,28 +325,158 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", yazFs);
 
-const vipOv = document.createElement("div");
-vipOv.className = "hs-overlay hs-vipov";
-vipOv.innerHTML = `
-  <div class="vp-box">
-    <button type="button" class="hs-close">×</button>
-    <div class="vp-title">VIP statusu</div>
-    <div class="vp-desc">VIP oyunçular unikal profil, xüsusi status və imtiyazlarla fərqlənirlər.</div>
-    <div class="vp-aktiv"></div>
-    <div class="vp-car"></div>
-    <div class="vp-dots"></div>
-    <div class="vp-row">
-      <div class="vp-lbl">👑 VIP həftəlik (7 gün)</div>
-      <button type="button" class="vp-buy" data-gun="7" data-cost="500">500</button>
-    </div>
-    <div class="vp-row">
-      <div class="vp-lbl">👑 VIP aylıq (30 gün)</div>
-      <button type="button" class="vp-buy" data-gun="30" data-cost="1200">1200</button>
-    </div>
-  </div>`;
-document.body.appendChild(vipOv);
+/* ===== VIP pəncərəsi =====
+   Shadow DOM-da qurulur: layihədəki başqa CSS faylları bunun görünüşünü poza bilmir.
+   Bütün şəkillər VIP_QOVLUQ qovluğundan götürülür. Fayl adları yalnız bu sabitlərdə dəyişdirilir.
+   Şəkil tapılmasa boş yer qalmır, əvəzinə emoji göstərilir. */
+const VIP_QOVLUQ = IMG;
+const VIP_SLAYDLAR = [
+  { f: "vip1.png", c: "VIP hədiyyələr" },
+  { f: "vip2.png", c: "Gülərüzlər və söhbətdəki rəng" },
+  { f: "vip3.png", c: "Xüsusi butulka" },
+  { f: "vip4.png", c: "Profildə fərqlənmə" },
+  { f: "vip5.png", c: "VIP jestlər və jetonlar" },
+  { f: "vip6.png", c: "Təpik vur və qoru" }
+];
+const VIP_TAC = "vip-tac.png";
+const VIP_JETON = "coin.png";
+const VIP_BAGLA = "baglamaq.png";
 
-const vAktiv = vipOv.querySelector(".vp-aktiv");
+function vipResim(ad, emoji) {
+  const im = document.createElement("img");
+  im.alt = "";
+  im.decoding = "async";
+  im.onerror = () => {
+    if (!emoji) { im.remove(); return; }
+    const sp = document.createElement("span");
+    sp.className = "em";
+    sp.textContent = emoji;
+    im.replaceWith(sp);
+  };
+  im.src = VIP_QOVLUQ + ad + "?v=1";
+  return im;
+}
+
+const vipHost = document.createElement("div");
+vipHost.style.cssText = "position:fixed;inset:0;z-index:99999;display:none";
+const vipRoot = vipHost.attachShadow({ mode: "open" });
+vipRoot.innerHTML = `
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+.ov{all:initial;box-sizing:border-box;position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.62);font-family:Roboto,"Segoe UI",Arial,sans-serif;font-size:14px;line-height:normal;letter-spacing:normal;text-align:left;color:#f4ead8}
+.box{position:relative;width:min(82vw,360px);max-height:92vh;display:flex;flex-direction:column;border-radius:22px;border:2px solid #6e5646;background:radial-gradient(120% 60% at 15% 0%,rgba(150,105,70,.18),transparent 60%),radial-gradient(90% 50% at 100% 80%,rgba(150,105,70,.14),transparent 60%),linear-gradient(165deg,#1f1b21,#121014);box-shadow:0 10px 40px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,210,160,.10)}
+.x{position:absolute;top:-14px;right:-6px;z-index:3;width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.x img{width:100%;height:100%;object-fit:contain;display:block}
+.x .em{width:34px;height:34px;border-radius:50%;background:#3a2e29;border:2px solid #8b6c58;color:#ead9bf;display:flex;align-items:center;justify-content:center;font-size:17px;line-height:1}
+.top{flex:1 1 auto;min-height:0;overflow-y:auto;padding:20px 14px 10px;text-align:center}
+.ttl{font-size:17px;font-weight:700;color:#ead9bf;margin-bottom:8px;text-shadow:0 2px 3px rgba(0,0,0,.6)}
+.dsc{font-size:12.5px;line-height:1.45;color:#cbb89b;padding:0 4px}
+.car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:12px -14px 0}
+.car::-webkit-scrollbar{display:none}
+.sl{flex:0 0 100%;min-width:0;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;padding:0 14px}
+.pic{width:100%;height:112px;display:flex;align-items:center;justify-content:center}
+.pic img{max-width:80%;max-height:100%;object-fit:contain;display:block}
+.pic .em{font-size:60px;line-height:1}
+.cap{margin-top:8px;font-size:13px;font-weight:700;color:#ead9bf;line-height:1.3}
+.dots{display:flex;justify-content:center;align-items:center;gap:6px;margin:10px 0 8px}
+.dots i{display:block;width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.25);transition:.2s}
+.dots i.on{width:18px;border-radius:99px;background:#dfb67a}
+.akt{min-height:16px;font-size:12.5px;font-weight:700;color:#7bd856}
+.bot{flex:0 0 auto;padding:4px 16px 12px;border-top:1px solid rgba(255,210,160,.14);background:rgba(0,0,0,.2);border-radius:0 0 20px 20px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0}
+.row+.row{border-top:1px solid rgba(255,210,160,.08)}
+.lbl{display:flex;align-items:center;gap:9px;min-width:0;font-size:16px;font-weight:700;color:#f2e4cf;white-space:nowrap}
+.lbl img{width:32px;height:32px;object-fit:contain;flex:0 0 auto;display:block}
+.lbl .em{font-size:26px;line-height:1}
+.buy{flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:6px;min-width:120px;height:38px;padding:0 12px;border:1px solid #c9a47a;border-radius:10px;cursor:pointer;font:700 18px/1 Roboto,Arial,sans-serif;color:#fff;background:linear-gradient(#2d7d5a,#15513a);box-shadow:0 2px 4px rgba(0,0,0,.5)}
+.buy img{width:22px;height:22px;object-fit:contain;display:block}
+.buy:active{transform:translateY(1px)}
+</style>
+<div class="ov">
+  <div class="box">
+    <button type="button" class="x" aria-label="Bağla"></button>
+    <div class="top">
+      <div class="ttl">VIP statusu</div>
+      <div class="dsc">VIP oyunçular başqalarından unikal profil və xüsusi hədiyyə dəsti ilə fərqlənirlər.</div>
+      <div class="car"></div>
+      <div class="dots"></div>
+      <div class="akt"></div>
+    </div>
+    <div class="bot">
+      <div class="row">
+        <div class="lbl"><span class="tac"></span><span>VIP həftəlik</span></div>
+        <button type="button" class="buy" data-gun="7" data-cost="500"><span>500</span></button>
+      </div>
+      <div class="row">
+        <div class="lbl"><span class="tac"></span><span>VIP aylıq</span></div>
+        <button type="button" class="buy" data-gun="30" data-cost="1200"><span>1200</span></button>
+      </div>
+    </div>
+  </div>
+</div>`;
+document.body.appendChild(vipHost);
+
+const vOv = vipRoot.querySelector(".ov");
+const vCar = vipRoot.querySelector(".car");
+const vDots = vipRoot.querySelector(".dots");
+const vAktiv = vipRoot.querySelector(".akt");
+
+vipRoot.querySelector(".x").appendChild(vipResim(VIP_BAGLA, "✕"));
+vipRoot.querySelectorAll(".tac").forEach((t) => t.replaceWith(vipResim(VIP_TAC, "👑")));
+vipRoot.querySelectorAll(".buy").forEach((b) => b.appendChild(vipResim(VIP_JETON, "")));
+
+VIP_SLAYDLAR.forEach((s) => {
+  const sl = document.createElement("div");
+  sl.className = "sl";
+  const pic = document.createElement("div");
+  pic.className = "pic";
+  pic.appendChild(vipResim(s.f, "🎁"));
+  const cp = document.createElement("div");
+  cp.className = "cap";
+  cp.textContent = s.c;
+  sl.append(pic, cp);
+  vCar.appendChild(sl);
+  vDots.appendChild(document.createElement("i"));
+});
+const vDotEls = [...vDots.children];
+
+function vNuqte() {
+  const w = vCar.clientWidth || 1;
+  const i = Math.max(0, Math.min(VIP_SLAYDLAR.length - 1, Math.round(vCar.scrollLeft / w)));
+  vDotEls.forEach((d, k) => d.classList.toggle("on", k === i));
+}
+vCar.addEventListener("scroll", vNuqte, { passive: true });
+
+let vTimer = null;
+let vDayan = false;
+let vDayanT = null;
+const vDur = () => { vDayan = true; clearTimeout(vDayanT); };
+const vBur = () => {
+  clearTimeout(vDayanT);
+  vDayanT = setTimeout(() => { vDayan = false; }, 3500);
+};
+vCar.addEventListener("pointerdown", vDur);
+vCar.addEventListener("touchstart", vDur, { passive: true });
+["pointerup", "pointercancel", "touchend"].forEach((n) => vCar.addEventListener(n, vBur));
+
+function vBasla() {
+  vCar.scrollLeft = 0;
+  vDayan = false;
+  vNuqte();
+  clearInterval(vTimer);
+  vTimer = setInterval(() => {
+    if (vDayan) return;
+    const w = vCar.clientWidth || 1;
+    const i = (Math.round(vCar.scrollLeft / w) + 1) % VIP_SLAYDLAR.length;
+    vCar.scrollTo({ left: i * w, behavior: "smooth" });
+  }, 3200);
+}
+
+function vDayandir() {
+  clearInterval(vTimer);
+  vTimer = null;
+}
+
 function vStatus(bitis) {
   const pill = document.getElementById("vipPill");
   if (bitis) {
@@ -370,16 +492,19 @@ let openedAt = 0;
 function vipAc() {
   vStatus();
   openedAt = Date.now();
-  vipOv.classList.add("open");
+  vipHost.style.display = "block";
+  vBasla();
 }
 
 function vipBagla() {
-  vipOv.classList.remove("open");
+  if (vipHost.style.display === "none") return;
+  vipHost.style.display = "none";
+  vDayandir();
 }
 
-vipOv.querySelector(".hs-close").onclick = vipBagla;
-vipOv.addEventListener("click", (e) => {
-  if (e.target === vipOv && Date.now() - openedAt > 350) vipBagla();
+vipRoot.querySelector(".x").onclick = vipBagla;
+vOv.addEventListener("click", (e) => {
+  if (e.target === vOv && Date.now() - openedAt > 350) vipBagla();
 });
 
 async function vipAl(gun, cost) {
@@ -421,7 +546,7 @@ async function vipAl(gun, cost) {
   mesgul = false;
 }
 
-vipOv.querySelectorAll(".vp-buy").forEach((b) => {
+vipRoot.querySelectorAll(".buy").forEach((b) => {
   b.onclick = () => vipAl(+b.dataset.gun, +b.dataset.cost);
 });
 
