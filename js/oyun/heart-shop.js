@@ -336,6 +336,8 @@ vipOv.innerHTML = `
     <div class="vp-title">VIP statusu</div>
     <div class="vp-desc">VIP oyunçular unikal profil, xüsusi status və imtiyazlarla fərqlənirlər.</div>
     <div class="vp-aktiv"></div>
+    <div class="vp-car"></div>
+    <div class="vp-dots"></div>
     <div class="vp-row">
       <div class="vp-lbl">👑 VIP həftəlik (7 gün)</div>
       <button type="button" class="vp-buy" data-gun="7" data-cost="500">500</button>
@@ -469,30 +471,23 @@ ov.addEventListener("click", (e) => {
   if (e.target === ov && Date.now() - openedAt > 350) close();
 });
 
-function inside(el, x, y) {
-  if (!el) return false;
-  const r = el.getBoundingClientRect();
-  if (!r.width || !r.height) return false;
-  return x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 12 && y <= r.bottom + 12;
-}
-
-let lastOpen = 0;
-function triggerIfHeart(x, y) {
-  if (typeof x !== "number" || typeof y !== "number") return;
-  if (ov.classList.contains("open") || Date.now() - lastOpen < 350) return;
-  if (inside(document.getElementById("urekBtn"), x, y) || inside(document.getElementById("urekSayi"), x, y)) {
-    lastOpen = Date.now();
+function baglaUrekKlik(el) {
+  if (!el || el.dataset.hsBound) return;
+  el.dataset.hsBound = "1";
+  el.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
     open();
-  }
+  });
 }
 
-window.addEventListener("pointerdown", (e) => {
-  triggerIfHeart(e.clientX, e.clientY);
-}, true);
+function urekKlikleriniBagla() {
+  baglaUrekKlik(document.getElementById("urekBtn"));
+  baglaUrekKlik(document.getElementById("urekSayi"));
+}
 
-window.addEventListener("click", (e) => {
-  triggerIfHeart(e.clientX, e.clientY);
-}, true);
+urekKlikleriniBagla();
+new MutationObserver(urekKlikleriniBagla).observe(document.body, { childList: true, subtree: true });
 
 async function urekSayiniSenkronla() {
   try {
@@ -526,3 +521,5 @@ bonusGuncelle();
 urekSayiniSenkronla();
 
 window.HeartShop = { open, close };
+window.bonusUrekModalAc = open;
+window.bonusUrekModalBagla = close;
