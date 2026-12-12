@@ -2,8 +2,8 @@ import { rtdb, fsdb } from "../core/firebase.js";
 import { MASA_NOMRESI, OTURACAQ_SAYI } from "../core/config.js";
 import { cariOyuncu, toast } from "./yardimci.js";
 import { dostBolmesi } from "./dostlar.js";
-import { ref, get, set, remove, onValue, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
-import { doc, getDoc, updateDoc, runTransaction, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { ref, get, set, remove, onValue, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import { doc, getDoc, updateDoc, deleteDoc, runTransaction, collection, query, where, getDocs, limit } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 document.head.insertAdjacentHTML("beforeend", '<link rel="stylesheet" href="css/masalar.css">');
 document.head.insertAdjacentHTML("beforeend", `
@@ -22,11 +22,145 @@ document.head.insertAdjacentHTML("beforeend", `
       user-select: text !important;
       -webkit-touch-callout: default !important;
     }
+    .mm-card {
+      background: #f6f3fb;
+      border: 1px solid #dfd7ec;
+      border-radius: 16px;
+      padding: 12px;
+      margin-top: 10px;
+      color: #262133;
+    }
+    .mm-status {
+      font-size: 13px;
+      line-height: 1.45;
+      color: #4d4561;
+      margin-bottom: 10px;
+    }
+    .mm-input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #8c6be6;
+      background: #fff;
+      color: #1f1a2c;
+      font-size: 14px;
+      outline: none;
+    }
+    .mm-dash-btn {
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1.5px dashed #b9a6eb;
+      background: #fbf9ff;
+      color: #5a3ec8;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .mm-dash-btn.danger {
+      border-color: #ef9a9a;
+      background: #fff7f7;
+      color: #c62828;
+    }
+    .mm-dash-btn.gold {
+      border-color: #e0b86b;
+      background: #fffdf7;
+      color: #8a5a00;
+    }
+    .mm-invite-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 12px;
+    }
+    .mm-invite-btn {
+      flex-shrink: 0;
+      padding: 10px 14px;
+      border: 0;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #c2389b, #8f2bb8);
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .mm-sub {
+      margin-top: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #3a324d;
+    }
+    .mm-muted {
+      margin-top: 4px;
+      font-size: 12px;
+      color: #756d8a;
+    }
+    #masaDevetOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483646;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(0, 0, 0, 0.62);
+      font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+    }
+    #masaDevetOverlay.open {
+      display: flex;
+    }
+    .md-box {
+      width: 100%;
+      max-width: 340px;
+      background: #ffffff;
+      color: #231e30;
+      border-radius: 18px;
+      padding: 18px 16px;
+      box-shadow: 0 16px 42px rgba(0, 0, 0, 0.35);
+      text-align: center;
+    }
+    .md-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: #2b2240;
+    }
+    .md-text {
+      font-size: 14px;
+      line-height: 1.45;
+      color: #4b4360;
+      margin-bottom: 16px;
+    }
+    .md-actions {
+      display: flex;
+      gap: 10px;
+    }
+    .md-btn {
+      flex: 1;
+      padding: 10px 12px;
+      border: 0;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .md-accept {
+      background: linear-gradient(135deg, #7c4dff, #5e35b1);
+      color: #fff;
+    }
+    .md-decline {
+      background: #ece8f5;
+      color: #38304d;
+    }
   </style>
 `);
 
 const cari = cariOyuncu() || {};
 const QIYMET = 5000, GUN30 = 30 * 86400000, ADMIN = "511";
+const AYRILMA_LIMIT = 5000;
 const $ = (id) => document.getElementById(id);
 const xetaGoster = (e) => toast("Xəta: " + ((e && (e.message || (e.reason && e.reason.message))) || e) + (e && e.filename ? " [" + e.filename.split("/").pop() + ":" + e.lineno + "]" : ""));
 window.addEventListener("unhandledrejection", xetaGoster);
@@ -34,6 +168,11 @@ window.addEventListener("error", xetaGoster);
 const COIN = '<svg class="coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#f5b800"/><circle cx="12" cy="12" r="8" fill="#ffd84d" stroke="#d99a00" stroke-width="1.5"/><path d="M12 6l1.8 3.8 4.2.5-3.1 2.9.8 4.1L12 15.2 8.3 17.3l.8-4.1L6 10.3l4.2-.5z" fill="#d99a00"/></svg>';
 const IK_O = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#cfcfcf"/><path d="M5 11C4 4 20 4 19 11C16 7 8 7 5 11Z" fill="#8c8c8c"/><circle cx="9" cy="13.5" r="1.2" fill="#fff"/><circle cx="15" cy="13.5" r="1.2" fill="#fff"/></svg>';
 const IK_Q = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#cfcfcf"/><path d="M4 18C2 6 8 3 12 3C16 3 22 6 20 18C19 12 17 8 12 8C7 8 5 12 4 18Z" fill="#8c8c8c"/><circle cx="9" cy="13.5" r="1.2" fill="#fff"/><circle cx="15" cy="13.5" r="1.2" fill="#fff"/></svg>';
+
+let serverOffset = 0;
+onValue(ref(rtdb, ".info/serverTimeOffset"), (s) => {
+  serverOffset = Number(s.val() || 0);
+});
 
 async function hash(s) {
   if (!s) return "";
@@ -52,6 +191,11 @@ const kilitKesh = new Map();
 try { Object.entries(JSON.parse(localStorage.getItem(KK)) || {}).forEach(([k, v]) => kilitKesh.set(k, v)); } catch (e) {}
 const kilitSaxla = () => { try { localStorage.setItem(KK, JSON.stringify(Object.fromEntries(kilitKesh))); } catch (e) {} };
 const kilitOxu = (n) => { const k = kilitKesh.get(String(n)); return k ? k.v : undefined; };
+const kilitYazBirbasa = (n, v) => {
+  kilitKesh.set(String(n), { v: !!v, t: Date.now() });
+  kilitSaxla();
+  document.dispatchEvent(new CustomEvent("masaKilidDeyisdi", { detail: { masaNo: String(n), kilidli: !!v } }));
+};
 const kilidli = async (n) => {
   n = String(n);
   const k = kilitKesh.get(n);
@@ -65,13 +209,32 @@ const kilidli = async (n) => {
 
 const SAHIB = "sahibMasalar_" + cari.docId;
 const sahibOxu = () => { try { const x = JSON.parse(localStorage.getItem(SAHIB)); return Array.isArray(x) ? x.map(String) : []; } catch (e) { return []; } };
-const sahibYaz = (a) => { try { localStorage.setItem(SAHIB, JSON.stringify(a)); } catch (e) {} };
+const sahibYaz = (a) => { try { localStorage.setItem(SAHIB, JSON.stringify([...new Set((a || []).map(String))])); } catch (e) {} };
 
-function saylariHesabla(rawVal) {
+async function menimAktivMasalarimiTap() {
+  if (!cari.docId) return [];
+  const kesh = sahibOxu();
+  for (const n of kesh) {
+    const d = await melumat(n);
+    if (d && d.sahib === cari.docId) {
+      return [{ id: String(n), data: d }];
+    }
+  }
+  const q = await getDocs(query(collection(fsdb, "masalar"), where("sahib", "==", cari.docId)));
+  const aktivler = q.docs
+    .map((docSnap) => ({ id: String(docSnap.id), data: docSnap.data() }))
+    .filter((item) => item.data && Number(item.data.bitis) > Date.now());
+  sahibYaz(aktivler.map((x) => x.id));
+  return aktivler;
+}
+
+function saylariHesabla(rawVal, ayrilmaVal = {}) {
   let o = 0;
   let q = 0;
   if (!rawVal || typeof rawVal !== "object") return { o: 0, q: 0 };
 
+  const ayr = (ayrilmaVal && typeof ayrilmaVal === "object") ? ayrilmaVal : {};
+  const indi = Date.now() + serverOffset;
   const items = Array.isArray(rawVal) ? rawVal : Object.values(rawVal);
   const gorulenUid = new Set();
 
@@ -80,6 +243,10 @@ function saylariHesabla(rawVal) {
     const uid = item.uid !== undefined && item.uid !== null ? String(item.uid).trim() : "";
     if (!uid) continue;
     if (gorulenUid.has(uid)) continue;
+
+    const ayrVaxt = Number(ayr[uid] || 0);
+    if (ayrVaxt > 0 && (indi - ayrVaxt) >= AYRILMA_LIMIT) continue;
+
     gorulenUid.add(uid);
 
     const c = String(item.cins || item.gender || "").trim().toLowerCase();
@@ -195,7 +362,7 @@ yer.addEventListener("contextmenu", (e) => {
 });
 
 yer.addEventListener("pointerdown", (e) => {
-  const t = e.target.closest && e.target.closest(".btn-get,.btn-tes,.btn-yar,.sira,.mx");
+  const t = e.target.closest && e.target.closest(".btn-get,.btn-tes,.btn-yar,.sira,.mx,.mm-invite-btn,.mm-dash-btn");
   if (!t || !yer.contains(t)) return;
   const r = t.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2;
   const s = document.createElement("span");
@@ -262,6 +429,32 @@ const gozle = setInterval(() => {
 window.addEventListener("oyuncuYerDeyisdi", (e) => { if (e.detail && e.detail.uid === cari.docId) baslatSayac(); });
 yBtn.onclick = () => { if (sayac > 0) return; deyisModal(); };
 
+function menimMasamTriggerMi(el) {
+  if (!el || !el.closest) return false;
+  const hit = el.closest("#menimMasamBtn, .menim-masam, [data-menim-masam], [data-action='menim-masam']");
+  if (hit) return true;
+  const candidate = el.closest("button, a, div, span, li");
+  if (!candidate || !candidate.textContent) return false;
+  const txt = candidate.textContent.replace(/\s+/g, " ").trim().toLowerCase();
+  if (txt === "mənim masam" || txt === "menim masam" || /^mənim masam\s*#?\d*$/i.test(txt)) {
+    return true;
+  }
+  return false;
+}
+
+document.addEventListener("click", async (e) => {
+  if (!menimMasamTriggerMi(e.target)) return;
+  if (yer.contains(e.target) && e.target.id === "mYar") return;
+  e.preventDefault();
+  e.stopPropagation();
+  const aktivler = await menimAktivMasalarimiTap();
+  if (aktivler.length > 0) {
+    menimMasamModal(aktivler[0].id, aktivler[0].data);
+  } else {
+    yaratModal();
+  }
+}, true);
+
 export async function deyisModal() {
   ac(`<div class="mk"><button class="mx" id="mX">✕</button><h2>Masanı dəyiş</h2><div class="mb" id="mB">
     <div class="et">🔍 Masa axtar</div>
@@ -275,7 +468,14 @@ export async function deyisModal() {
   $("mGet").onclick = () => masayaGir($("mAra").value);
   $("mAra").addEventListener("keydown", (e) => { if (e.key === "Enter") masayaGir($("mAra").value); });
   $("mTes").onclick = tesadufi;
-  $("mYar").onclick = yaratModal;
+  $("mYar").onclick = async () => {
+    const aktivler = await menimAktivMasalarimiTap();
+    if (aktivler.length > 0) {
+      menimMasamModal(aktivler[0].id, aktivler[0].data);
+    } else {
+      yaratModal();
+    }
+  };
 
   const dostBox = $("mDost"), box = $("mSiya");
   const satirlar = new Map(), bekle = [];
@@ -283,14 +483,39 @@ export async function deyisModal() {
 
   const kilitGoster = (r, k) => { r.querySelector(".kl").textContent = k ? "🔒 " : ""; };
 
+  function saylariYaz(n, r, oturacaqRaw, ayrilmaRaw) {
+    if (!r || !r.isConnected) return;
+    const { o, q } = saylariHesabla(oturacaqRaw, ayrilmaRaw);
+    sayKesh.set(n, { o, q, t: Date.now() });
+    r.querySelector(".so").textContent = String(o);
+    r.querySelector(".sq").textContent = String(q);
+  }
+
   function canli(n, r) {
+    let sonOturacaq = null;
+    let sonAyrilma = {};
+
     unsubs.push(onValue(ref(rtdb, `masalar/${n}/oturacaqlar`), (s) => {
-      if (!r.isConnected) return;
-      const { o, q } = saylariHesabla(s.val());
-      sayKesh.set(n, { o, q });
-      r.querySelector(".so").textContent = String(o);
-      r.querySelector(".sq").textContent = String(q);
+      sonOturacaq = s.val();
+      saylariYaz(n, r, sonOturacaq, sonAyrilma);
     }));
+
+    unsubs.push(onValue(ref(rtdb, `masalar/${n}/ayrilma`), (s) => {
+      sonAyrilma = s.val() || {};
+      if (sonOturacaq !== null) {
+        saylariYaz(n, r, sonOturacaq, sonAyrilma);
+      }
+    }));
+
+    Promise.all([
+      get(ref(rtdb, `masalar/${n}/oturacaqlar`)),
+      get(ref(rtdb, `masalar/${n}/ayrilma`))
+    ]).then(([oSnap, aSnap]) => {
+      if (!r.isConnected) return;
+      sonOturacaq = oSnap.val();
+      sonAyrilma = aSnap.val() || {};
+      saylariYaz(n, r, sonOturacaq, sonAyrilma);
+    }).catch(() => {});
   }
 
   function masaSirasi(n, basa) {
@@ -303,8 +528,9 @@ export async function deyisModal() {
     r.querySelector(".mad").insertAdjacentHTML("beforeend", '<div class="tsay" style="display:none;color:#e8335f;font-weight:700;font-size:.8em"></div>');
     r.dataset.masaId = n;
     const k0 = sayKesh.get(n);
-    r.querySelector(".so").textContent = k0 ? String(k0.o) : "0";
-    r.querySelector(".sq").textContent = k0 ? String(k0.q) : "0";
+    const tazeK0 = k0 && (Date.now() - Number(k0.t || 0)) < 15000;
+    r.querySelector(".so").textContent = tazeK0 ? String(k0.o) : "0";
+    r.querySelector(".sq").textContent = tazeK0 ? String(k0.q) : "0";
     kilitGoster(r, kilitOxu(n));
     r.onclick = () => masayaGir(n);
     satirlar.set(n, r);
@@ -312,6 +538,17 @@ export async function deyisModal() {
     if (hazir) { canli(n, r); kilidli(n).then((k) => { if (r.isConnected) kilitGoster(r, k); }); }
     else bekle.push([n, r]);
   }
+
+  const onKilidDeyisdi = (ev) => {
+    const det = ev && ev.detail;
+    if (!det) return;
+    const r = satirlar.get(String(det.masaNo));
+    if (r && r.isConnected) {
+      kilitGoster(r, !!det.kilidli);
+    }
+  };
+  document.addEventListener("masaKilidDeyisdi", onKilidDeyisdi);
+  unsubs.push(() => document.removeEventListener("masaKilidDeyisdi", onKilidDeyisdi));
 
   const son5 = () => sonlar().slice(0, 5);
   son5().forEach((n) => masaSirasi(n));
@@ -376,7 +613,11 @@ async function tesadufi() {
     const n = String(1 + Math.floor(Math.random() * 40));
     if (window.TepikVur && window.TepikVur.qadagaVarmi(n, true)) continue;
     if (n === MASA_NOMRESI || (await kilidli(n))) continue;
-    const { o, q } = saylariHesabla((await get(ref(rtdb, `masalar/${n}/oturacaqlar`))).val());
+    const [oSnap, aSnap] = await Promise.all([
+      get(ref(rtdb, `masalar/${n}/oturacaqlar`)),
+      get(ref(rtdb, `masalar/${n}/ayrilma`))
+    ]);
+    const { o, q } = saylariHesabla(oSnap.val(), aSnap.val() || {});
     if (o + q >= OTURACAQ_SAYI) continue;
     return git(n);
   }
@@ -406,30 +647,263 @@ async function masaAl(n, parolHash) {
     tx.update(uref, { jetons: j - QIYMET });
     tx.set(mref, { sahib: cari.docId, sahibAd: u.data().username || "", parolHash, yaradildi: Date.now(), bitis: Date.now() + GUN30 });
   });
-  kilitKesh.delete(String(n));
+  kilitYazBirbasa(n, !!parolHash);
+  sahibYaz([...sahibOxu(), String(n)]);
+}
+
+async function hedefOyuncunuTap(axtaris) {
+  const s = String(axtaris || "").trim();
+  if (!s) return null;
+
+  const byId = await getDoc(doc(fsdb, "users", s)).catch(() => null);
+  if (byId && byId.exists()) {
+    const d = byId.data() || {};
+    return {
+      uid: String(byId.id),
+      ad: d.username || d.name || d.ad || d.id || byId.id
+    };
+  }
+
+  const byUser = await getDocs(query(collection(fsdb, "users"), where("username", "==", s), limit(1))).catch(() => null);
+  if (byUser && !byUser.empty) {
+    const snap = byUser.docs[0];
+    const d = snap.data() || {};
+    return {
+      uid: String(snap.id),
+      ad: d.username || d.name || d.ad || s
+    };
+  }
+
+  const byIdField = await getDocs(query(collection(fsdb, "users"), where("id", "==", s), limit(1))).catch(() => null);
+  if (byIdField && !byIdField.empty) {
+    const snap = byIdField.docs[0];
+    const d = snap.data() || {};
+    return {
+      uid: String(snap.id),
+      ad: d.username || d.name || d.ad || s
+    };
+  }
+
+  return null;
+}
+
+async function oyuncuOyundadirMi(uid) {
+  if (!uid) return false;
+  const s = await get(ref(rtdb, `aktifOyun/${uid}`)).catch(() => null);
+  const v = s && typeof s.val === "function" ? s.val() : null;
+  if (!v) return false;
+  const t = Number(v.sonAktiv || v.clientTime || 0);
+  return !t || (Date.now() - t) < 60000;
+}
+
+async function devetGonder(masaNo, daxilEdilen) {
+  if (!cari.docId) return toast("Hesaba giriş edilməyib");
+  const hedef = await hedefOyuncunuTap(daxilEdilen);
+  if (!hedef) return toast("Bu ID və ya ad ilə oyunçu tapılmadı");
+  if (String(hedef.uid) === String(cari.docId)) return toast("Özünüzə dəvət göndərə bilməzsiniz");
+
+  const aktiv = await oyuncuOyundadirMi(hedef.uid);
+  if (!aktiv) return toast("Oyunçu hazırda oyunda deyil");
+
+  const gonderenAd = cari.username || cari.name || cari.ad || "Oyunçu";
+  await push(ref(rtdb, `masaDevetleri/${hedef.uid}`), {
+    gonderenUid: String(cari.docId),
+    gonderenAd,
+    masaNo: String(masaNo),
+    vaxt: Date.now()
+  });
+  toast(`${hedef.ad} oyunçusuna dəvət göndərildi`);
+}
+
+function devetModaliniQur() {
+  if ($("masaDevetOverlay")) return;
+  const ov = document.createElement("div");
+  ov.id = "masaDevetOverlay";
+  ov.innerHTML = `
+    <div class="md-box">
+      <div class="md-title">👑 Masaya dəvət</div>
+      <div class="md-text" id="mdMetn"></div>
+      <div class="md-actions">
+        <button type="button" class="md-btn md-accept" id="mdGet">Masaya get</button>
+        <button type="button" class="md-btn md-decline" id="mdImtina">İmtina et</button>
+      </div>
+    </div>`;
+  document.body.appendChild(ov);
+
+  let cariDevet = null;
+  const baglaDevet = async (sil = true) => {
+    ov.classList.remove("open");
+    if (sil && cari.docId && cariDevet && cariDevet.key) {
+      await remove(ref(rtdb, `masaDevetleri/${cari.docId}/${cariDevet.key}`)).catch(() => {});
+    }
+    cariDevet = null;
+  };
+
+  $("mdImtina").onclick = () => baglaDevet(true);
+  ov.addEventListener("click", (e) => {
+    if (e.target === ov) baglaDevet(true);
+  });
+
+  $("mdGet").onclick = async () => {
+    if (!cariDevet || !cariDevet.masaNo) return baglaDevet(true);
+    const hedefMasa = String(cariDevet.masaNo);
+    await baglaDevet(true);
+    if (hedefMasa === String(MASA_NOMRESI)) {
+      window.yerDeyis && window.yerDeyis();
+    } else {
+      git(hedefMasa);
+    }
+  };
+
+  if (cari.docId) {
+    const gorulenKeyler = new Set();
+    onValue(ref(rtdb, `masaDevetleri/${cari.docId}`), (snap) => {
+      const val = snap.val();
+      if (!val || typeof val !== "object") return;
+      const entries = Object.entries(val)
+        .filter(([, d]) => d && d.masaNo && (!d.vaxt || (Date.now() - Number(d.vaxt)) < 120000))
+        .sort((a, b) => Number((a[1] && a[1].vaxt) || 0) - Number((b[1] && b[1].vaxt) || 0));
+
+      if (!entries.length) return;
+      const [key, dev] = entries[entries.length - 1];
+      if (cariDevet && cariDevet.key === key) return;
+      if (gorulenKeyler.has(key) && ov.classList.contains("open")) return;
+      gorulenKeyler.add(key);
+      cariDevet = { key, ...dev };
+      const ad = dev.gonderenAd || "Oyunçu";
+      $("mdMetn").textContent = `${ad} sizi #${dev.masaNo} masasına dəvət edir`;
+      ov.classList.add("open");
+    });
+  }
+}
+devetModaliniQur();
+
+export async function menimMasamModal(masaNo = MASA_NOMRESI, ilkinData = null) {
+  const n = String(masaNo || MASA_NOMRESI);
+  const d = ilkinData || (await melumat(n));
+  if (!d || d.sahib !== cari.docId) {
+    return yaratModal();
+  }
+
+  const qalanGun = Math.max(1, Math.ceil((Number(d.bitis) - Date.now()) / 86400000));
+  const parolVar = !!d.parolHash;
+
+  ac(`<div class="mk2"><button class="mx2" id="mmX">✕</button><div class="ic">
+    <h2>👑 Mənim masam #${n}</h2>
+    <p id="mmStatus">${qalanGun} gün qalıb. Parol: ${parolVar ? "qoyulub 🔒" : "yoxdur 🔓"}. Yeni parol yaz və ya boş saxlayıb parolu sil. Sən masadan çıxsan da parol qalır - yalnız sən silə bilərsən.</p>
+
+    <div class="mm-card">
+      <input id="mmParInput" class="mm-input" type="text" placeholder="Yeni parol (boş - parolu sil)">
+      <button type="button" class="mm-dash-btn" id="mmParDeyis">✏️ Nömrəni, adı və ya parolu dəyiş</button>
+      <button type="button" class="mm-dash-btn danger" id="mmParSil">🗑️ Parolu sil</button>
+      <button type="button" class="mm-dash-btn gold" id="mmMasaSil">🗑️ Masanı sil</button>
+    </div>
+
+    <div class="mm-invite-row">
+      <input id="mmDevetInput" class="mm-input" type="text" placeholder="Oyunçunun ID-si və ya ID adı">
+      <button type="button" class="mm-invite-btn" id="mmDevetBtn">ID ilə dəvət et</button>
+    </div>
+
+    <div class="mm-sub">💌 Dostlarını masana dəvət et</div>
+    <div class="mm-muted" id="mmDostKutle">Dost siyahısı yüklənir...</div>
+  </div>
+  <div class="alt">
+    <button class="ok" id="mmYaddaSaxla">Yadda saxla</button>
+    <button class="ig" id="mmLegv">Ləğv et</button>
+  </div></div>`);
+
+  $("mmX").onclick = $("mmLegv").onclick = bagla;
+
+  const paroluTetbiqEt = async (yeniParolMetni, silRejimi = false) => {
+    const temiz = silRejimi ? "" : String(yeniParolMetni || "").trim();
+    const h = temiz ? await hash(temiz) : "";
+    await updateDoc(doc(fsdb, "masalar", n), { parolHash: h });
+    kilitYazBirbasa(n, !!h);
+    $("mmStatus").textContent = `${qalanGun} gün qalıb. Parol: ${h ? "qoyulub 🔒" : "yoxdur 🔓"}. Yeni parol yaz və ya boş saxlayıb parolu sil. Sən masadan çıxsan da parol qalır - yalnız sən silə bilərsən.`;
+    toast(h ? "Parol yeniləndi" : "Parol silindi, masa parolsuzdur");
+  };
+
+  $("mmParDeyis").onclick = async () => {
+    try {
+      await paroluTetbiqEt($("mmParInput").value, false);
+    } catch (e) {
+      toast("Xəta: " + e.message);
+    }
+  };
+
+  $("mmParSil").onclick = async () => {
+    try {
+      $("mmParInput").value = "";
+      await paroluTetbiqEt("", true);
+    } catch (e) {
+      toast("Xəta: " + e.message);
+    }
+  };
+
+  $("mmYaddaSaxla").onclick = async () => {
+    try {
+      await paroluTetbiqEt($("mmParInput").value, false);
+      bagla();
+    } catch (e) {
+      toast("Xəta: " + e.message);
+    }
+  };
+
+  $("mmMasaSil").onclick = async () => {
+    try {
+      await deleteDoc(doc(fsdb, "masalar", n));
+      kilitYazBirbasa(n, false);
+      sahibYaz(sahibOxu().filter((x) => String(x) !== String(n)));
+      toast(`Masa #${n} silindi`);
+      bagla();
+    } catch (e) {
+      toast("Xəta: " + e.message);
+    }
+  };
+
+  const devetEtClick = async () => {
+    const deyer = $("mmDevetInput").value.trim();
+    if (!deyer) return toast("Oyunçunun ID-sini və ya ID adını yaz");
+    await devetGonder(n, deyer);
+  };
+  $("mmDevetBtn").onclick = devetEtClick;
+  $("mmDevetInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") devetEtClick();
+  });
+
+  try {
+    const uSnap = await getDoc(doc(fsdb, "users", cari.docId));
+    const uData = (uSnap && uSnap.exists() ? uSnap.data() : {}) || {};
+    const dostlar = Array.isArray(uData.friends) ? uData.friends : (Array.isArray(uData.dostlar) ? uData.dostlar : []);
+    if (!dostlar.length) {
+      $("mmDostKutle").textContent = "Hələ dostun və izləmə əlaqən yoxdur";
+    } else {
+      $("mmDostKutle").innerHTML = dostlar.slice(0, 8).map((dost) => {
+        const dId = typeof dost === "string" ? dost : (dost.uid || dost.docId || dost.id || "");
+        const dAd = typeof dost === "string" ? dost : (dost.username || dost.name || dost.ad || dId);
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-top:1px solid #e6e0f2;"><span>${dAd}</span><button type="button" class="mm-invite-btn" data-devet-id="${dId}" style="padding:5px 10px;font-size:12px;">Dəvət et</button></div>`;
+      }).join("");
+      $("mmDostKutle").querySelectorAll("[data-devet-id]").forEach((btn) => {
+        btn.onclick = () => devetGonder(n, btn.getAttribute("data-devet-id"));
+      });
+    }
+  } catch (_) {
+    $("mmDostKutle").textContent = "Hələ dostun və izləmə əlaqən yoxdur";
+  }
 }
 
 async function yaratModal() {
   const m = await melumat(MASA_NOMRESI);
   const menimki = m && m.sahib === cari.docId;
-  const gun = menimki ? Math.ceil((m.bitis - Date.now()) / 86400000) : 0;
-  const sahibHTML = menimki
-    ? `<div class="sahib">Sənin masan #${MASA_NOMRESI}: ${gun} gün qalıb<input id="yPar2" type="text" placeholder="Yeni şifrə (boş = sil)" style="margin-top:2vw"><button id="yYenile">Şifrəni yenilə</button></div>`
-    : "";
+  if (menimki) {
+    return menimMasamModal(MASA_NOMRESI, m);
+  }
   ac(`<div class="mk2"><button class="mx2" id="yX">✕</button><div class="ic"><h2>Masa yarat</h2>
     <p>Öz masan: ${QIYMET} ${COIN}, 30 gün sənindir. Şifrə yazsan, masaya yalnız şifrəni bilənlər gir bilər. Sən masadan çıxsan da masa kilidli qalır (müddət bitənə qədər); 30 gün ərzində şifrəni istədiyin vaxt dəyişə və ya silə bilərsən. Müddət bitəndə masa adi masa olur. Jeton yalnız masa yaranında çıxılır.</p>
-    ${sahibHTML}
     <label>Masa nömrəsi</label><input id="yNo" type="text" inputmode="numeric" placeholder="Masa nömrəsi: 1-999999 (boş - avtomatik)">
     <label>Şifrə</label><input id="yPar" type="text" placeholder="Şifrə (istəyə bağlı)"></div>
     <div class="alt"><button class="ok" id="yYarat">Yarat · ${COIN} ${QIYMET}</button><button class="ig" id="yLegv">Ləğv et</button></div></div>`);
   $("yX").onclick = $("yLegv").onclick = bagla;
-  if (menimki) {
-    $("yYenile").onclick = async () => {
-      await updateDoc(doc(fsdb, "masalar", MASA_NOMRESI), { parolHash: await hash($("yPar2").value.trim()) });
-      kilitKesh.delete(String(MASA_NOMRESI));
-      toast("Şifrə yeniləndi"); bagla();
-    };
-  }
   let is = false;
   $("yYarat").onclick = async () => {
     if (is) return;
