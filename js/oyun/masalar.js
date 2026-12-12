@@ -22,81 +22,118 @@ document.head.insertAdjacentHTML("beforeend", `
       user-select: text !important;
       -webkit-touch-callout: default !important;
     }
-    .mm-card {
-      background: #f6f3fb;
-      border: 1px solid #dfd7ec;
-      border-radius: 16px;
-      padding: 12px;
-      margin-top: 10px;
-      color: #262133;
+    #modalYer .mk2 {
+      width: min(94vw, 392px) !important;
+      max-width: 392px !important;
+      max-height: 86vh !important;
+      border-radius: 22px !important;
+      overflow: hidden !important;
     }
-    .mm-status {
-      font-size: 13px;
-      line-height: 1.45;
-      color: #4d4561;
-      margin-bottom: 10px;
+    #modalYer .mk2 .ic {
+      padding: 16px 16px 12px !important;
+      max-height: calc(86vh - 64px) !important;
+      overflow-y: auto !important;
+      box-sizing: border-box !important;
+    }
+    #modalYer .mk2 h2 {
+      font-size: 18px !important;
+      line-height: 1.25 !important;
+      margin: 0 28px 6px 0 !important;
+    }
+    #modalYer .mk2 p {
+      font-size: 12.5px !important;
+      line-height: 1.42 !important;
+      margin: 0 0 12px 0 !important;
+      color: #6f6782 !important;
     }
     .mm-input {
-      width: 100%;
-      box-sizing: border-box;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1.5px solid #8c6be6;
-      background: #fff;
-      color: #1f1a2c;
-      font-size: 14px;
-      outline: none;
+      width: 100% !important;
+      box-sizing: border-box !important;
+      padding: 10px 12px !important;
+      border-radius: 11px !important;
+      border: 1.5px solid #7f57d8 !important;
+      background: #ffffff !important;
+      color: #241e33 !important;
+      font-size: 13.5px !important;
+      outline: none !important;
     }
     .mm-dash-btn {
-      width: 100%;
-      box-sizing: border-box;
-      margin-top: 8px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1.5px dashed #b9a6eb;
-      background: #fbf9ff;
-      color: #5a3ec8;
-      font-weight: 700;
-      font-size: 14px;
-      cursor: pointer;
+      width: 100% !important;
+      box-sizing: border-box !important;
+      margin-top: 8px !important;
+      padding: 9px 11px !important;
+      border-radius: 11px !important;
+      border: 1.5px dashed #c8b8f0 !important;
+      background: #fcfbff !important;
+      color: #5b3cc4 !important;
+      font-weight: 700 !important;
+      font-size: 13px !important;
+      cursor: pointer !important;
+      text-align: center !important;
     }
     .mm-dash-btn.danger {
-      border-color: #ef9a9a;
-      background: #fff7f7;
-      color: #c62828;
+      border-color: #f3c6c6 !important;
+      background: #fffafa !important;
+      color: #c62828 !important;
     }
     .mm-dash-btn.gold {
-      border-color: #e0b86b;
-      background: #fffdf7;
-      color: #8a5a00;
+      border-color: #d6c5f0 !important;
+      background: #faf8ff !important;
+      color: #4f359b !important;
     }
     .mm-invite-row {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      margin-top: 12px;
+      display: flex !important;
+      gap: 8px !important;
+      align-items: center !important;
+      margin-top: 12px !important;
+    }
+    .mm-invite-row .mm-input {
+      flex: 1 !important;
+      border-color: #c9c3d8 !important;
+      font-size: 13px !important;
+      padding: 9px 11px !important;
     }
     .mm-invite-btn {
-      flex-shrink: 0;
-      padding: 10px 14px;
-      border: 0;
-      border-radius: 10px;
-      background: linear-gradient(135deg, #c2389b, #8f2bb8);
-      color: #fff;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
+      flex-shrink: 0 !important;
+      padding: 9px 13px !important;
+      border: 0 !important;
+      border-radius: 10px !important;
+      background: linear-gradient(135deg, #c6379c, #9a2bb5) !important;
+      color: #ffffff !important;
+      font-weight: 700 !important;
+      font-size: 12.5px !important;
+      cursor: pointer !important;
     }
     .mm-sub {
-      margin-top: 10px;
-      font-size: 13px;
-      font-weight: 700;
-      color: #3a324d;
+      margin-top: 12px !important;
+      font-size: 13px !important;
+      font-weight: 700 !important;
+      color: #2d263d !important;
     }
     .mm-muted {
-      margin-top: 4px;
-      font-size: 12px;
-      color: #756d8a;
+      margin-top: 4px !important;
+      font-size: 12px !important;
+      color: #7c748f !important;
+    }
+    #modalYer .mk2 .alt {
+      display: flex !important;
+      gap: 10px !important;
+      padding: 10px 16px 14px !important;
+      box-sizing: border-box !important;
+    }
+    #modalYer .mk2 .alt .ok {
+      flex: 2.2 !important;
+      border-radius: 12px !important;
+      padding: 11px 12px !important;
+      font-size: 14px !important;
+      font-weight: 700 !important;
+    }
+    #modalYer .mk2 .alt .ig {
+      flex: 1 !important;
+      border-radius: 12px !important;
+      padding: 11px 10px !important;
+      font-size: 13.5px !important;
+      font-weight: 700 !important;
     }
     #masaDevetOverlay {
       position: fixed;
@@ -792,20 +829,18 @@ export async function menimMasamModal(masaNo = MASA_NOMRESI, ilkinData = null) {
     <h2>👑 Mənim masam #${n}</h2>
     <p id="mmStatus">${qalanGun} gün qalıb. Parol: ${parolVar ? "qoyulub 🔒" : "yoxdur 🔓"}. Yeni parol yaz və ya boş saxlayıb parolu sil. Sən masadan çıxsan da parol qalır - yalnız sən silə bilərsən.</p>
 
-    <div class="mm-card">
-      <input id="mmParInput" class="mm-input" type="text" placeholder="Yeni parol (boş - parolu sil)">
-      <button type="button" class="mm-dash-btn" id="mmParDeyis">✏️ Nömrəni, adı və ya parolu dəyiş</button>
-      <button type="button" class="mm-dash-btn danger" id="mmParSil">🗑️ Parolu sil</button>
-      <button type="button" class="mm-dash-btn gold" id="mmMasaSil">🗑️ Masanı sil</button>
-    </div>
+    <input id="mmParInput" class="mm-input" type="text" placeholder="Yeni parol (boş - parolu sil)">
+    <button type="button" class="mm-dash-btn" id="mmParDeyis">✏️ Nömrəni, adı və ya parolu dəyiş</button>
+    <button type="button" class="mm-dash-btn danger" id="mmParSil">🗑️ Parolu sil</button>
+    <button type="button" class="mm-dash-btn gold" id="mmMasaUzat">👑 Mənim Masam: uzat · hədiyyə · ikinci masa</button>
 
     <div class="mm-invite-row">
-      <input id="mmDevetInput" class="mm-input" type="text" placeholder="Oyunçunun ID-si və ya ID adı">
+      <input id="mmDevetInput" class="mm-input" type="text" placeholder="Oyunçunun ID-si">
       <button type="button" class="mm-invite-btn" id="mmDevetBtn">ID ilə dəvət et</button>
     </div>
 
     <div class="mm-sub">💌 Dostlarını masana dəvət et</div>
-    <div class="mm-muted" id="mmDostKutle">Dost siyahısı yüklənir...</div>
+    <div class="mm-muted" id="mmDostKutle">Hələ dostun və izləmə əlaqən yoxdur</div>
   </div>
   <div class="alt">
     <button class="ok" id="mmYaddaSaxla">Yadda saxla</button>
@@ -840,21 +875,28 @@ export async function menimMasamModal(masaNo = MASA_NOMRESI, ilkinData = null) {
     }
   };
 
-  $("mmYaddaSaxla").onclick = async () => {
+  $("mmMasaUzat").onclick = async () => {
     try {
-      await paroluTetbiqEt($("mmParInput").value, false);
-      bagla();
+      const mref = doc(fsdb, "masalar", n);
+      const uref = doc(fsdb, "users", cari.docId);
+      await runTransaction(fsdb, async (tx) => {
+        const [mSnap, uSnap] = await Promise.all([tx.get(mref), tx.get(uref)]);
+        const j = Number((uSnap.data() || {}).jetons || 0);
+        if (j < QIYMET) throw new Error("JETON");
+        const cariBitis = Math.max(Date.now(), Number((mSnap.data() || {}).bitis || Date.now()));
+        tx.update(uref, { jetons: j - QIYMET });
+        tx.update(mref, { bitis: cariBitis + GUN30 });
+      });
+      toast(`Masa #${n} müddəti 30 gün uzadıldı`);
+      menimMasamModal(n);
     } catch (e) {
-      toast("Xəta: " + e.message);
+      toast(e.message === "JETON" ? "Kifayət qədər jetonunuz yoxdur" : "Xəta: " + e.message);
     }
   };
 
-  $("mmMasaSil").onclick = async () => {
+  $("mmYaddaSaxla").onclick = async () => {
     try {
-      await deleteDoc(doc(fsdb, "masalar", n));
-      kilitYazBirbasa(n, false);
-      sahibYaz(sahibOxu().filter((x) => String(x) !== String(n)));
-      toast(`Masa #${n} silindi`);
+      await paroluTetbiqEt($("mmParInput").value, false);
       bagla();
     } catch (e) {
       toast("Xəta: " + e.message);
@@ -875,9 +917,7 @@ export async function menimMasamModal(masaNo = MASA_NOMRESI, ilkinData = null) {
     const uSnap = await getDoc(doc(fsdb, "users", cari.docId));
     const uData = (uSnap && uSnap.exists() ? uSnap.data() : {}) || {};
     const dostlar = Array.isArray(uData.friends) ? uData.friends : (Array.isArray(uData.dostlar) ? uData.dostlar : []);
-    if (!dostlar.length) {
-      $("mmDostKutle").textContent = "Hələ dostun və izləmə əlaqən yoxdur";
-    } else {
+    if (dostlar.length) {
       $("mmDostKutle").innerHTML = dostlar.slice(0, 8).map((dost) => {
         const dId = typeof dost === "string" ? dost : (dost.uid || dost.docId || dost.id || "");
         const dAd = typeof dost === "string" ? dost : (dost.username || dost.name || dost.ad || dId);
@@ -887,9 +927,7 @@ export async function menimMasamModal(masaNo = MASA_NOMRESI, ilkinData = null) {
         btn.onclick = () => devetGonder(n, btn.getAttribute("data-devet-id"));
       });
     }
-  } catch (_) {
-    $("mmDostKutle").textContent = "Hələ dostun və izləmə əlaqən yoxdur";
-  }
+  } catch (_) {}
 }
 
 async function yaratModal() {
