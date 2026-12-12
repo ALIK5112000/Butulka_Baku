@@ -101,6 +101,28 @@ const yerAcar = (uid) => {
   return id ? `sonYer_${MASA_NOMRESI}_${id}` : null;
 };
 
+function sonCixisYaz(uid, masaNo) {
+  if (!uid) return;
+  try {
+    localStorage.setItem(`sonCixilanMasa_${uid}`, JSON.stringify({
+      masaNo: String(masaNo || MASA_NOMRESI),
+      vaxt: Date.now()
+    }));
+  } catch (_) {}
+}
+
+function sonCixisOxu(uid) {
+  if (!uid) return null;
+  try {
+    const raw = JSON.parse(localStorage.getItem(`sonCixilanMasa_${uid}`) || "null");
+    if (!raw || !raw.masaNo) return null;
+    if (Date.now() - Number(raw.vaxt || 0) > 300000) return null;
+    return String(raw.masaNo);
+  } catch (_) {
+    return null;
+  }
+}
+
 function coxTetbiqEkraniniGizlet() {
   sessiyaBloklanib = false;
   window.__masaCixir = false;
@@ -170,14 +192,29 @@ function coxTetbiqEkraniniGoster(hedefMasaNo, uid) {
     if (btn) {
       btn.onclick = async () => {
         const targetUid = uid || menimUid();
-        let hedef = mNo;
+        let hedef = null;
+        let digerSessiyaAktivdir = false;
+
         try {
           if (targetUid) {
             const s = await get(ref(rtdb, `aktifOyun/${targetUid}`));
             const v = s.val();
-            if (v && v.masaNo) hedef = String(v.masaNo);
+            const t = Number((v && (v.sonAktiv || v.clientTime)) || 0);
+            if (v && v.sessionId && v.sessionId !== ozTabSessiyaAl(targetUid) && (!t || (Date.now() + offset - t) < AKTIF_TIMEOUT)) {
+              digerSessiyaAktivdir = true;
+              if (v.masaNo) hedef = String(v.masaNo);
+            }
           }
         } catch (_) {}
+
+        if (!digerSessiyaAktivdir) {
+          const cixilan = sonCixisOxu(targetUid);
+          const tesadufi = await tesadufiMasaSec(cixilan);
+          hedef = tesadufi || cixilan || mNo;
+          try { localStorage.removeItem(`sonCixilanMasa_${targetUid}`); } catch (_) {}
+        } else if (!hedef) {
+          hedef = mNo;
+        }
 
         coxTetbiqEkraniniGizlet();
         if (targetUid) {
@@ -230,7 +267,8 @@ function aktivSessiyaniDinle(uid) {
 async function sessiyaniEleAlVeBaslat(uid, hedefMasaNo) {
   if (!uid) return;
   const sid = ozTabSessiyaAl(uid);
-  const sessiyaRef = await sessiyaniYaz(uid, hedefMasaNo || MASA_NOMRESI);
+  const targetMasa = String(hedefMasaNo || MASA_NOMRESI);
+  const sessiyaRef = await sessiyaniYaz(uid, targetMasa);
   aktivSessiyaniDinle(uid);
 
   if (heartbeatTimer) clearInterval(heartbeatTimer);
@@ -255,12 +293,12 @@ async function sessiyaniEleAlVeBaslat(uid, hedefMasaNo) {
     } catch (_) {}
   }, 8000);
 
-  if (hedefMasaNo && String(hedefMasaNo) !== String(MASA_NOMRESI)) {
+  if (targetMasa !== String(MASA_NOMRESI)) {
     try {
       sessionStorage.setItem("masaKecidiNoYukleme", "1");
       sessionStorage.removeItem("masaYoneldirilir");
     } catch (_) {}
-    location.replace("oyun.html?masa=" + encodeURIComponent(String(hedefMasaNo)));
+    location.replace("oyun.html?masa=" + encodeURIComponent(targetMasa));
     return;
   }
 
@@ -703,6 +741,7 @@ export async function masadanCix() {
     let uid = aktivOyuncu && aktivOyuncu.uid;
     if (!uid) { const c = cariIstifadeciOxu(); uid = c && c.docId; }
     if (!uid) return;
+    sonCixisYaz(uid, MASA_NOMRESI);
     onDisconnect(ref(rtdb, `${ayrYol}/${uid}`)).cancel().catch(() => {});
     const sessRef = ref(rtdb, `aktifOyun/${uid}`);
     const sVal = (await get(sessRef)).val();
@@ -802,10 +841,12 @@ async function katil(cari, profilP) {
   }
 }
 
-async function tesadufiMasaSec() {
+async function tesadufiMasaSec(istisnaMasa = null) {
   const namizedler = [];
   const istifadeOlunan = new Set([MASA_NOMRESI]);
-  for (let k = 0; k < 24 && namizedler.length < 8; k++) {
+  if (istisnaMasa) istifadeOlunan.add(String(istisnaMasa));
+
+  for (let k = 0; k < 30 && namizedler.length < 10; k++) {
     const n = String(1 + Math.floor(Math.random() * 40));
     if (istifadeOlunan.has(n)) continue;
     istifadeOlunan.add(n);
