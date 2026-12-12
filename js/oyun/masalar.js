@@ -41,14 +41,12 @@ async function hash(s) {
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-// Aktiv (müddəti bitməmiş) masa məlumatı; yoxdursa null (adi masa)
 async function melumat(n) {
   const s = await getDoc(doc(fsdb, "masalar", String(n)));
   const d = s.exists() ? s.data() : null;
   return d && d.bitis > Date.now() ? d : null;
 }
 
-// Kilid məlumatı telefonda yadda qalır: pəncərə açılanda kilid işarəsi dərhal görünür (sonra arxada yenilənir)
 const KK = "kilitK2";
 const kilitKesh = new Map();
 try { Object.entries(JSON.parse(localStorage.getItem(KK)) || {}).forEach(([k, v]) => kilitKesh.set(k, v)); } catch (e) {}
@@ -65,12 +63,10 @@ const kilidli = async (n) => {
   return v;
 };
 
-// Özünə məxsus masalar da telefonda yadda qalır: pəncərə açılanda ən üstdə dərhal görünür
 const SAHIB = "sahibMasalar_" + cari.docId;
 const sahibOxu = () => { try { const x = JSON.parse(localStorage.getItem(SAHIB)); return Array.isArray(x) ? x.map(String) : []; } catch (e) { return []; } };
 const sahibYaz = (a) => { try { localStorage.setItem(SAHIB, JSON.stringify(a)); } catch (e) {} };
 
-// Hər masadakı aktiv oğlan/qız sayını dəqiq hesabla (boş oturacaqlar və uid-siz qeydlər sayılmır)
 function saylariHesabla(rawVal) {
   let o = 0;
   let q = 0;
@@ -98,7 +94,6 @@ function saylariHesabla(rawVal) {
 
 const sayKesh = new Map();
 
-// ---------- Son baş çəkilən masalar: telefonda (dərhal açılsın) + hesabda (Firestore, itməsin) ----------
 const SON = "sonMasalar_" + cari.docId;
 function sonOxu() {
   try {
@@ -165,14 +160,12 @@ async function git(n) {
     await remove(ref(rtdb, "prezans/" + cari.docId));
   })().catch(() => {});
 
-  await Promise.race([temizle, new Promise((r) => setTimeout(r, 400))]);
+  await Promise.race([temizle, new Promise((r) => setTimeout(r, 250))]);
   location.replace("oyun.html?masa=" + encodeURIComponent(String(n)));
 }
 
-// ---------- Pəncərə köməkçiləri ----------
 const yer = document.createElement("div"); yer.id = "modalYer"; document.body.appendChild(yer);
 
-// Pəncərə daxilində mətn/rəqəm qaralama və kopyalamanı blokla (input/textarea istisna)
 yer.addEventListener("selectstart", (e) => {
   if (e.target && e.target.closest && e.target.closest("input, textarea")) return;
   e.preventDefault();
@@ -232,7 +225,6 @@ function nomreOxu(v) {
   return String(+v);
 }
 
-// ---------- Geri sayım düyməsi (9 → 0) ----------
 const yBtn = [...document.querySelectorAll("#ustPanel .ub")].pop();
 const ikon = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:64.8%;height:auto;display:block;pointer-events:none;filter:drop-shadow(0 0 2px rgba(255,255,255,.9))"><path d="M20 12a8 8 0 0 0-14.3-4.9"/><path d="M5.7 3.5v3.6h3.6"/><path d="M4 12a8 8 0 0 0 14.3 4.9"/><path d="M18.3 20.5v-3.6h-3.6"/></svg>';
 const sayiStil = (() => {
@@ -259,7 +251,6 @@ const gozle = setInterval(() => {
 window.addEventListener("oyuncuYerDeyisdi", (e) => { if (e.detail && e.detail.uid === cari.docId) baslatSayac(); });
 yBtn.onclick = () => { if (sayac > 0) return; deyisModal(); };
 
-// ---------- Masanı dəyiş ----------
 export async function deyisModal() {
   ac(`<div class="mk"><button class="mx" id="mX">✕</button><h2>Masanı dəyiş</h2><div class="mb" id="mB">
     <div class="et">🔍 Masa axtar</div>
@@ -381,7 +372,6 @@ async function tesadufi() {
   toast("Uyğun masa tapılmadı");
 }
 
-// ---------- Parol pəncərəsi ----------
 function parolModal(n, d) {
   ac(`<div class="mk2"><button class="mx2" id="pX">✕</button><div class="ic"><h2>🔒 Masa #${n}</h2>
     <p>Bu masa parolludur. Girmək üçün parolu yaz.</p>
@@ -395,7 +385,6 @@ function parolModal(n, d) {
   };
 }
 
-// ---------- Masa yarat / Mənim masam ----------
 async function masaAl(n, parolHash) {
   const mref = doc(fsdb, "masalar", n), uref = doc(fsdb, "users", cari.docId);
   await runTransaction(fsdb, async (tx) => {
