@@ -800,7 +800,9 @@
                     docId: myDocId
                 }));
             }
-            window.location.href = "oyun.html?v=" + Date.now();
+            const randomMasa = String(1 + Math.floor(Math.random() * 40));
+            try { sessionStorage.removeItem("masaYoneldirilir"); } catch (e) {}
+            window.location.href = "oyun.html?masa=" + randomMasa;
         };
 
         async function initRealtimeProfile() {
