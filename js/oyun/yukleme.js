@@ -2,12 +2,11 @@ import { masaniBasla } from "./masa.js";
 
 const FON_WEBP_YOLU = "images/masa/fon.webp";
 
-// Fon naxışı
 const emojiler = ["🍾", "💋", "🎁", "👑", "🎵", "❤️"];
 const naxis = document.getElementById("naxis");
 if (naxis && !naxis.hasChildNodes()) {
   const frag = document.createDocumentFragment();
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 36; i++) {
     const s = document.createElement("span");
     s.textContent = emojiler[i % emojiler.length];
     frag.appendChild(s);
@@ -59,7 +58,6 @@ function taxtaFonunuGozle() {
     if (taxta && !taxta.style.backgroundImage) {
       taxta.style.backgroundImage = `url("${FON_WEBP_YOLU}")`;
     }
-
     const img = new Image();
     img.onload = img.onerror = () => resolve();
     img.src = FON_WEBP_YOLU;
@@ -90,25 +88,20 @@ function masaniBirDefeBasla() {
     yoneldirilir = sessionStorage.getItem("masaYoneldirilir") === "1";
   } catch (e) {}
 
+  // Yönləndirmədən (2-ci yükləmədən) gəlibsə yükləmə ekranını dərhal gizlədib hazır olan kimi açırıq
+  if (yoneldirilir) {
+    const ye = document.getElementById("yuklemeEkrani");
+    if (ye) ye.style.opacity = "0";
+    masaniBirDefeBasla().then(() => oyunuAc());
+    setTimeout(() => oyunuAc(), 1500);
+    return;
+  }
+
   const barDolu = document.getElementById("barDolu");
-  let faiz = yoneldirilir ? 90 : 15;
+  let faiz = 20;
   if (barDolu) barDolu.style.width = faiz + "%";
 
   masaniBirDefeBasla();
-
-  if (yoneldirilir) {
-    const suretliYoxla = setInterval(() => {
-      if (masaHazirdir) {
-        clearInterval(suretliYoxla);
-        oyunuAc();
-      }
-    }, 20);
-    setTimeout(() => {
-      clearInterval(suretliYoxla);
-      oyunuAc();
-    }, 1800);
-    return;
-  }
 
   timer = setInterval(() => {
     if (acildi) {
@@ -117,9 +110,9 @@ function masaniBirDefeBasla() {
     }
 
     if (masaHazirdir) {
-      faiz += 30;
-    } else if (faiz < 92) {
-      faiz += 8;
+      faiz += 35;
+    } else if (faiz < 90) {
+      faiz += 10;
     }
 
     if (faiz > 100) faiz = 100;
@@ -130,10 +123,10 @@ function masaniBirDefeBasla() {
       timer = null;
       oyunuAc();
     }
-  }, 18);
+  }, 16);
 
   fallbackTimer = setTimeout(() => {
     masaHazirdir = true;
     oyunuAc();
-  }, 2200);
+  }, 2000);
 })();
