@@ -23,6 +23,7 @@ function yuklemeniSil() {
   const ye = document.getElementById("yuklemeEkrani");
   if (ye) {
     ye.classList.remove("aktiv");
+    ye.style.opacity = "0";
     ye.style.display = "none";
     ye.remove();
   }
@@ -47,12 +48,16 @@ function oyunuAc() {
   if (barDolu) barDolu.style.width = "100%";
 
   const oe = document.getElementById("oyunEkrani");
-  if (oe) oe.classList.add("aktiv");
+  if (oe) {
+    oe.style.opacity = "1";
+    oe.style.visibility = "visible";
+    oe.classList.add("aktiv");
+  }
 
   yuklemeniSil();
 }
 
-function taxtaFonunuGozle() {
+function taxtaFonunuHazirla() {
   return new Promise((resolve) => {
     const taxta = document.getElementById("taxta");
     if (taxta && !taxta.style.backgroundImage) {
@@ -74,7 +79,7 @@ function masaniBirDefeBasla() {
 
   window.__masaBaslandi = Promise.all([
     Promise.resolve().then(() => masaniBasla()).catch((err) => console.error("Masa xətası:", err)),
-    taxtaFonunuGozle()
+    taxtaFonunuHazirla()
   ]).then(() => {
     masaHazirdir = true;
   });
@@ -88,17 +93,23 @@ function masaniBirDefeBasla() {
     yoneldirilir = sessionStorage.getItem("masaYoneldirilir") === "1";
   } catch (e) {}
 
-  // Yönləndirmədən (2-ci yükləmədən) gəlibsə yükləmə ekranını dərhal gizlədib hazır olan kimi açırıq
+  // Yönləndirmədən gələndə qara ekran olmasın deyə birbaşa hazır olan kimi açırıq
   if (yoneldirilir) {
     const ye = document.getElementById("yuklemeEkrani");
-    if (ye) ye.style.opacity = "0";
+    if (ye) ye.style.display = "none";
+    const oe = document.getElementById("oyunEkrani");
+    if (oe) {
+      oe.style.opacity = "1";
+      oe.style.visibility = "visible";
+      oe.classList.add("aktiv");
+    }
     masaniBirDefeBasla().then(() => oyunuAc());
-    setTimeout(() => oyunuAc(), 1500);
+    setTimeout(() => oyunuAc(), 1400);
     return;
   }
 
   const barDolu = document.getElementById("barDolu");
-  let faiz = 20;
+  let faiz = 25;
   if (barDolu) barDolu.style.width = faiz + "%";
 
   masaniBirDefeBasla();
@@ -110,9 +121,9 @@ function masaniBirDefeBasla() {
     }
 
     if (masaHazirdir) {
-      faiz += 35;
+      faiz += 40;
     } else if (faiz < 90) {
-      faiz += 10;
+      faiz += 12;
     }
 
     if (faiz > 100) faiz = 100;
