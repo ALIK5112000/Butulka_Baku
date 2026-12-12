@@ -16,6 +16,7 @@ const yerler = [];
 
 const GRACE = 120000;
 const GORUNEN_GRACE = 5000;
+const AKTIF_TIMEOUT = 25000;
 
 const ALT_YERLER = [];
 if (masa && !document.getElementById("altYerStil")) {
@@ -58,6 +59,8 @@ let oturmusam = false;
 let berpaTimer = null;
 let ozSmaylAciqdir = false;
 let oturacaqlarDinlenir = false;
+let sessiyaBloklanib = false;
+let heartbeatTimer = null;
 
 const cariIstifadeciOxu = () => {
   try { return JSON.parse(localStorage.getItem("currentUser")) || null; } catch (e) { return null; }
@@ -74,10 +77,153 @@ const menimUid = () => {
   return (c && c.docId) ? String(c.docId) : null;
 };
 
+function ozTabSessiyaAl(uid) {
+  const key = `tabSession_${uid}`;
+  let sid = null;
+  try {
+    sid = sessionStorage.getItem(key);
+    if (!sid) {
+      sid = `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+      sessionStorage.setItem(key, sid);
+    }
+  } catch (_) {
+    sid = `${Date.now()}_fallback`;
+  }
+  return sid;
+}
+
 const yerAcar = (uid) => {
   const id = uid || menimUid();
   return id ? `sonYer_${MASA_NOMRESI}_${id}` : null;
 };
+
+function coxTetbiqEkraniniGoster(hedefMasaNo) {
+  if (sessiyaBloklanib) return;
+  sessiyaBloklanib = true;
+  window.__masaCixir = true;
+  oturmusam = false;
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+
+  const mNo = String(hedefMasaNo || MASA_NOMRESI || "511");
+  try {
+    localStorage.setItem("coxTetbiqXeberdarliq", JSON.stringify({
+      masaNo: mNo,
+      vaxt: Date.now()
+    }));
+  } catch (_) {}
+
+  if (!document.getElementById("coxTetbiqOverlay")) {
+    const ov = document.createElement("div");
+    ov.id = "coxTetbiqOverlay";
+    ov.style.cssText = [
+      "position:fixed",
+      "inset:0",
+      "z-index:999999",
+      "background:#6d8838",
+      "display:flex",
+      "align-items:center",
+      "justify-content:center",
+      "padding:24px",
+      "font-family:'Segoe UI',Roboto,system-ui,sans-serif"
+    ].join(";");
+
+    ov.innerHTML = `
+      <div style="width:100%;max-width:340px;background:#ffffff;border-radius:16px;padding:24px 20px;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,0.35);color:#1f2937;">
+        <div style="font-size:15px;font-weight:700;color:#2b2f36;margin-bottom:16px;">Çox sayda tətbiq aktivdir</div>
+        <div style="display:flex;justify-content:center;align-items:center;margin:8px 0 18px;">
+          <svg viewBox="0 0 180 110" style="width:168px;height:auto;display:block;">
+            <rect x="28" y="10" width="96" height="64" rx="6" fill="#2c353d"/>
+            <rect x="33" y="15" width="86" height="52" rx="3" fill="#e8eef3"/>
+            <path d="M62 74 L90 74 L96 86 L56 86 Z" fill="#9aa7b2"/>
+            <rect x="48" y="85" width="56" height="4" rx="2" fill="#7c8a96"/>
+            <path d="M67 33 H82 V28 L91 36 L82 44 V39 H67 Z" fill="#179b4b"/>
+            <rect x="65" y="25" width="5" height="22" rx="1.5" fill="#179b4b"/>
+            <path d="M76 54 C76 51.5 79.5 51.5 79.5 54 C79.5 56 76 58 76 58 C76 58 72.5 60 72.5 62 C72.5 64.5 76 64.5 76 62" fill="none" stroke="#1887c7" stroke-width="2" stroke-linecap="round"/>
+            <rect x="108" y="34" width="42" height="64" rx="8" fill="#18a34a"/>
+            <rect x="112" y="42" width="34" height="46" rx="2" fill="#22b556"/>
+            <circle cx="129" cy="38" r="1.5" fill="#a7f3d0"/>
+            <circle cx="129" cy="93" r="2.2" fill="#a7f3d0"/>
+            <path d="M121 59 H132 V55 L139 61.5 L132 68 V64 H121 Z" fill="#ffffff"/>
+            <rect x="119" y="52" width="4" height="19" rx="1" fill="#ffffff"/>
+            <polygon points="34,54 58,94 10,94" fill="#f97316" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>
+            <rect x="32.2" y="68" width="3.6" height="13" rx="1.5" fill="#ffffff"/>
+            <circle cx="34" cy="85.5" r="2.1" fill="#ffffff"/>
+          </svg>
+        </div>
+        <div style="font-size:13.5px;font-weight:600;color:#2b2f36;margin-bottom:18px;line-height:1.4;">
+          Deyəsən oyunu başqa cihazda başlatmısan
+        </div>
+        <button id="coxTetbiqGeriBtn" type="button" style="background:#84a93c;color:#ffffff;border:none;border-radius:6px;padding:9px 22px;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 3px 8px rgba(132,169,60,0.45);">
+          Geri dön
+        </button>
+      </div>
+    `;
+    document.body.appendChild(ov);
+
+    const btn = ov.querySelector("#coxTetbiqGeriBtn");
+    if (btn) {
+      btn.onclick = () => {
+        try {
+          localStorage.setItem("coxTetbiqXeberdarliq", JSON.stringify({
+            masaNo: mNo,
+            vaxt: Date.now()
+          }));
+        } catch (_) {}
+        location.href = "index.html";
+      };
+    }
+  }
+}
+
+async function aktivSessiyaniYoxlaVeQur(uid) {
+  if (!uid) return true;
+  const sid = ozTabSessiyaAl(uid);
+  const sessiyaRef = ref(rtdb, `aktifOyun/${uid}`);
+  const snap = await get(sessiyaRef);
+  const cur = snap.val();
+  const indi = Date.now() + offset;
+
+  if (cur && cur.sessionId && cur.sessionId !== sid) {
+    const sonVaxt = Number(cur.sonAktiv || 0);
+    if (sonVaxt > 0 && (indi - sonVaxt) < AKTIF_TIMEOUT) {
+      coxTetbiqEkraniniGoster(cur.masaNo || MASA_NOMRESI);
+      return false;
+    }
+  }
+
+  await set(sessiyaRef, {
+    sessionId: sid,
+    masaNo: String(MASA_NOMRESI),
+    sonAktiv: serverTimestamp(),
+    clientTime: Date.now()
+  });
+
+  onDisconnect(sessiyaRef).remove().catch(() => {});
+
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = setInterval(async () => {
+    if (sessiyaBloklanib || window.__masaCixir || !girisVar()) return;
+    try {
+      const checkSnap = await get(sessiyaRef);
+      const checkVal = checkSnap.val();
+      if (checkVal && checkVal.sessionId && checkVal.sessionId !== sid) {
+        const t = Number(checkVal.sonAktiv || 0);
+        if (t > 0 && (Date.now() + offset - t) < AKTIF_TIMEOUT) {
+          coxTetbiqEkraniniGoster(checkVal.masaNo || MASA_NOMRESI);
+          return;
+        }
+      }
+      await set(sessiyaRef, {
+        sessionId: sid,
+        masaNo: String(MASA_NOMRESI),
+        sonAktiv: serverTimestamp(),
+        clientTime: Date.now()
+      });
+    } catch (_) {}
+  }, 8000);
+
+  return true;
+}
 
 function smaylPanelAciqdir() {
   const S = window.SmaylPanel;
@@ -227,7 +373,7 @@ function presenceKur(uid) {
 }
 
 async function tazele() {
-  if (!oturmusam || !aktivOyuncu || window.__masaCixir || !girisVar()) return;
+  if (sessiyaBloklanib || !oturmusam || !aktivOyuncu || window.__masaCixir || !girisVar()) return;
   presenceKur(aktivOyuncu.uid);
   const i = sonYerOxu(aktivOyuncu.uid);
   if (i === null) return;
@@ -317,7 +463,7 @@ function yerliGoster(i, oyuncu) {
 
 function gosterData(data) {
   const uid = menimUid();
-  if (oturmusam && aktivOyuncu && !window.__masaCixir && girisVar() && uid) {
+  if (!sessiyaBloklanib && oturmusam && aktivOyuncu && !window.__masaCixir && girisVar() && uid) {
     const movcudYerler = Object.keys(data).filter((k) => data[k] && String(data[k].uid) === String(uid));
     if (movcudYerler.length > 0) {
       const saxlanacaq = movcudYerler[0];
@@ -335,12 +481,12 @@ function gosterData(data) {
 
 function yerItdiYoxla(data) {
   const uid = menimUid();
-  if (!oturmusam || !aktivOyuncu || window.__masaCixir || !girisVar() || !uid) return;
+  if (sessiyaBloklanib || !oturmusam || !aktivOyuncu || window.__masaCixir || !girisVar() || !uid) return;
   clearTimeout(berpaTimer);
   const var_ = Object.values(data).some((o) => o && String(o.uid) === String(uid));
   if (var_) return;
   berpaTimer = setTimeout(() => {
-    if (document.visibilityState === "visible" && oturmusam && !window.__masaCixir) {
+    if (!sessiyaBloklanib && document.visibilityState === "visible" && oturmusam && !window.__masaCixir) {
       const hələYoxdur = !Object.values(xamData).some((o) => o && String(o.uid) === String(uid));
       if (hələYoxdur) berpa();
     }
@@ -362,6 +508,7 @@ async function dublikatlariSil(uid, saxlaIndeks = null) {
 }
 
 async function saxla(oyuncu, k, movcud) {
+  if (sessiyaBloklanib) return;
   const r = ref(rtdb, `${yol}/${k}`);
   oturmusam = true;
   sonYerYaz(k, oyuncu.uid);
@@ -373,6 +520,7 @@ async function saxla(oyuncu, k, movcud) {
 }
 
 async function yerTutIc(oyuncu, istisna) {
+  if (sessiyaBloklanib) return false;
   const hamisi = (await get(ref(rtdb, yol))).val() || {};
 
   if (istisna === null) {
@@ -434,6 +582,7 @@ async function yerTutIc(oyuncu, istisna) {
 const yerTut = (oyuncu) => yerTutIc(oyuncu, null);
 
 async function oturacaqTap(oyuncu) {
+  if (sessiyaBloklanib) return;
   if (window.TepikVur && window.TepikVur.qadagaVarmi(MASA_NOMRESI)) return;
 
   const hamisi = (await get(ref(rtdb, yol))).val() || {};
@@ -475,7 +624,7 @@ async function aktivOyuncuHazirla() {
 
 function berpa() {
   return ardicil(async () => {
-    if (window.__masaCixir || !girisVar()) return;
+    if (sessiyaBloklanib || window.__masaCixir || !girisVar()) return;
     try {
       await aktivOyuncuHazirla();
       if (!aktivOyuncu) return;
@@ -487,6 +636,7 @@ function berpa() {
 export function yerDeyis() {
   return ardicil(async () => {
     try {
+      if (sessiyaBloklanib) return false;
       await aktivOyuncuHazirla();
       if (!aktivOyuncu) return false;
       if (window.TepikVur && window.TepikVur.qadagaVarmi(MASA_NOMRESI)) return false;
@@ -506,11 +656,18 @@ export async function masadanCix() {
   window.__masaCixir = true;
   oturmusam = false;
   clearTimeout(berpaTimer);
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
   try {
     let uid = aktivOyuncu && aktivOyuncu.uid;
     if (!uid) { const c = cariIstifadeciOxu(); uid = c && c.docId; }
     if (!uid) return;
     onDisconnect(ref(rtdb, `${ayrYol}/${uid}`)).cancel().catch(() => {});
+    const sessRef = ref(rtdb, `aktifOyun/${uid}`);
+    const sVal = (await get(sessRef)).val();
+    if (!sVal || sVal.sessionId === ozTabSessiyaAl(uid)) {
+      onDisconnect(sessRef).cancel().catch(() => {});
+      await remove(sessRef).catch(() => {});
+    }
     await oyuncunuTamSil(uid);
   } catch (e) {}
 }
@@ -535,7 +692,7 @@ async function geriQayidandaYoxla() {
   if (document.visibilityState !== "visible") return;
   clearTimeout(yoxlaTimer);
   yoxlaTimer = setTimeout(async () => {
-    if (window.__masaCixir || !girisVar()) return;
+    if (sessiyaBloklanib || window.__masaCixir || !girisVar()) return;
     await tazele().catch(() => {});
     if (oturmusam) berpa();
   }, 200);
@@ -567,9 +724,11 @@ async function kohneHediyyeleriTemizle(uid) {
 
 async function katil(cari, profilP) {
   try {
+    const icazeVar = await aktivSessiyaniYoxlaVeQur(cari.docId);
+    if (!icazeVar) return;
+
     aktivOyuncu = cariProfilObyekti(cari);
 
-    // İlk çizimi gecikdirmədən yerli oturacaqla hazırla
     const evYer = sonYerOxu(cari.docId);
     if (evYer !== null && !xamData[evYer]) {
       oturmusam = true;
@@ -659,6 +818,9 @@ function oturacaqlariDinleBaslat() {
 export async function masaniBasla() {
   const cari = cariIstifadeciOxu();
   if (!cari || !cari.docId) { location.href = "index.html"; return; }
+
+  const icazeVar = await aktivSessiyaniYoxlaVeQur(cari.docId);
+  if (!icazeVar) return;
 
   if (!new URLSearchParams(location.search).has("masa")) {
     const n = await tesadufiMasaSec();
