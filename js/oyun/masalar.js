@@ -70,16 +70,22 @@ const SAHIB = "sahibMasalar_" + cari.docId;
 const sahibOxu = () => { try { const x = JSON.parse(localStorage.getItem(SAHIB)); return Array.isArray(x) ? x.map(String) : []; } catch (e) { return []; } };
 const sahibYaz = (a) => { try { localStorage.setItem(SAHIB, JSON.stringify(a)); } catch (e) {} };
 
-// Hər masadakı oğlan/qız sayını dəqiq hesabla (masa boşdursa o:0, q:0)
+// Hər masadakı aktiv oğlan/qız sayını dəqiq hesabla (boş oturacaqlar və uid-siz qeydlər sayılmır)
 function saylariHesabla(rawVal) {
   let o = 0;
   let q = 0;
-  if (!rawVal) return { o: 0, q: 0 };
+  if (!rawVal || typeof rawVal !== "object") return { o: 0, q: 0 };
 
   const items = Array.isArray(rawVal) ? rawVal : Object.values(rawVal);
+  const gorulenUid = new Set();
+
   for (const item of items) {
     if (!item || typeof item !== "object") continue;
-    if (!item.uid) continue;
+    const uid = item.uid !== undefined && item.uid !== null ? String(item.uid).trim() : "";
+    if (!uid) continue;
+    if (gorulenUid.has(uid)) continue;
+    gorulenUid.add(uid);
+
     const c = String(item.cins || item.gender || "").trim().toLowerCase();
     if (c === "q" || c === "qadin" || c === "qadın" || c === "female" || c === "f") {
       q++;
@@ -90,7 +96,6 @@ function saylariHesabla(rawVal) {
   return { o, q };
 }
 
-// Hər masadakı oğlan/qız sayı son bilinən dəyərlə dərhal görünür, sonra canlı yenilənir
 const sayKesh = new Map();
 
 // ---------- Son baş çəkilən masalar: telefonda (dərhal açılsın) + hesabda (Firestore, itməsin) ----------
@@ -147,17 +152,21 @@ export async function girisIcazesi(n) {
 async function git(n) {
   window.__masaCixir = true;
   sessionStorage.setItem("sonMasa", MASA_NOMRESI);
+  try { sessionStorage.setItem("masaKecidiNoYukleme", "1"); } catch (e) {}
+  try { sessionStorage.removeItem("masaYoneldirilir"); } catch (e) {}
+
   const temizle = (async () => {
     const yolu = `masalar/${MASA_NOMRESI}/oturacaqlar`;
     const hamisi = (await get(ref(rtdb, yolu))).val() || {};
     await Promise.all(Object.keys(hamisi)
-      .filter((k) => hamisi[k] && hamisi[k].uid === cari.docId)
+      .filter((k) => hamisi[k] && String(hamisi[k].uid) === String(cari.docId))
       .map((k) => remove(ref(rtdb, `${yolu}/${k}`))));
     await remove(ref(rtdb, `masalar/${MASA_NOMRESI}/opus/${cari.docId}`));
     await remove(ref(rtdb, "prezans/" + cari.docId));
   })().catch(() => {});
-  await Promise.race([temizle, new Promise((r) => setTimeout(r, 1500))]);
-  location.href = "oyun.html?masa=" + n;
+
+  await Promise.race([temizle, new Promise((r) => setTimeout(r, 400))]);
+  location.replace("oyun.html?masa=" + encodeURIComponent(String(n)));
 }
 
 // ---------- Pəncərə köməkçiləri ----------
@@ -365,8 +374,8 @@ async function tesadufi() {
     const n = String(1 + Math.floor(Math.random() * 40));
     if (window.TepikVur && window.TepikVur.qadagaVarmi(n, true)) continue;
     if (n === MASA_NOMRESI || (await kilidli(n))) continue;
-    const dolu = Object.values((await get(ref(rtdb, `masalar/${n}/oturacaqlar`))).val() || {}).filter(Boolean).length;
-    if (dolu >= OTURACAQ_SAYI) continue;
+    const { o, q } = saylariHesabla((await get(ref(rtdb, `masalar/${n}/oturacaqlar`))).val());
+    if (o + q >= OTURACAQ_SAYI) continue;
     return git(n);
   }
   toast("Uyğun masa tapılmadı");
