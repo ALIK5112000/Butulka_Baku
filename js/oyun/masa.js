@@ -16,7 +16,7 @@ const yerler = [];
 
 const GRACE = 120000;
 const GORUNEN_GRACE = 5000;
-const AKTIF_TIMEOUT = 25000;
+const AKTIF_TIMEOUT = 35000;
 
 const ALT_YERLER = [];
 if (masa && !document.getElementById("altYerStil")) {
@@ -60,7 +60,9 @@ let berpaTimer = null;
 let ozSmaylAciqdir = false;
 let oturacaqlarDinlenir = false;
 let sessiyaBloklanib = false;
+let sessiyaDinlenir = false;
 let heartbeatTimer = null;
+let ozSessiyaId = null;
 
 const cariIstifadeciOxu = () => {
   try { return JSON.parse(localStorage.getItem("currentUser")) || null; } catch (e) { return null; }
@@ -78,6 +80,7 @@ const menimUid = () => {
 };
 
 function ozTabSessiyaAl(uid) {
+  if (ozSessiyaId) return ozSessiyaId;
   const key = `tabSession_${uid}`;
   let sid = null;
   try {
@@ -87,8 +90,9 @@ function ozTabSessiyaAl(uid) {
       sessionStorage.setItem(key, sid);
     }
   } catch (_) {
-    sid = `${Date.now()}_fallback`;
+    sid = `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
   }
+  ozSessiyaId = sid;
   return sid;
 }
 
@@ -97,20 +101,22 @@ const yerAcar = (uid) => {
   return id ? `sonYer_${MASA_NOMRESI}_${id}` : null;
 };
 
-function coxTetbiqEkraniniGoster(hedefMasaNo) {
-  if (sessiyaBloklanib) return;
+function coxTetbiqEkraniniGizlet() {
+  sessiyaBloklanib = false;
+  window.__masaCixir = false;
+  const ov = document.getElementById("coxTetbiqOverlay");
+  if (ov) ov.remove();
+}
+
+function coxTetbiqEkraniniGoster(hedefMasaNo, uid) {
+  if (sessiyaBloklanib && document.getElementById("coxTetbiqOverlay")) return;
   sessiyaBloklanib = true;
   window.__masaCixir = true;
   oturmusam = false;
+  clearTimeout(berpaTimer);
   if (heartbeatTimer) clearInterval(heartbeatTimer);
 
   const mNo = String(hedefMasaNo || MASA_NOMRESI || "511");
-  try {
-    localStorage.setItem("coxTetbiqXeberdarliq", JSON.stringify({
-      masaNo: mNo,
-      vaxt: Date.now()
-    }));
-  } catch (_) {}
 
   if (!document.getElementById("coxTetbiqOverlay")) {
     const ov = document.createElement("div");
@@ -163,51 +169,69 @@ function coxTetbiqEkraniniGoster(hedefMasaNo) {
     const btn = ov.querySelector("#coxTetbiqGeriBtn");
     if (btn) {
       btn.onclick = async () => {
+        const targetUid = uid || menimUid();
         let hedef = mNo;
         try {
-          const uid = menimUid();
-          if (uid) {
-            const s = await get(ref(rtdb, `aktifOyun/${uid}`));
+          if (targetUid) {
+            const s = await get(ref(rtdb, `aktifOyun/${targetUid}`));
             const v = s.val();
             if (v && v.masaNo) hedef = String(v.masaNo);
           }
         } catch (_) {}
 
-        try {
-          sessionStorage.setItem("masaKecidiNoYukleme", "1");
-          sessionStorage.removeItem("masaYoneldirilir");
-        } catch (_) {}
-
-        location.replace("oyun.html?masa=" + encodeURIComponent(hedef));
+        coxTetbiqEkraniniGizlet();
+        if (targetUid) {
+          await sessiyaniEleAlVeBaslat(targetUid, hedef);
+        }
       };
     }
   }
 }
 
-async function aktivSessiyaniYoxlaVeQur(uid) {
-  if (!uid) return true;
+async function sessiyaniYaz(uid, masaNo) {
   const sid = ozTabSessiyaAl(uid);
   const sessiyaRef = ref(rtdb, `aktifOyun/${uid}`);
-  const snap = await get(sessiyaRef);
-  const cur = snap.val();
-  const indi = Date.now() + offset;
-
-  if (cur && cur.sessionId && cur.sessionId !== sid) {
-    const sonVaxt = Number(cur.sonAktiv || cur.clientTime || 0);
-    if (sonVaxt > 0 && (indi - sonVaxt) < AKTIF_TIMEOUT) {
-      coxTetbiqEkraniniGoster(cur.masaNo || MASA_NOMRESI);
-      return false;
-    }
-  }
-
   await set(sessiyaRef, {
     sessionId: sid,
-    masaNo: String(MASA_NOMRESI),
+    masaNo: String(masaNo || MASA_NOMRESI),
     sonAktiv: serverTimestamp(),
     clientTime: Date.now()
   });
-
   onDisconnect(sessiyaRef).remove().catch(() => {});
+  return sessiyaRef;
+}
+
+function aktivSessiyaniDinle(uid) {
+  if (!uid || sessiyaDinlenir) return;
+  sessiyaDinlenir = true;
+  const sid = ozTabSessiyaAl(uid);
+  const sessiyaRef = ref(rtdb, `aktifOyun/${uid}`);
+
+  onValue(sessiyaRef, async (snap) => {
+    const val = snap.val();
+    if (!val || !val.sessionId) return;
+
+    if (val.sessionId !== sid) {
+      const t = Number(val.sonAktiv || val.clientTime || 0);
+      if (!t || (Date.now() + offset - t) < AKTIF_TIMEOUT) {
+        coxTetbiqEkraniniGoster(val.masaNo || MASA_NOMRESI, uid);
+      }
+    } else if (sessiyaBloklanib) {
+      coxTetbiqEkraniniGizlet();
+      if (val.masaNo && String(val.masaNo) !== String(MASA_NOMRESI)) {
+        location.replace("oyun.html?masa=" + encodeURIComponent(String(val.masaNo)));
+      } else {
+        await berpa();
+      }
+    }
+  });
+}
+
+async function sessiyaniEleAlVeBaslat(uid, hedefMasaNo) {
+  if (!uid) return;
+  const sid = ozTabSessiyaAl(uid);
+  const sessiyaRef = await sessiyaniYaz(uid, hedefMasaNo || MASA_NOMRESI);
+  aktivSessiyaniDinle(uid);
 
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   heartbeatTimer = setInterval(async () => {
@@ -217,8 +241,8 @@ async function aktivSessiyaniYoxlaVeQur(uid) {
       const checkVal = checkSnap.val();
       if (checkVal && checkVal.sessionId && checkVal.sessionId !== sid) {
         const t = Number(checkVal.sonAktiv || checkVal.clientTime || 0);
-        if (t > 0 && (Date.now() + offset - t) < AKTIF_TIMEOUT) {
-          coxTetbiqEkraniniGoster(checkVal.masaNo || MASA_NOMRESI);
+        if (!t || (Date.now() + offset - t) < AKTIF_TIMEOUT) {
+          coxTetbiqEkraniniGoster(checkVal.masaNo || MASA_NOMRESI, uid);
           return;
         }
       }
@@ -231,7 +255,16 @@ async function aktivSessiyaniYoxlaVeQur(uid) {
     } catch (_) {}
   }, 8000);
 
-  return true;
+  if (hedefMasaNo && String(hedefMasaNo) !== String(MASA_NOMRESI)) {
+    try {
+      sessionStorage.setItem("masaKecidiNoYukleme", "1");
+      sessionStorage.removeItem("masaYoneldirilir");
+    } catch (_) {}
+    location.replace("oyun.html?masa=" + encodeURIComponent(String(hedefMasaNo)));
+    return;
+  }
+
+  await berpa();
 }
 
 function smaylPanelAciqdir() {
@@ -733,9 +766,6 @@ async function kohneHediyyeleriTemizle(uid) {
 
 async function katil(cari, profilP) {
   try {
-    const icazeVar = await aktivSessiyaniYoxlaVeQur(cari.docId);
-    if (!icazeVar) return;
-
     aktivOyuncu = cariProfilObyekti(cari);
 
     const evYer = sonYerOxu(cari.docId);
@@ -828,12 +858,21 @@ export async function masaniBasla() {
   const cari = cariIstifadeciOxu();
   if (!cari || !cari.docId) { location.href = "index.html"; return; }
 
-  const icazeVar = await aktivSessiyaniYoxlaVeQur(cari.docId);
-  if (!icazeVar) return;
+  let movcudMasaNo = null;
+  try {
+    const s = await get(ref(rtdb, `aktifOyun/${cari.docId}`));
+    const v = s.val();
+    const t = Number((v && (v.sonAktiv || v.clientTime)) || 0);
+    if (v && v.masaNo && (!t || (Date.now() + offset - t) < AKTIF_TIMEOUT)) {
+      movcudMasaNo = String(v.masaNo);
+    }
+  } catch (_) {}
+
+  await sessiyaniEleAlVeBaslat(cari.docId, movcudMasaNo || MASA_NOMRESI);
 
   if (!new URLSearchParams(location.search).has("masa")) {
-    const n = await tesadufiMasaSec();
-    if (n) { location.replace("oyun.html?masa=" + n); return; }
+    const n = movcudMasaNo || (await tesadufiMasaSec());
+    if (n) { location.replace("oyun.html?masa=" + encodeURIComponent(n)); return; }
   }
 
   try {
