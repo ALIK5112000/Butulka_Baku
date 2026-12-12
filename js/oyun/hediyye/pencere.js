@@ -88,13 +88,19 @@
     const DAVAMLI_ARALIQ_MS = 240;
 
     function birHediyyeGonder(hediyye) {
-        if (!hediyye || !window.SecilmisHediyyeOyuncu) return;
-        if (typeof hediyye.gonder === 'function') {
-            hediyye.gonder(window.SecilmisHediyyeOyuncu, {
-                say: 1,
-                rejim: 'auto'
-            });
+        if (!hediyye || typeof hediyye.gonder !== 'function') return;
+
+        // Çoxlu seçim rejimi aktivdirsə, hədiyyə seçilmiş hamıya göndərilir
+        if (window.HediyyeSecim && window.HediyyeSecim.aktivdir()) {
+            window.HediyyeSecim.hamisinaGonder(hediyye);
+            return;
         }
+
+        if (!window.SecilmisHediyyeOyuncu) return;
+        hediyye.gonder(window.SecilmisHediyyeOyuncu, {
+            say: 1,
+            rejim: 'auto'
+        });
     }
 
     function barmaqTemizle(pointerId, tetikleKlik = false) {
@@ -141,7 +147,8 @@
     const HEDIYYE_FAYLLARI = [
         "./klip.js",
         "./mahni.js",
-        "./muherrik.js"
+        "./muherrik.js",
+        "./secim.js"
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
         import(fayl).catch(err => console.error("Hədiyyə faylı yüklənmədi:", fayl, err));
@@ -372,7 +379,10 @@
                     <span class="hediyye-ust-ad" id="hediyye-hedef-ad">Oyunçu</span>
                 </div>
             </div>
-            <button class="hediyye-ust-plus" id="hediyye-balans-plus-btn" title="Ürək al">+</button>
+            <div style="display:flex;align-items:center;gap:2vw;">
+                <button class="hediyye-ust-plus" id="hediyye-urek-al-btn" title="Ürək al" style="background:#ec8139;font-size:4vw;">❤</button>
+                <button class="hediyye-ust-plus" id="hediyye-balans-plus-btn" title="Çoxlu seçim">+</button>
+            </div>
         `;
 
         const altPencere = document.createElement('div');
@@ -388,9 +398,15 @@
 
         document.getElementById('hediyye-bagla-btn').addEventListener('click', window.HediyyePenceresiBagla);
 
-        document.getElementById('hediyye-balans-plus-btn').addEventListener('click', () => {
+        document.getElementById('hediyye-urek-al-btn').addEventListener('click', () => {
             if (window.HeartShop && typeof window.HeartShop.open === 'function') {
                 window.HeartShop.open();
+            }
+        });
+
+        document.getElementById('hediyye-balans-plus-btn').addEventListener('click', () => {
+            if (window.HediyyeSecim && typeof window.HediyyeSecim.ac === 'function') {
+                window.HediyyeSecim.ac();
             }
         });
 
@@ -586,6 +602,10 @@
     };
 
     window.HediyyePenceresiBagla = function () {
+        // Çoxlu seçim rejimi açıqdırsa, onu da bağla
+        if (window.HediyyeSecim && typeof window.HediyyeSecim.cix === 'function') {
+            window.HediyyeSecim.cix();
+        }
         butunBarmaqlariTemizle();
         const ust = document.getElementById('hediyye-ust-bar');
         const alt = document.getElementById('hediyye-alt-pencere');
@@ -601,6 +621,12 @@
         const indi = Date.now();
         if (indi - sonToxunusVaxti < 130) return;
         sonToxunusVaxti = indi;
+
+        // Çoxlu seçim rejimində toxunuş yalnız oyunçunu seçir / seçimini götürür
+        if (window.HediyyeSecim && window.HediyyeSecim.aktivdir()) {
+            window.HediyyeSecim.toxun(toxunulanUid, oyuncuMelumat);
+            return;
+        }
 
         const pencereAciqdir = hediyyePenceresiAciqdirmi();
         const menimUid = menimUidTap();
@@ -696,10 +722,12 @@
 
         // Hədiyyə pəncərəsi yalnız masanın boş yerinə toxunanda bağlanır.
         // Profil kartına və ya başqa pəncərələrə toxunmaq onu bağlamır.
+        // Çoxlu seçim rejimində isə pəncərə bağlanmır.
         if (hediyyePenceresiAciqdirmi()) {
             const masada = e.target.closest ? e.target.closest('#masa') : null;
             const ortada = e.target.closest ? e.target.closest('#masa .orta') : null;
-            if (masada && !ortada) {
+            const secimAktiv = !!(window.HediyyeSecim && window.HediyyeSecim.aktivdir());
+            if (masada && !ortada && !secimAktiv) {
                 window.HediyyePenceresiBagla();
             }
         }
