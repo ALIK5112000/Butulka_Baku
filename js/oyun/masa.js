@@ -315,7 +315,7 @@ function yerliGoster(i, oyuncu) {
   cizdir(d);
 }
 
-// Oyunçunun yerini dəyişməməsi üçün bazadakı mövcud oturacağı əsas götürürük
+// Hoppanmanı önləmək üçün yalnız bazada artıq var olan yeri saxlayırıq; təxmini/köhnə yerə müvəqqəti salmırıq
 function gosterData(data) {
   const uid = menimUid();
   if (oturmusam && aktivOyuncu && !window.__masaCixir && girisVar() && uid) {
@@ -329,10 +329,6 @@ function gosterData(data) {
         return d;
       }
       return data;
-    }
-    const i = sonYerOxu(uid);
-    if (i !== null && !data[i]) {
-      return { ...data, [i]: aktivOyuncu };
     }
   }
   return data;
@@ -349,7 +345,7 @@ function yerItdiYoxla(data) {
       const hələYoxdur = !Object.values(xamData).some((o) => o && String(o.uid) === String(uid));
       if (hələYoxdur) berpa();
     }
-  }, 1200);
+  }, 1500);
 }
 
 async function dublikatlariSil(uid, saxlaIndeks = null) {
@@ -380,7 +376,7 @@ async function saxla(oyuncu, k, movcud) {
 async function yerTutIc(oyuncu, istisna) {
   const hamisi = (await get(ref(rtdb, yol))).val() || {};
 
-  // Əgər istisna yoxdursa (yeni oturma/bərpa), oyunçu artıq oturubsa yerini dəyişmirik
+  // Əgər bu masada oyunçunun artıq yeri varsa, birbaşa həmin yeri saxlayırıq (hoppanma olmasın)
   if (istisna === null) {
     for (const k in hamisi) {
       if (hamisi[k] && String(hamisi[k].uid) === String(oyuncu.uid)) {
@@ -573,7 +569,6 @@ async function kohneHediyyeleriTemizle(uid) {
 
 async function katil(cari, profilP) {
   try {
-    // Əvvəl localStorage profili ilə dərhal masaya otururuq ki, profil gecikməsin
     aktivOyuncu = cariProfilObyekti(cari);
     await ardicil(() => oturacaqTap(aktivOyuncu));
 
