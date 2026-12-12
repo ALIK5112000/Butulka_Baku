@@ -44,7 +44,7 @@ async function senediOxuGuvenli(docRef, cehdSayi = 2) {
         } catch (_) {}
       }
       if (!offlineXetasiMi(e) || c === cehdSayi - 1) throw e;
-      await gozle(600 * (c + 1));
+      await gozle(500 * (c + 1));
     }
   }
 }
@@ -315,21 +315,24 @@ function yerliGoster(i, oyuncu) {
   cizdir(d);
 }
 
+// Oyunçunun yerini dəyişməməsi üçün bazadakı mövcud oturacağı əsas götürürük
 function gosterData(data) {
   const uid = menimUid();
   if (oturmusam && aktivOyuncu && !window.__masaCixir && girisVar() && uid) {
-    const var_ = Object.values(data).some((o) => o && String(o.uid) === String(uid));
-    if (!var_) {
-      const i = sonYerOxu(uid);
-      if (i !== null && !data[i]) return { ...data, [i]: aktivOyuncu };
-    } else {
-      const oz = Object.keys(data).filter((k) => data[k] && String(data[k].uid) === String(uid));
-      const ev = sonYerOxu(uid);
-      if (oz.length > 1 && ev !== null && oz.includes(String(ev))) {
+    const movcudYerler = Object.keys(data).filter((k) => data[k] && String(data[k].uid) === String(uid));
+    if (movcudYerler.length > 0) {
+      const saxlanacaq = movcudYerler[0];
+      sonYerYaz(saxlanacaq, uid);
+      if (movcudYerler.length > 1) {
         const d = { ...data };
-        oz.forEach((k) => { if (k !== String(ev)) delete d[k]; });
+        movcudYerler.forEach((k) => { if (k !== saxlanacaq) delete d[k]; });
         return d;
       }
+      return data;
+    }
+    const i = sonYerOxu(uid);
+    if (i !== null && !data[i]) {
+      return { ...data, [i]: aktivOyuncu };
     }
   }
   return data;
@@ -343,9 +346,10 @@ function yerItdiYoxla(data) {
   if (var_) return;
   berpaTimer = setTimeout(() => {
     if (document.visibilityState === "visible" && oturmusam && !window.__masaCixir) {
-      berpa();
+      const hələYoxdur = !Object.values(xamData).some((o) => o && String(o.uid) === String(uid));
+      if (hələYoxdur) berpa();
     }
-  }, 800);
+  }, 1200);
 }
 
 async function dublikatlariSil(uid, saxlaIndeks = null) {
@@ -376,6 +380,7 @@ async function saxla(oyuncu, k, movcud) {
 async function yerTutIc(oyuncu, istisna) {
   const hamisi = (await get(ref(rtdb, yol))).val() || {};
 
+  // Əgər istisna yoxdursa (yeni oturma/bərpa), oyunçu artıq oturubsa yerini dəyişmirik
   if (istisna === null) {
     for (const k in hamisi) {
       if (hamisi[k] && String(hamisi[k].uid) === String(oyuncu.uid)) {
@@ -390,11 +395,17 @@ async function yerTutIc(oyuncu, istisna) {
     const dolu = hamisi[i] && !ayrilmisMi(hamisi[i]);
     if (!dolu && String(i) !== String(istisna)) bos.push(i);
   }
-  qarish(bos);
+
   if (istisna === null) {
     const ev = sonYerOxu(oyuncu.uid);
-    const p = bos.indexOf(ev);
-    if (p > 0) { bos.splice(p, 1); bos.unshift(ev); }
+    if (ev !== null && bos.includes(ev)) {
+      bos.splice(bos.indexOf(ev), 1);
+      bos.unshift(ev);
+    } else {
+      qarish(bos);
+    }
+  } else {
+    qarish(bos);
   }
 
   for (const i of bos) {
@@ -455,19 +466,17 @@ function cariProfilObyekti(cari, p = {}) {
 }
 
 async function aktivOyuncuHazirla() {
-  if (aktivOyuncu) return;
   const cari = cariIstifadeciOxu();
   if (!cari || !cari.docId) return;
+  if (!aktivOyuncu) {
+    aktivOyuncu = cariProfilObyekti(cari);
+  }
   try {
-    const snap = await senediOxuGuvenli(doc(fsdb, "users", cari.docId), 2);
+    const snap = await senediOxuGuvenli(doc(fsdb, "users", cari.docId), 1);
     if (snap.exists() && !snap.data().banned && !snap.data().gizli) {
       aktivOyuncu = cariProfilObyekti(cari, snap.data());
     }
-  } catch (e) {
-    if (offlineXetasiMi(e)) {
-      aktivOyuncu = cariProfilObyekti(cari);
-    }
-  }
+  } catch (e) {}
 }
 
 function berpa() {
@@ -535,7 +544,7 @@ async function geriQayidandaYoxla() {
     if (window.__masaCixir || !girisVar()) return;
     await tazele().catch(() => {});
     if (oturmusam) berpa();
-  }, 150);
+  }, 200);
 }
 
 document.addEventListener("visibilitychange", geriQayidandaYoxla);
@@ -564,31 +573,33 @@ async function kohneHediyyeleriTemizle(uid) {
 
 async function katil(cari, profilP) {
   try {
-    const snap = await (profilP || senediOxuGuvenli(doc(fsdb, "users", cari.docId), 2));
-    if (!snap.exists()) { location.href = "index.html"; return; }
-    const p = snap.data();
-
-    if (p.banned) {
-      alert("Hesabınız bloklanıb");
-      localStorage.removeItem("currentUser");
-      location.href = "index.html";
-      return;
-    }
-
-    if (p.gizli) return;
-
-    aktivOyuncu = cariProfilObyekti(cari, p);
-
-    await kohneHediyyeleriTemizle(cari.docId);
+    // Əvvəl localStorage profili ilə dərhal masaya otururuq ki, profil gecikməsin
+    aktivOyuncu = cariProfilObyekti(cari);
     await ardicil(() => oturacaqTap(aktivOyuncu));
-  } catch (e) {
-    if (offlineXetasiMi(e)) {
-      aktivOyuncu = cariProfilObyekti(cari);
-      await ardicil(() => oturacaqTap(aktivOyuncu)).catch(() => {});
-      setTimeout(() => { katil(cari, null).catch(() => {}); }, 2500);
-      return;
+
+    const snap = await (profilP || senediOxuGuvenli(doc(fsdb, "users", cari.docId), 1));
+    if (snap && snap.exists()) {
+      const p = snap.data();
+      if (p.banned) {
+        alert("Hesabınız bloklanıb");
+        localStorage.removeItem("currentUser");
+        location.href = "index.html";
+        return;
+      }
+      if (!p.gizli) {
+        const yenilenmis = cariProfilObyekti(cari, p);
+        aktivOyuncu = yenilenmis;
+        const ozYer = sonYerOxu(cari.docId);
+        if (ozYer !== null) {
+          await saxla(yenilenmis, ozYer, xamData[ozYer]);
+        }
+      }
     }
-    console.warn("Masa giriş xətası:", e);
+    kohneHediyyeleriTemizle(cari.docId).catch(() => {});
+  } catch (e) {
+    if (!offlineXetasiMi(e)) {
+      console.warn("Masa giriş xətası:", e);
+    }
   }
 }
 
@@ -654,7 +665,7 @@ export async function masaniBasla() {
   }
 
   try {
-    const profilP = senediOxuGuvenli(doc(fsdb, "users", cari.docId), 2);
+    const profilP = senediOxuGuvenli(doc(fsdb, "users", cari.docId), 1);
     profilP.catch(() => {});
 
     const icazeP = girisIcazesi(MASA_NOMRESI).catch((e) => (offlineXetasiMi(e) ? true : Promise.reject(e)));
