@@ -89,7 +89,15 @@ function masaniBirDefeBasla() {
   // masa.js dinamik yüklənir: fayl və ya onun importları xətalı olsa belə
   // yükləmə ekranı donmur, xəta isə qırmızı qutuda göstərilir.
   window.__masaBaslandi = import("./masa.js")
-    .then((m) => m.masaniBasla())
+    .then((m) => {
+      if (typeof m.masaniBasla !== "function") {
+        throw new Error(
+          "masa.js içində masaniBasla yoxdur. Tapılan export-lar: [" +
+          Object.keys(m).join(", ") + "]. Yəni brauzer/GitHub köhnə masa.js verir."
+        );
+      }
+      return m.masaniBasla();
+    })
     .catch((err) => {
       console.error("Masa xətası:", err);
       xetaQutusuGoster(
@@ -99,6 +107,12 @@ function masaniBirDefeBasla() {
     });
 
   return window.__masaBaslandi;
+}
+
+function masaHazirOlanaQeder(maksMs) {
+  const gozle = new Promise((r) => setTimeout(r, maksMs));
+  const masa = window.__masaBaslandi || Promise.resolve();
+  return Promise.race([masa.catch(() => {}), gozle]);
 }
 
 (function yuklemeniBaslat() {
@@ -111,21 +125,9 @@ function masaniBirDefeBasla() {
 
   masaniBirDefeBasla();
 
-  if (yoneldirilir || kecidNoYukleme) {
-    const ye = document.getElementById("yuklemeEkrani");
-    if (ye) ye.style.display = "none";
-    const oe = document.getElementById("oyunEkrani");
-    if (oe) {
-      oe.style.opacity = "1";
-      oe.style.visibility = "visible";
-      oe.classList.add("aktiv");
-    }
-    oyunuAc();
-    return;
-  }
-
+  // Yükləmə ekranı oyunçu masada göründükdən sonra bağlanır (maksimum 5 saniyə gözləyir)
   const barDolu = document.getElementById("barDolu");
-  let faiz = 35;
+  let faiz = (yoneldirilir || kecidNoYukleme) ? 60 : 35;
   if (barDolu) barDolu.style.width = faiz + "%";
 
   timer = setInterval(() => {
@@ -133,21 +135,13 @@ function masaniBirDefeBasla() {
       clearInterval(timer);
       return;
     }
-
-    faiz += 22;
-    if (faiz >= 100) {
-      faiz = 100;
-      if (barDolu) barDolu.style.width = "100%";
-      clearInterval(timer);
-      timer = null;
-      oyunuAc();
-      return;
-    }
-
+    faiz = Math.min(92, faiz + 6);
     if (barDolu) barDolu.style.width = faiz + "%";
-  }, 14);
+  }, 120);
+
+  masaHazirOlanaQeder(5000).then(() => oyunuAc());
 
   fallbackTimer = setTimeout(() => {
     oyunuAc();
-  }, 900);
+  }, 6000);
 })();
