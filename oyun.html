@@ -225,5 +225,25 @@ window.CARX_OPTIONS = {
 <script type="module" src="js/oyun/heart-shop.js?v=3"></script>
 <script type="module" src="js/oyun/urek-sekil.js?v=2"></script>
 <script type="module" src="js/oyun/vip-sekil.js?v=2"></script>
+<script>
+(function () {
+    var ORTA = "45.2vw", SAG = "93.7vw", bitdi = false;
+    function isle() {
+        if (bitdi) return;
+        var panel = document.getElementById("ustPanel");
+        if (!panel) return;
+        var duymeler = Array.prototype.slice.call(panel.querySelectorAll("button.ub"));
+        var orta = duymeler.filter(function (b) { return b.style.left === ORTA && b.querySelector("svg"); })[0];
+        if (!orta) return;
+        duymeler.forEach(function (b) {
+            if (b !== orta && b.style.left === SAG) b.remove();
+        });
+        orta.style.left = SAG;
+        bitdi = true;
+    }
+    var t = setInterval(function () { isle(); if (bitdi) clearInterval(t); }, 150);
+    setTimeout(function () { clearInterval(t); }, 15000);
+})();
+</script>
 </body>
 </html>
