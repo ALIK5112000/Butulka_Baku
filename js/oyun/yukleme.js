@@ -1,5 +1,3 @@
-import { masaniBasla } from "./masa.js";
-
 const FON_WEBP_YOLU = "images/masa/fon.webp";
 
 const emojiler = ["🍾", "💋", "🎁", "👑", "🎵", "❤️"];
@@ -66,6 +64,18 @@ function taxtaFonunuBaslat() {
   img.src = FON_WEBP_YOLU;
 }
 
+function xetaQutusuGoster(metn) {
+  try {
+    const d = document.createElement("div");
+    d.style.cssText =
+      "position:fixed;left:0;right:0;top:0;max-height:60%;overflow:auto;z-index:999999;" +
+      "background:#b00020;color:#fff;font:12px monospace;padding:8px;white-space:pre-wrap";
+    d.textContent = metn;
+    d.addEventListener("click", () => d.remove());
+    (document.body || document.documentElement).appendChild(d);
+  } catch (e) {}
+}
+
 function masaniBirDefeBasla() {
   if (window.__masaBaslandi) return window.__masaBaslandi;
 
@@ -76,9 +86,17 @@ function masaniBirDefeBasla() {
 
   taxtaFonunuBaslat();
 
-  window.__masaBaslandi = Promise.resolve()
-    .then(() => masaniBasla())
-    .catch((err) => console.warn("Masa xətası:", err));
+  // masa.js dinamik yüklənir: fayl və ya onun importları xətalı olsa belə
+  // yükləmə ekranı donmur, xəta isə qırmızı qutuda göstərilir.
+  window.__masaBaslandi = import("./masa.js")
+    .then((m) => m.masaniBasla())
+    .catch((err) => {
+      console.error("Masa xətası:", err);
+      xetaQutusuGoster(
+        "MASA XƏTASI: " + ((err && (err.stack || err.message)) || err) +
+        "\n\n(bağlamaq üçün toxun)"
+      );
+    });
 
   return window.__masaBaslandi;
 }
