@@ -61,8 +61,7 @@
     background-position: center;
     background-repeat: no-repeat;
 }
-    #ustPanel .ub:not(#ramkaBtn)[style*="45.2vw"] { left: 93.7vw !important; }
-#ustPanel #ramkaBtn { left: 45.2vw !important; z-index: 2; }
+    #ustPanel #ramkaBtn { left: 93.7vw !important; }
     </style>
 </head>
 <body>
@@ -101,7 +100,7 @@
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.8"/><path d="M12 3v3M12 18v3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/><path d="M5.5 9.6v4.8l3.8-2.4z"/></svg>
             </button>
             <div class="pill" id="vipPill" style="left:25.7vw;display:none">0 gün</div>
-            <button class="ub" style="left:45.2vw">#-</button>
+            <button class="ub" id="ramkaAc" type="button" style="left:45.2vw"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7.5" y="7.5" width="9" height="9" rx="1"/></svg></button>
             <button class="ub" style="left:54.9vw">
                 <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h12M4 17h8"/></svg>
                 <span class="nuqte"></span>
@@ -225,23 +224,10 @@ window.CARX_OPTIONS = {
 <script type="module" src="js/oyun/urek-sekil.js?v=2"></script>
 <script type="module" src="js/oyun/vip-sekil.js?v=2"></script>
 <script>
-/* MÜVƏQQƏTİ DIAQNOSTIKA: yuxarı paneldəki düymələri ekranda yazır (bağlamaq üçün toxun) */
-setTimeout(function () {
-    var panel = document.getElementById("ustPanel");
-    if (!panel) { alert("ustPanel tapilmadi"); return; }
-    var xet = [];
-    Array.prototype.forEach.call(panel.querySelectorAll("button"), function (b, i) {
-        var r = b.getBoundingClientRect();
-        xet.push((i + 1) + ") id=" + (b.id || "-") + " | left=" + (b.style.left || "-") +
-            " | x=" + Math.round(r.left) + " | vis=" + (getComputedStyle(b).display) +
-            " | " + b.innerHTML.replace(/\s+/g, " ").slice(0, 70));
-    });
-    var d = document.createElement("div");
-    d.style.cssText = "position:fixed;left:0;right:0;bottom:0;max-height:55%;overflow:auto;z-index:999999;background:#222;color:#0f0;font:11px monospace;padding:8px;white-space:pre-wrap";
-    d.textContent = xet.join("\n\n") + "\n\n(bağlamaq üçün toxun)";
-    d.onclick = function () { d.remove(); };
-    document.body.appendChild(d);
-}, 4000);
+document.getElementById("ramkaAc").addEventListener("click", function (e) {
+    e.stopPropagation();
+    document.dispatchEvent(new CustomEvent("ramka-ac"));
+});
 </script>
 </body>
 </html>
