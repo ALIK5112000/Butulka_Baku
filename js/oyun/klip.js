@@ -48,8 +48,8 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   let cariIframeId = "";
   let reklamHali = false;
   let klipBaslamaMs = 0;
+  let sesBərpaKilidi = 0;
 
-  // Reklam zamanı "Ötür" düyməsinə toxuna bilmək üçün üst qatları aç/bağla
   function reklamToxunusRejimi(aktiv) {
     kart.classList.toggle("reklam", !!aktiv);
     if (dokunus) {
@@ -57,7 +57,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     }
     if (oynaticiQutu) {
       oynaticiQutu.style.pointerEvents = "auto";
-      oynaticiQutu.style.zIndex = aktiv ? "20" : "";
+      oynaticiQutu.style.zIndex = aktiv ? "25" : "";
     }
     const ifr = cariIframeId ? document.getElementById(cariIframeId) : null;
     if (ifr) {
@@ -81,7 +81,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         istifadeciToxundu = true;
         if (kart.classList.contains("klik-gozle")) {
           sesiTetbiqEt();
-          if (oynayir) {
+          if (oynayir && !reklamHali) {
             try {
               player?.playVideo?.();
             } catch {}
@@ -188,7 +188,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
 
   function sesiTetbiqEt() {
     if (!player) return;
-    if (reklamdir()) {
+    if (reklamHali || reklamdir()) {
       try {
         player.mute?.();
       } catch {}
@@ -269,7 +269,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
             } catch {}
             setTimeout(() => {
               if (token === pleyerNo) sesiTetbiqEt();
-            }, 350);
+            }, 400);
           },
           onAutoplayBlocked: () => {
             if (token !== pleyerNo) return;
@@ -298,11 +298,21 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
               const rek = reklamdir();
               reklamHali = rek;
               reklamToxunusRejimi(rek);
-              sesiTetbiqEt();
-              const dur = Number(player?.getDuration?.() || 0);
-              if (!rek && dur > 0 && (!umumiMuddet || Math.abs(dur - umumiMuddet) > 2)) {
-                umumiMuddet = Math.floor(dur);
-                uiYenile();
+              if (rek) {
+                try {
+                  player?.mute?.();
+                } catch {}
+              } else {
+                const indi = Date.now();
+                if (indi - sesBərpaKilidi > 600) {
+                  sesBərpaKilidi = indi;
+                  sesiTetbiqEt();
+                }
+                const dur = Number(player?.getDuration?.() || 0);
+                if (dur > 0 && (!umumiMuddet || Math.abs(dur - umumiMuddet) > 2)) {
+                  umumiMuddet = Math.floor(dur);
+                  uiYenile();
+                }
               }
             } else if (ev.data === window.YT.PlayerState.ENDED) {
               oynayir = false;
@@ -416,9 +426,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
           } catch {}
         } else {
           sesiTetbiqEt();
-          try {
-            player?.playVideo?.();
-          } catch {}
         }
       }
       if (rek) {
