@@ -45,6 +45,95 @@ function keshYaz(data) {
   } catch {}
 }
 
+// ===== Tarixçənin buludda saxlanması =====
+// Dinlədiyin kliplər Firebase-də də saxlanır, ona görə brauzer yaddaşı silinsə,
+// başqa cihazdan girsən və ya oyuna yenidən daxil olsan belə itmir.
+const TARIX_MAKS = 20;
+let buludHal = null; // null = hələ yoxlanmayıb, false = əlçatmazdır
+
+function klipTemiz(k) {
+  return {
+    id: String(k.id || ""),
+    title: String(k.title || "Musiqi"),
+    channel: String(k.channel || ""),
+    duration: Number(k.duration || 0) || 0
+  };
+}
+
+// Siyahıları birləşdirir (ilk siyahı öndə), təkrarları atır
+function tarixBirlesdir(...siyahilar) {
+  const gorulen = new Set();
+  const son = [];
+  siyahilar.forEach((s) => {
+    (Array.isArray(s) ? s : []).forEach((k) => {
+      if (!k || !k.id || gorulen.has(k.id)) return;
+      gorulen.add(k.id);
+      son.push(klipTemiz(k));
+    });
+  });
+  return son.slice(0, TARIX_MAKS);
+}
+
+async function buludHazirla() {
+  if (buludHal !== null) return buludHal;
+  try {
+    const [fb, yard, db] = await Promise.all([
+      import("../core/firebase.js"),
+      import("./yardimci.js"),
+      import("https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js")
+    ]);
+    const cari = yard.cariOyuncu();
+    buludHal =
+      cari && cari.docId ? { rtdb: fb.rtdb, db, yol: `klipTarixce/${cari.docId}` } : false;
+  } catch (err) {
+    console.warn("Klip tarixçəsi buluda qoşulmadı:", err);
+    buludHal = false;
+  }
+  return buludHal;
+}
+
+async function tarixBuluddanOxu() {
+  const b = await buludHazirla();
+  if (!b) return null;
+  try {
+    const snap = await b.db.get(b.db.ref(b.rtdb, b.yol));
+    const v = snap.val();
+    return Array.isArray(v) ? v : v ? Object.values(v) : [];
+  } catch (err) {
+    console.warn("Klip tarixçəsi oxunmadı:", err);
+    return null;
+  }
+}
+
+async function tarixBuludaYaz(list) {
+  const b = await buludHazirla();
+  if (!b) return;
+  try {
+    await b.db.set(b.db.ref(b.rtdb, b.yol), list.map(klipTemiz));
+  } catch (err) {
+    console.warn("Klip tarixçəsi yazılmadı:", err);
+  }
+}
+
+// Lokal və bulud tarixçəni birləşdirir. Lokal siyahı dəyişibsə true qaytarır.
+async function tarixiSinxronla() {
+  const bulud = await tarixBuluddanOxu();
+  if (bulud === null) return false;
+
+  const kesh = keshOxu();
+  const evvel = (Array.isArray(kesh.history) ? kesh.history : []).map((x) => x.id).join(",");
+  const birlesmis = tarixBirlesdir(kesh.history, bulud);
+
+  kesh.history = birlesmis;
+  keshYaz(kesh);
+
+  const buludIds = tarixBirlesdir(bulud).map((x) => x.id).join(",");
+  const yeniIds = birlesmis.map((x) => x.id).join(",");
+  if (buludIds !== yeniIds) tarixBuludaYaz(birlesmis);
+
+  return evvel !== yeniIds;
+}
+
 function vaxtFormat(san) {
   const s = Math.max(0, Math.floor(Number(san) || 0));
   const d = Math.floor(s / 60);
@@ -238,8 +327,10 @@ function klipSifarisEt(klip) {
 
   const kesh = keshOxu();
   const history = Array.isArray(kesh.history) ? kesh.history : [];
-  kesh.history = [klip, ...history.filter((x) => x.id !== klip.id)].slice(0, 20);
+  kesh.history = [klip, ...history.filter((x) => x.id !== klip.id)].slice(0, TARIX_MAKS);
   keshYaz(kesh);
+  // buluddakı tarixçə ilə birləşdirib yazır (heç nə silinmir)
+  tarixiSinxronla();
 
   window.dispatchEvent(
     new CustomEvent("butulka:klip-ifa", {
@@ -280,6 +371,9 @@ function baslatKlipSecim() {
 
   if (!pencere || !siyahiEl) return;
   window.__klipSecimHazir = true;
+
+  // Oyuna girəndə buluddakı tarixçə yüklənir (lokal yaddaş silinibsə bərpa olunur)
+  tarixiSinxronla();
 
   let aktivTab = "popular";
   let secilmisKlip = null;
@@ -412,6 +506,12 @@ function baslatKlipSecim() {
     if (tab === "history") {
       if (baslikEl) baslikEl.textContent = "Son qoşulan kliplər";
       kartlariCek(kesh.history || [], "Hələ klip qoşulmayıb");
+      // buluddakı tarixçə gələndə siyahı yenilənir
+      tarixiSinxronla().then((degisdi) => {
+        if (degisdi && aktivTab === "history") {
+          kartlariCek(keshOxu().history || [], "Hələ klip qoşulmayıb");
+        }
+      });
       return;
     }
     if (tab === "search") {
