@@ -18,26 +18,7 @@
         '<script>' +
         'function fit(){document.getElementById("f").style.width=Math.min(innerWidth,Math.round(innerHeight*0.5))+"px"}' +
         'fit();addEventListener("resize",fit);' +
-        '<\/script><script>
-/* MÜVƏQQƏTİ DIAQNOSTIKA: yuxarı paneldəki düymələri ekranda yazır (bağlamaq üçün toxun) */
-setTimeout(function () {
-    var panel = document.getElementById("ustPanel");
-    if (!panel) return;
-    var xet = [];
-    Array.prototype.forEach.call(panel.querySelectorAll("button"), function (b, i) {
-        var r = b.getBoundingClientRect();
-        xet.push((i + 1) + ") id=" + (b.id || "-") + " | left=" + (b.style.left || "-") +
-            " | x=" + Math.round(r.left) + " | vis=" + (getComputedStyle(b).display) +
-            " | " + b.innerHTML.replace(/\s+/g, " ").slice(0, 70));
-    });
-    var d = document.createElement("div");
-    d.style.cssText = "position:fixed;left:0;right:0;bottom:0;max-height:55%;overflow:auto;z-index:999999;background:#222;color:#0f0;font:11px monospace;padding:8px;white-space:pre-wrap";
-    d.textContent = xet.join("\n\n") + "\n\n(bağlamaq üçün toxun)";
-    d.onclick = function () { d.remove(); };
-    document.body.appendChild(d);
-}, 4000);
-</script>
-</body></html>'
+        '<\/script></body></html>'
     );
     document.close();
 })();
@@ -243,5 +224,24 @@ window.CARX_OPTIONS = {
 <script type="module" src="js/oyun/heart-shop.js?v=3"></script>
 <script type="module" src="js/oyun/urek-sekil.js?v=2"></script>
 <script type="module" src="js/oyun/vip-sekil.js?v=2"></script>
+<script>
+/* MÜVƏQQƏTİ DIAQNOSTIKA: yuxarı paneldəki düymələri ekranda yazır (bağlamaq üçün toxun) */
+setTimeout(function () {
+    var panel = document.getElementById("ustPanel");
+    if (!panel) { alert("ustPanel tapilmadi"); return; }
+    var xet = [];
+    Array.prototype.forEach.call(panel.querySelectorAll("button"), function (b, i) {
+        var r = b.getBoundingClientRect();
+        xet.push((i + 1) + ") id=" + (b.id || "-") + " | left=" + (b.style.left || "-") +
+            " | x=" + Math.round(r.left) + " | vis=" + (getComputedStyle(b).display) +
+            " | " + b.innerHTML.replace(/\s+/g, " ").slice(0, 70));
+    });
+    var d = document.createElement("div");
+    d.style.cssText = "position:fixed;left:0;right:0;bottom:0;max-height:55%;overflow:auto;z-index:999999;background:#222;color:#0f0;font:11px monospace;padding:8px;white-space:pre-wrap";
+    d.textContent = xet.join("\n\n") + "\n\n(bağlamaq üçün toxun)";
+    d.onclick = function () { d.remove(); };
+    document.body.appendChild(d);
+}, 4000);
+</script>
 </body>
 </html>
