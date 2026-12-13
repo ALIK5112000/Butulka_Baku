@@ -373,6 +373,12 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   function sayaciBaslat() {
     clearInterval(sayacTimer);
     sayacTimer = setInterval(() => {
+      // Bu pəncərə bloklanıbsa (oyun başqa cihazda/tabda açılıb, "Çox sayda tətbiq aktivdir")
+      // klip burada dayandırılır ki, səs iki yerdən gəlməsin
+      if (window.__masaCixir) {
+        kartiBagla();
+        return;
+      }
       if (!oynayir) return;
       const rek = reklamdir();
       if (rek !== reklamHali) {
@@ -415,6 +421,8 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
 
   function baslat(klip, qosan = null, hedef = null, startSan = 0, masaYazi = true, yazId = "", bildirisYaz = false) {
     if (!klip || !klip.id) return;
+    // Bloklanmış pəncərədə (başqa cihazda oyun açıqdır) klip çalınmır
+    if (window.__masaCixir) return;
 
     const indi = Date.now();
     if (masaYazi && indi - baslatKilidi < 700) return;
