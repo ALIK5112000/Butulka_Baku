@@ -11,9 +11,8 @@ const cari = cariOyuncu();
 
 /* ===== SƏS İDARƏSİ (yalnız bu oyunçunun cihazında işləyir, başqalarına təsir etmir) =====
    "Səslər" slideri: chat, hədiyyə və digər oyun səsləri.
-   "Musiqi" slideri: klip və mahnı səsləri (video elementləri, adında klip/mahni/musiqi olan audio, YouTube pleyeri).
-   Bütün <audio>/<video> elementlərinin səsi (volume) bu iki slayderə görə avtomatik azaldılır/artırılır,
-   başqa fayllarda dəyişiklik lazım deyil. Slayder 100 = kodun qoyduğu orijinal səs, 0 = səssiz. */
+   Klip/musiqi elementlərinə (video, klip/mahnı audio, YouTube) TOXUNULMUR,
+   onlar öz səviyyəsində çalınır. Slayder 100 = kodun qoyduğu orijinal səs, 0 = səssiz. */
 (function sesIdaresi() {
   if (window.__sesIdare) return;
   window.__sesIdare = true;
@@ -22,22 +21,20 @@ const cari = cariOyuncu();
     try { const v = localStorage.getItem(acar); return v === null ? ilk : Number(v); } catch (e) { return ilk; }
   };
   if (typeof window.__sesSeviyyesi !== "number") window.__sesSeviyyesi = oxuS("sesSeviyyesi", 100);
-  if (typeof window.__musiqiSeviyyesi !== "number") window.__musiqiSeviyyesi = oxuS("musiqiSeviyyesi", 100);
 
   // 0..1 arası vurma əmsalı
-  const faktor = (tip) => {
-    let v = Number(tip === "musiqi" ? window.__musiqiSeviyyesi : window.__sesSeviyyesi);
+  const faktor = () => {
+    let v = Number(window.__sesSeviyyesi);
     if (!isFinite(v)) v = 100;
     return Math.max(0, Math.min(1, v / 100));
   };
 
-  // Element musiqidirmi (klip/mahnı), yoxsa adi səsdir (chat, hədiyyə)
-  const tipTap = (el) => {
-    if (el.dataset && el.dataset.ses) return el.dataset.ses === "musiqi" ? "musiqi" : "ses";
-    if (el.tagName === "VIDEO") return "musiqi";
+  // Klip/musiqi elementləri (video, klip/mahnı audio) bura daxil deyil, onlara toxunulmur
+  const klipdir = (el) => {
+    if (el.dataset && el.dataset.ses) return el.dataset.ses === "musiqi";
+    if (el.tagName === "VIDEO") return true;
     const s = String(el.currentSrc || el.src || "").toLowerCase();
-    if (/klip|mahni|musiq|music|song|youtube|googlevideo/.test(s)) return "musiqi";
-    return "ses";
+    return /klip|mahni|musiq|music|song|youtube|googlevideo/.test(s);
   };
 
   const vd = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "volume");
@@ -50,8 +47,9 @@ const cari = cariOyuncu();
 
   function tetbiq(el) {
     if (!vd || !vd.get || !vd.set) return;
+    if (klipdir(el)) return;
     if (el.__bv === undefined) el.__bv = vd.get.call(el);          // kodun qoyduğu orijinal səs
-    const son = Math.max(0, Math.min(1, el.__bv * faktor(tipTap(el))));
+    const son = Math.max(0, Math.min(1, el.__bv * faktor()));
     try { vd.set.call(el, son); } catch (e) {}
   }
 
@@ -62,6 +60,7 @@ const cari = cariOyuncu();
       enumerable: vd.enumerable,
       get() { return this.__bv === undefined ? vd.get.call(this) : this.__bv; },
       set(v) {
+        if (klipdir(this)) { vd.set.call(this, v); return; }
         const n = Number(v);
         this.__bv = isFinite(n) ? Math.max(0, Math.min(1, n)) : 1;
         izlenen.add(this);
@@ -69,22 +68,20 @@ const cari = cariOyuncu();
       }
     });
 
-    // Hər play() zamanı cari slayder səviyyəsi tətbiq olunur
+    // Hər play() zamanı cari slayder səviyyəsi tətbiq olunur (klipə toxunulmur)
     const op = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
-      budama();
-      izlenen.add(this);
-      tetbiq(this);
+      if (!klipdir(this)) { budama(); izlenen.add(this); tetbiq(this); }
       return op.apply(this, arguments);
     };
 
     // play() çağırılmadan (autoplay) başlayanlar üçün
     document.addEventListener("play", (e) => {
-      if (e.target instanceof HTMLMediaElement) { izlenen.add(e.target); tetbiq(e.target); }
+      if (e.target instanceof HTMLMediaElement && !klipdir(e.target)) { izlenen.add(e.target); tetbiq(e.target); }
     }, true);
   }
 
-  // Web Audio ilə çalınan səslər (adi səs sayılır): ümumi səs düyməsi
+  // Web Audio ilə çalınan adi səslər: ümumi səs düyməsi
   const wactx = new Set();
   try {
     const BC = window.BaseAudioContext || window.AudioContext || window.webkitAudioContext;
@@ -97,7 +94,7 @@ const cari = cariOyuncu();
           if (!this.__sesG) {
             const real = dd.get.call(this);
             const g = this.createGain();
-            g.gain.value = faktor("ses");
+            g.gain.value = faktor();
             g.connect(real);
             this.__sesG = g;
             wactx.add(this);
@@ -108,24 +105,15 @@ const cari = cariOyuncu();
     }
   } catch (e) {}
 
-  // YouTube klipləri (enablejsapi=1 olan iframe-lər üçün)
-  function ytSes() {
-    const v = Math.round(faktor("musiqi") * 100);
-    document.querySelectorAll('iframe[src*="youtube"]').forEach((f) => {
-      try { f.contentWindow.postMessage(JSON.stringify({ event: "command", func: "setVolume", args: [v] }), "*"); } catch (e) {}
-    });
-  }
-
   function hamisiniYenile() {
-    document.querySelectorAll("audio,video").forEach((el) => { izlenen.add(el); tetbiq(el); });
+    document.querySelectorAll("audio,video").forEach((el) => { if (!klipdir(el)) izlenen.add(el); });
     izlenen.forEach((el) => tetbiq(el));
-    wactx.forEach((c) => { try { if (c.__sesG) c.__sesG.gain.value = faktor("ses"); } catch (e) {} });
-    ytSes();
+    wactx.forEach((c) => { try { if (c.__sesG) c.__sesG.gain.value = faktor(); } catch (e) {} });
   }
 
   // Slayder dəyişəndə (ayarQur "ses-deyisdi" göndərir) hər şey dərhal yenilənir
   document.addEventListener("ses-deyisdi", hamisiniYenile);
-  // Yeni yaranan elementlər və iframe-lər üçün arabir yoxlama
+  // Yeni yaranan elementlər üçün arabir yoxlama
   setInterval(hamisiniYenile, 3000);
 })();
 
@@ -256,12 +244,11 @@ if (cari && cari.docId) {
     });
   }
 
-  // Səs səviyyələri (yadda qalır; hər oyunçunun öz cihazında)
+  // Səs səviyyəsi (yadda qalır; hər oyunçunun öz cihazında)
   function oxu(acar, ilk) {
     try { const v = localStorage.getItem(acar); return v === null ? ilk : Number(v); } catch (e) { return ilk; }
   }
   window.__sesSeviyyesi = oxu("sesSeviyyesi", 100);        // chat + hədiyyə səsləri (0-100)
-  window.__musiqiSeviyyesi = oxu("musiqiSeviyyesi", 100);  // musiqi + klip səsləri (0-100)
 
   // Slider üçün stil
   if (!document.getElementById("ayarStil")) {
@@ -333,7 +320,7 @@ if (cari && cari.docId) {
       yenile();
       const v = Number(inp.value);
       window[acar] = v;
-      try { localStorage.setItem(acar === "__sesSeviyyesi" ? "sesSeviyyesi" : "musiqiSeviyyesi", String(v)); } catch (e) {}
+      try { localStorage.setItem("sesSeviyyesi", String(v)); } catch (e) {}
       // sesIdaresi bu hadisəni dinləyir və səsləri dərhal yeniləyir
       document.dispatchEvent(new CustomEvent("ses-deyisdi", { detail: { tip: hadise, deyer: v } }));
     });
@@ -356,7 +343,6 @@ if (cari && cari.docId) {
 
   // 1) Səslər: chat və hədiyyə səsləri
   kart.appendChild(sliderSatiri(IK_SES, "Səslər", "__sesSeviyyesi", window.__sesSeviyyesi, "ses"));
-  // (Musiqi sətri silindi)
   // 2) Bloklanmış oyunçular
   kart.appendChild(dokunSatiri(IK_BLOK, "Bloklanmış oyunçular", "bloklanmis", blokAc));
   // 3) Adminə mesaj yaz
@@ -372,7 +358,7 @@ if (cari && cari.docId) {
   baglaBtn.onclick = bagla;
   overlay.addEventListener("click", (e) => { if (e.target === overlay) bagla(); });
 
-  // Səhifə açılan kimi yadda qalan səviyyələr tətbiq olunur
+  // Səhifə açılan kimi yadda qalan səviyyə tətbiq olunur
   document.dispatchEvent(new CustomEvent("ses-deyisdi", { detail: { tip: "hamisi", deyer: null } }));
 
   // ===== Bloklanmış oyunçular pəncərəsi: blok siyahısı, şəkil və ad real vaxtla yenilənir =====
