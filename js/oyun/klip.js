@@ -29,6 +29,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
 
   const HALQA_UZUNLUQ = 207.35;
   let player = null;
+  let pleyerNo = 0;
   let aktivKlip = null;
   let aktivQosan = null;
   let aktivHedef = null;
@@ -43,6 +44,37 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   let dinlenenRef = null;
   let dinlenenYol = "";
   let baslatKilidi = 0;
+  let istifadeciToxundu = false;
+
+  // ===== Brauzer avtomatik səsli oynatmağa icazə vermir =====
+  // Səhifəyə ilk toxunuşdan sonra səs açılır. Ondan əvvəl klip SƏSSİZ başlayır
+  // və "klik-gozle" klası qoyulur; istifadəçi bir dəfə toxunanda səs açılır.
+  function sesIcazesiVar() {
+    if (istifadeciToxundu) return true;
+    try {
+      return !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
+    } catch {
+      return false;
+    }
+  }
+
+  ["pointerdown", "touchend", "click", "keydown"].forEach((tip) => {
+    document.addEventListener(
+      tip,
+      () => {
+        istifadeciToxundu = true;
+        if (kart.classList.contains("klik-gozle")) {
+          sesiTetbiqEt();
+          if (oynayir) {
+            try {
+              player?.playVideo?.();
+            } catch {}
+          }
+        }
+      },
+      { capture: true, passive: true }
+    );
+  });
 
   function cariMasa() {
     const uMasa = new URLSearchParams(location.search).get("masa");
@@ -85,6 +117,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   }
 
   function pleyeriTamMehvEt() {
+    pleyerNo++;
     butunIframeleriOldur();
     if (player) {
       try {
@@ -109,40 +142,95 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     try {
       if (s === 0) {
         player.mute?.();
-      } else {
-        player.unMute?.();
-        player.setVolume?.(s);
+        return;
       }
+      if (!sesIcazesiVar()) {
+        // İcazə yoxdur: səssiz qal, istifadəçidən toxunuş gözlə
+        player.mute?.();
+        kart.classList.add("klik-gozle");
+        return;
+      }
+      player.unMute?.();
+      player.setVolume?.(s);
+      kart.classList.remove("klik-gozle");
     } catch {}
+  }
+
+  function xeberYaz(metn) {
+    if (!mesajlarEl) return;
+    const sira = document.createElement("div");
+    sira.className = "mesaj";
+    const govde = document.createElement("div");
+    govde.className = "mgovde klip-bildiris";
+    const setir = document.createElement("div");
+    setir.className = "klip-musiqi";
+    setir.textContent = metn;
+    govde.appendChild(setir);
+    sira.appendChild(govde);
+    mesajlarEl.appendChild(sira);
+    mesajlarEl.scrollTop = mesajlarEl.scrollHeight;
   }
 
   function tekPleyerYarat(videoId, startSan) {
     pleyeriTamMehvEt();
-    const divId = "bb_yt_tek_" + Date.now();
-    oynaticiQutu.innerHTML = `<div id="${divId}"></div>`;
+    const token = pleyerNo;
+    const iframeId = "bb_yt_tek_" + Date.now();
+
+    // iframe-i özümüz yaradırıq ki allow="autoplay" mütləq olsun
+    const params = new URLSearchParams({
+      enablejsapi: "1",
+      autoplay: "1",
+      mute: "1", // səssiz başlamaq avtomatik oynatmanı hər yerdə təmin edir
+      start: String(Math.max(0, Math.floor(startSan || 0))),
+      controls: "0",
+      rel: "0",
+      modestbranding: "1",
+      playsinline: "1",
+      iv_load_policy: "3",
+      disablekb: "1"
+    });
+    if (location.origin && location.origin !== "null") params.set("origin", location.origin);
+
+    const ifr = document.createElement("iframe");
+    ifr.id = iframeId;
+    ifr.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
+    ifr.allow = "autoplay; encrypted-media; picture-in-picture";
+    ifr.setAttribute("allowfullscreen", "");
+    ifr.setAttribute("frameborder", "0");
+    ifr.style.cssText = "width:100%;height:100%;border:0;display:block;";
+    oynaticiQutu.appendChild(ifr);
 
     const qur = () => {
-      if (!document.getElementById(divId) || !window.YT || !window.YT.Player) return;
-      player = new window.YT.Player(divId, {
-        host: "https://www.youtube-nocookie.com",
-        playerVars: {
-          autoplay: 1,
-          start: Math.max(0, Math.floor(startSan || 0)),
-          controls: 0,
-          rel: 0,
-          modestbranding: 1,
-          playsinline: 1,
-          iv_load_policy: 3,
-          disablekb: 1
-        },
+      if (token !== pleyerNo) return;
+      if (!ifr.isConnected || !window.YT || !window.YT.Player) return;
+      player = new window.YT.Player(iframeId, {
         events: {
           onReady: (e) => {
+            if (token !== pleyerNo) return;
             sesiTetbiqEt();
             try {
               e.target.playVideo?.();
             } catch {}
           },
+          onAutoplayBlocked: () => {
+            if (token !== pleyerNo) return;
+            kart.classList.add("klik-gozle");
+          },
+          onError: (ev) => {
+            if (token !== pleyerNo) return;
+            const kod = ev && ev.data;
+            console.error("YouTube klip xətası:", kod, videoId);
+            const sebeb =
+              kod === 101 || kod === 150
+                ? "Bu klipin sahibi başqa saytda oynadılmasına icazə vermir"
+                : kod === 100
+                ? "Klip tapılmadı və ya silinib"
+                : "Klip yüklənmədi";
+            xeberYaz(`${sebeb} (xəta ${kod})`);
+            kartiBagla();
+          },
           onStateChange: (ev) => {
+            if (token !== pleyerNo) return;
             if (!window.YT || !window.YT.PlayerState) return;
             if (ev.data === window.YT.PlayerState.PLAYING) {
               oynayir = true;
@@ -180,6 +268,15 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         qur();
       };
     }
+
+    // 3 saniyə sonra hələ də oynamırsa, toxunuş gözlə
+    setTimeout(() => {
+      if (token !== pleyerNo || !oynayir) return;
+      try {
+        const st = player?.getPlayerState?.();
+        if (st !== 1 && st !== 3) kart.classList.add("klik-gozle");
+      } catch {}
+    }, 3000);
   }
 
   function avatarGoster(qosan, hedef) {
@@ -230,7 +327,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     aktivHedef = null;
     aktivYazId = "";
     kart.hidden = true;
-    kart.classList.remove("oynayir", "kk-acik");
+    kart.classList.remove("oynayir", "kk-acik", "klik-gozle");
     chatYeriEl?.classList.remove("klip-var");
     pleyeriTamMehvEt();
   }
@@ -289,16 +386,18 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     tekPleyerYarat(klip.id, cariVaxt);
 
     const masa = cariMasa();
-    localStorage.setItem(
-      `butulka_masa_klip_${masa}`,
-      JSON.stringify({
-        yazId: aktivYazId,
-        klip,
-        qosan: aktivQosan,
-        hedef: aktivHedef,
-        startedAt: Date.now() - cariVaxt * 1000
-      })
-    );
+    try {
+      localStorage.setItem(
+        `butulka_masa_klip_${masa}`,
+        JSON.stringify({
+          yazId: aktivYazId,
+          klip,
+          qosan: aktivQosan,
+          hedef: aktivHedef,
+          startedAt: Date.now() - cariVaxt * 1000
+        })
+      );
+    } catch {}
 
     if (bildirisYaz) {
       chataYaz(klip, aktivQosan, aktivHedef, aktivYazId);
@@ -306,13 +405,23 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
 
     if (masaYazi) {
       sonYazilanId = aktivYazId;
-      set(ref(rtdb, `masalar/${masa}/klip`), {
-        yazId: aktivYazId,
-        klip,
-        qosan: aktivQosan,
-        hedef: aktivHedef,
-        startedAt: Date.now()
-      }).catch(() => {});
+      try {
+        // undefined dəyərlər Firebase-də xəta verir, ona görə təmizləyirik
+        const yuk = JSON.parse(
+          JSON.stringify({
+            yazId: aktivYazId,
+            klip,
+            qosan: aktivQosan,
+            hedef: aktivHedef,
+            startedAt: Date.now()
+          })
+        );
+        set(ref(rtdb, `masalar/${masa}/klip`), yuk).catch((err) => {
+          console.error("Klip masaya yazılmadı:", err);
+        });
+      } catch (err) {
+        console.error("Klip masaya yazılmadı:", err);
+      }
     }
   }
 
