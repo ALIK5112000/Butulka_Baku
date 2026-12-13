@@ -48,21 +48,18 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   let cariIframeId = "";
   let reklamHali = false;
   let klipBaslamaMs = 0;
-  let sesBərpaKilidi = 0;
+  let sonBaslananId = "";
+  let sonBaslananVaxt = 0;
 
   function reklamToxunusRejimi(aktiv) {
     kart.classList.toggle("reklam", !!aktiv);
-    if (dokunus) {
-      dokunus.style.pointerEvents = aktiv ? "none" : "";
-    }
+    if (dokunus) dokunus.style.pointerEvents = aktiv ? "none" : "";
     if (oynaticiQutu) {
       oynaticiQutu.style.pointerEvents = "auto";
       oynaticiQutu.style.zIndex = aktiv ? "25" : "";
     }
     const ifr = cariIframeId ? document.getElementById(cariIframeId) : null;
-    if (ifr) {
-      ifr.style.pointerEvents = "auto";
-    }
+    if (ifr) ifr.style.pointerEvents = "auto";
   }
 
   function sesIcazesiVar() {
@@ -132,6 +129,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     if (ktOnizle) ktOnizle.innerHTML = "";
   }
 
+  // Cari pleyerin iframe-indən başqa bütün YouTube iframe-lərini söndürür (iki səsin qarşısı)
   function digerYoutubeleriSil() {
     document.querySelectorAll("iframe").forEach((el) => {
       const src = el.getAttribute("src") || "";
@@ -149,7 +147,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   new MutationObserver(() => {
     if (kart.hidden) return;
     clearTimeout(silmeTimer);
-    silmeTimer = setTimeout(digerYoutubeleriSil, 120);
+    silmeTimer = setTimeout(digerYoutubeleriSil, 100);
   }).observe(document.body, { childList: true, subtree: true });
 
   function pleyeriTamMehvEt() {
@@ -159,10 +157,10 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     player = null;
     if (kohnePlayer) {
       try {
-        kohnePlayer.stopVideo?.();
+        kohnePlayer.mute?.();
       } catch {}
       try {
-        kohnePlayer.mute?.();
+        kohnePlayer.stopVideo?.();
       } catch {}
       try {
         kohnePlayer.destroy?.();
@@ -226,49 +224,58 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     mesajlarEl.scrollTop = mesajlarEl.scrollHeight;
   }
 
+  function iframeStilVer() {
+    try {
+      const f = player && player.getIframe ? player.getIframe() : null;
+      if (f) f.style.cssText = "width:100%;height:100%;border:0;display:block;pointer-events:auto;";
+    } catch {}
+  }
+
+  // YouTube pleyeri YALNIZ API vasitəsilə qurulur (tək iframe, ikiqat yükləmə yoxdur)
   function tekPleyerYarat(videoId, startSan) {
     pleyeriTamMehvEt();
     const token = pleyerNo;
+    window.__TEK_KLIP_PLEYER_TOKEN__ = token;
+
     const iframeId = "bb_yt_tek_" + token + "_" + Date.now();
     cariIframeId = iframeId;
 
-    const params = new URLSearchParams({
-      enablejsapi: "1",
-      autoplay: "1",
-      mute: "1",
-      start: String(Math.max(0, Math.floor(startSan || 0))),
-      controls: "0",
-      rel: "0",
-      modestbranding: "1",
-      playsinline: "1",
-      iv_load_policy: "3",
-      disablekb: "1"
-    });
-    if (location.origin && location.origin !== "null") params.set("origin", location.origin);
-
-    const ifr = document.createElement("iframe");
-    ifr.id = iframeId;
-    ifr.src = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
-    ifr.allow = "autoplay; encrypted-media; picture-in-picture";
-    ifr.setAttribute("allowfullscreen", "");
-    ifr.setAttribute("frameborder", "0");
-    ifr.style.cssText = "width:100%;height:100%;border:0;display:block;pointer-events:auto;";
-    oynaticiQutu.appendChild(ifr);
-    digerYoutubeleriSil();
+    const yer = document.createElement("div");
+    yer.id = iframeId;
+    oynaticiQutu.appendChild(yer);
 
     const qur = () => {
-      if (token !== pleyerNo) return;
-      if (!ifr.isConnected || !window.YT || !window.YT.Player) return;
+      if (token !== pleyerNo || window.__TEK_KLIP_PLEYER_TOKEN__ !== token) return;
+      if (!yer.isConnected || !window.YT || !window.YT.Player) return;
+
+      const playerVars = {
+        autoplay: 1,
+        mute: 1,
+        start: Math.max(0, Math.floor(startSan || 0)),
+        controls: 0,
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        iv_load_policy: 3,
+        disablekb: 1
+      };
+      if (location.origin && location.origin !== "null") playerVars.origin = location.origin;
+
       player = new window.YT.Player(iframeId, {
+        width: "100%",
+        height: "100%",
+        videoId,
+        playerVars,
         events: {
           onReady: (e) => {
-            if (token !== pleyerNo) return;
+            if (token !== pleyerNo || window.__TEK_KLIP_PLEYER_TOKEN__ !== token) return;
+            iframeStilVer();
             try {
               e.target.mute?.();
               e.target.playVideo?.();
             } catch {}
             setTimeout(() => {
-              if (token === pleyerNo) sesiTetbiqEt();
+              if (token === pleyerNo && window.__TEK_KLIP_PLEYER_TOKEN__ === token) sesiTetbiqEt();
             }, 400);
           },
           onAutoplayBlocked: () => {
@@ -289,7 +296,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
             kartiBagla();
           },
           onStateChange: (ev) => {
-            if (token !== pleyerNo) return;
+            if (token !== pleyerNo || window.__TEK_KLIP_PLEYER_TOKEN__ !== token) return;
             if (!window.YT || !window.YT.PlayerState) return;
             if (ev.data === window.YT.PlayerState.PLAYING) {
               oynayir = true;
@@ -303,11 +310,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
                   player?.mute?.();
                 } catch {}
               } else {
-                const indi = Date.now();
-                if (indi - sesBərpaKilidi > 600) {
-                  sesBərpaKilidi = indi;
-                  sesiTetbiqEt();
-                }
+                sesiTetbiqEt();
                 const dur = Number(player?.getDuration?.() || 0);
                 if (dur > 0 && (!umumiMuddet || Math.abs(dur - umumiMuddet) > 2)) {
                   umumiMuddet = Math.floor(dur);
@@ -326,6 +329,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
           }
         }
       });
+      iframeStilVer();
     };
 
     if (window.YT && window.YT.Player) {
@@ -400,6 +404,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     aktivQosan = null;
     aktivHedef = null;
     aktivYazId = "";
+    sonBaslananId = "";
     kart.hidden = true;
     kart.classList.remove("oynayir", "kk-acik", "klik-gozle", "reklam");
     reklamHali = false;
@@ -455,15 +460,24 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     if (window.__masaCixir) return;
 
     const indi = Date.now();
-    if (masaYazi && indi - baslatKilidi < 1200) return;
+    if (masaYazi && indi - baslatKilidi < 1500) return;
     if (masaYazi) baslatKilidi = indi;
 
+    // Eyni klip artıq oynayırsa, yenidən başlatma
     if (!kart.hidden && oynayir && aktivKlip && aktivKlip.id === klip.id) {
       if (yazId) aktivYazId = yazId;
       if (bildirisYaz) chataYaz(klip, qosan || aktivQosan, hedef || aktivHedef, yazId);
       sesiTetbiqEt();
       return;
     }
+
+    // Eyni klip 4 saniyə içində yenə gəlirsə (başqa yazId ilə də olsa), ikinci pleyer yaratma
+    if (player && sonBaslananId === klip.id && indi - sonBaslananVaxt < 4000) {
+      if (yazId) aktivYazId = yazId;
+      return;
+    }
+    sonBaslananId = klip.id;
+    sonBaslananVaxt = indi;
 
     aktivKlip = klip;
     aktivQosan = qosan;
