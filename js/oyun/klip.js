@@ -4,8 +4,8 @@ import { MASA_NOMRESI } from "../core/config.js";
 import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 (function initKlipPleyer() {
-  if (window.__butulkaKlipV3) return;
-  window.__butulkaKlipV3 = true;
+  if (window.__butulkaKlipAktivInstansiya) return;
+  window.__butulkaKlipAktivInstansiya = true;
 
   const kart = document.getElementById("klipKart");
   const oynaticiQutu = document.getElementById("klipOynatici");
@@ -48,6 +48,22 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   let cariIframeId = "";
   let reklamHali = false;
   let klipBaslamaMs = 0;
+
+  // Reklam zamanı "Ötür" düyməsinə toxuna bilmək üçün üst qatları aç/bağla
+  function reklamToxunusRejimi(aktiv) {
+    kart.classList.toggle("reklam", !!aktiv);
+    if (dokunus) {
+      dokunus.style.pointerEvents = aktiv ? "none" : "";
+    }
+    if (oynaticiQutu) {
+      oynaticiQutu.style.pointerEvents = "auto";
+      oynaticiQutu.style.zIndex = aktiv ? "20" : "";
+    }
+    const ifr = cariIframeId ? document.getElementById(cariIframeId) : null;
+    if (ifr) {
+      ifr.style.pointerEvents = "auto";
+    }
+  }
 
   function sesIcazesiVar() {
     if (istifadeciToxundu) return true;
@@ -161,8 +177,23 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     return sesInput ? Math.max(0, Math.min(100, Number(sesInput.value || 85))) : 85;
   }
 
+  function reklamdir() {
+    try {
+      const vd = player?.getVideoData?.();
+      return !!(vd && vd.video_id && aktivKlip && vd.video_id !== aktivKlip.id);
+    } catch {
+      return false;
+    }
+  }
+
   function sesiTetbiqEt() {
     if (!player) return;
+    if (reklamdir()) {
+      try {
+        player.mute?.();
+      } catch {}
+      return;
+    }
     const s = cariSes();
     try {
       if (s === 0) {
@@ -221,7 +252,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     ifr.allow = "autoplay; encrypted-media; picture-in-picture";
     ifr.setAttribute("allowfullscreen", "");
     ifr.setAttribute("frameborder", "0");
-    ifr.style.cssText = "width:100%;height:100%;border:0;display:block;";
+    ifr.style.cssText = "width:100%;height:100%;border:0;display:block;pointer-events:auto;";
     oynaticiQutu.appendChild(ifr);
     digerYoutubeleriSil();
 
@@ -233,9 +264,12 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
           onReady: (e) => {
             if (token !== pleyerNo) return;
             try {
+              e.target.mute?.();
               e.target.playVideo?.();
             } catch {}
-            sesiTetbiqEt();
+            setTimeout(() => {
+              if (token === pleyerNo) sesiTetbiqEt();
+            }, 350);
           },
           onAutoplayBlocked: () => {
             if (token !== pleyerNo) return;
@@ -261,14 +295,19 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
               oynayir = true;
               kart.classList.add("oynayir");
               digerYoutubeleriSil();
+              const rek = reklamdir();
+              reklamHali = rek;
+              reklamToxunusRejimi(rek);
               sesiTetbiqEt();
               const dur = Number(player?.getDuration?.() || 0);
-              if (dur > 0 && (!umumiMuddet || Math.abs(dur - umumiMuddet) > 2)) {
+              if (!rek && dur > 0 && (!umumiMuddet || Math.abs(dur - umumiMuddet) > 2)) {
                 umumiMuddet = Math.floor(dur);
                 uiYenile();
               }
             } else if (ev.data === window.YT.PlayerState.ENDED) {
               oynayir = false;
+              reklamHali = false;
+              reklamToxunusRejimi(false);
               kart.classList.remove("oynayir");
               clearInterval(sayacTimer);
               if (umumiMuddet > 0) cariVaxt = umumiMuddet;
@@ -353,19 +392,10 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     aktivYazId = "";
     kart.hidden = true;
     kart.classList.remove("oynayir", "kk-acik", "klik-gozle", "reklam");
-    if (dokunus) dokunus.style.pointerEvents = "";
     reklamHali = false;
+    reklamToxunusRejimi(false);
     chatYeriEl?.classList.remove("klip-var");
     pleyeriTamMehvEt();
-  }
-
-  function reklamdir() {
-    try {
-      const vd = player?.getVideoData?.();
-      return !!(vd && vd.video_id && aktivKlip && vd.video_id !== aktivKlip.id);
-    } catch {
-      return false;
-    }
   }
 
   function sayaciBaslat() {
@@ -379,16 +409,16 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
       const rek = reklamdir();
       if (rek !== reklamHali) {
         reklamHali = rek;
-        kart.classList.toggle("reklam", rek);
-        if (dokunus) dokunus.style.pointerEvents = rek ? "none" : "";
-        if (!rek && klipBaslamaMs) {
-          const gerek = Math.floor((Date.now() - klipBaslamaMs) / 1000);
-          if (gerek > 2) {
-            cariVaxt = umumiMuddet > 0 ? Math.min(umumiMuddet, gerek) : gerek;
-            try {
-              player?.seekTo?.(cariVaxt, true);
-            } catch {}
-          }
+        reklamToxunusRejimi(rek);
+        if (rek) {
+          try {
+            player?.mute?.();
+          } catch {}
+        } else {
+          sesiTetbiqEt();
+          try {
+            player?.playVideo?.();
+          } catch {}
         }
       }
       if (rek) {
@@ -410,7 +440,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         clearInterval(sayacTimer);
       }
       uiYenile();
-    }, 1000);
+    }, 500);
   }
 
   function baslat(klip, qosan = null, hedef = null, startSan = 0, masaYazi = true, yazId = "", bildirisYaz = false) {
@@ -421,7 +451,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     if (masaYazi && indi - baslatKilidi < 1200) return;
     if (masaYazi) baslatKilidi = indi;
 
-    // Eyni klip artıq aktiv oynayırsa, ikinci pleyeri yaratma
     if (!kart.hidden && oynayir && aktivKlip && aktivKlip.id === klip.id) {
       if (yazId) aktivYazId = yazId;
       if (bildirisYaz) chataYaz(klip, qosan || aktivQosan, hedef || aktivHedef, yazId);
@@ -440,6 +469,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         : Math.max(0, Number(startSan) || 0);
     oynayir = true;
     reklamHali = false;
+    reklamToxunusRejimi(false);
     klipBaslamaMs = Date.now() - cariVaxt * 1000;
 
     kart.hidden = false;
@@ -553,6 +583,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   }, 1500);
 
   dokunus?.addEventListener("click", (e) => {
+    if (reklamHali) return;
     if (e.target.closest("button, input")) return;
     kart.classList.toggle("kk-acik");
   });
