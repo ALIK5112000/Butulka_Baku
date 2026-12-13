@@ -49,9 +49,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   let reklamHali = false;
   let klipBaslamaMs = 0;
 
-  // ===== Brauzer avtomatik səsli oynatmağa icazə vermir =====
-  // Səhifəyə ilk toxunuşdan sonra səs açılır. Ondan əvvəl klip SƏSSİZ başlayır
-  // və "klik-gozle" klası qoyulur; istifadəçi bir dəfə toxunanda səs açılır.
   function sesIcazesiVar() {
     if (istifadeciToxundu) return true;
     try {
@@ -119,11 +116,11 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     if (ktOnizle) ktOnizle.innerHTML = "";
   }
 
-  // Eyni anda yalnız BİR YouTube pleyeri işləməlidir, yoxsa səs 2 dəfə gəlir
   function digerYoutubeleriSil() {
     document.querySelectorAll("iframe").forEach((el) => {
       const src = el.getAttribute("src") || "";
-      if (!/youtube(-nocookie)?\.com\/embed/.test(src)) return;
+      const isYt = /youtube(-nocookie)?\.com\/(embed|v)/i.test(src) || el.id?.startsWith("bb_yt_tek_");
+      if (!isYt) return;
       if (oynaticiQutu.contains(el) && el.id === cariIframeId) return;
       try {
         el.src = "about:blank";
@@ -136,21 +133,26 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   new MutationObserver(() => {
     if (kart.hidden) return;
     clearTimeout(silmeTimer);
-    silmeTimer = setTimeout(digerYoutubeleriSil, 150);
+    silmeTimer = setTimeout(digerYoutubeleriSil, 120);
   }).observe(document.body, { childList: true, subtree: true });
 
   function pleyeriTamMehvEt() {
     pleyerNo++;
-    butunIframeleriOldur();
-    if (player) {
+    cariIframeId = "";
+    const kohnePlayer = player;
+    player = null;
+    if (kohnePlayer) {
       try {
-        player.stopVideo?.();
+        kohnePlayer.stopVideo?.();
       } catch {}
       try {
-        player.destroy?.();
+        kohnePlayer.mute?.();
       } catch {}
-      player = null;
+      try {
+        kohnePlayer.destroy?.();
+      } catch {}
     }
+    butunIframeleriOldur();
     oynaticiQutu.innerHTML = "";
   }
 
@@ -168,7 +170,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         return;
       }
       if (!sesIcazesiVar()) {
-        // İcazə yoxdur: səssiz qal, istifadəçidən toxunuş gözlə
         player.mute?.();
         kart.classList.add("klik-gozle");
         return;
@@ -197,14 +198,13 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   function tekPleyerYarat(videoId, startSan) {
     pleyeriTamMehvEt();
     const token = pleyerNo;
-    const iframeId = "bb_yt_tek_" + Date.now();
+    const iframeId = "bb_yt_tek_" + token + "_" + Date.now();
     cariIframeId = iframeId;
 
-    // iframe-i özümüz yaradırıq ki allow="autoplay" mütləq olsun
     const params = new URLSearchParams({
       enablejsapi: "1",
       autoplay: "1",
-      mute: "1", // səssiz başlamaq avtomatik oynatmanı hər yerdə təmin edir
+      mute: "1",
       start: String(Math.max(0, Math.floor(startSan || 0))),
       controls: "0",
       rel: "0",
@@ -232,10 +232,10 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         events: {
           onReady: (e) => {
             if (token !== pleyerNo) return;
-            sesiTetbiqEt();
             try {
               e.target.playVideo?.();
             } catch {}
+            sesiTetbiqEt();
           },
           onAutoplayBlocked: () => {
             if (token !== pleyerNo) return;
@@ -295,7 +295,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
       };
     }
 
-    // 3 saniyə sonra hələ də oynamırsa, toxunuş gözlə
     setTimeout(() => {
       if (token !== pleyerNo || !oynayir) return;
       try {
@@ -360,7 +359,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     pleyeriTamMehvEt();
   }
 
-  // Reklam gedəndə pleyerin video id-si klipin id-sindən fərqli olur
   function reklamdir() {
     try {
       const vd = player?.getVideoData?.();
@@ -373,8 +371,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   function sayaciBaslat() {
     clearInterval(sayacTimer);
     sayacTimer = setInterval(() => {
-      // Bu pəncərə bloklanıbsa (oyun başqa cihazda/tabda açılıb, "Çox sayda tətbiq aktivdir")
-      // klip burada dayandırılır ki, səs iki yerdən gəlməsin
       if (window.__masaCixir) {
         kartiBagla();
         return;
@@ -384,10 +380,8 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
       if (rek !== reklamHali) {
         reklamHali = rek;
         kart.classList.toggle("reklam", rek);
-        // Reklam gedəndə YouTube-un öz "Skip" düyməsinə toxuna bilmək üçün üst qatı keçirici edirik
         if (dokunus) dokunus.style.pointerEvents = rek ? "none" : "";
         if (!rek && klipBaslamaMs) {
-          // Reklam bitdi: klipi masadakı real vaxta çatdır
           const gerek = Math.floor((Date.now() - klipBaslamaMs) / 1000);
           if (gerek > 2) {
             cariVaxt = umumiMuddet > 0 ? Math.min(umumiMuddet, gerek) : gerek;
@@ -421,14 +415,17 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
 
   function baslat(klip, qosan = null, hedef = null, startSan = 0, masaYazi = true, yazId = "", bildirisYaz = false) {
     if (!klip || !klip.id) return;
-    // Bloklanmış pəncərədə (başqa cihazda oyun açıqdır) klip çalınmır
     if (window.__masaCixir) return;
 
     const indi = Date.now();
-    if (masaYazi && indi - baslatKilidi < 700) return;
-    baslatKilidi = indi;
+    if (masaYazi && indi - baslatKilidi < 1200) return;
+    if (masaYazi) baslatKilidi = indi;
 
-    if (!masaYazi && yazId && yazId === aktivYazId && !kart.hidden && oynayir) {
+    // Eyni klip artıq aktiv oynayırsa, ikinci pleyeri yaratma
+    if (!kart.hidden && oynayir && aktivKlip && aktivKlip.id === klip.id) {
+      if (yazId) aktivYazId = yazId;
+      if (bildirisYaz) chataYaz(klip, qosan || aktivQosan, hedef || aktivHedef, yazId);
+      sesiTetbiqEt();
       return;
     }
 
@@ -476,7 +473,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     if (masaYazi) {
       sonYazilanId = aktivYazId;
       try {
-        // undefined dəyərlər Firebase-də xəta verir, ona görə təmizləyirik
         const yuk = JSON.parse(
           JSON.stringify({
             yazId: aktivYazId,
