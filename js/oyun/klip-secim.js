@@ -1,11 +1,18 @@
 // js/oyun/klip-secim.js
-const POPULYAR_KLIPLER = [
-  { id: "dQw4w9WgXcQ", title: "Rick Astley - Never Gonna Give You Up", duration: 212, channel: "Rick Astley" },
-  { id: "kJQP7kiw5Fk", title: "Luis Fonsi - Despacito ft. Daddy Yankee", duration: 281, channel: "Luis Fonsi" },
-  { id: "JGwWNGJdvx8", title: "Ed Sheeran - Shape of You", duration: 233, channel: "Ed Sheeran" },
-  { id: "RgKAFK5djSk", title: "Wiz Khalifa - See You Again ft. Charlie Puth", duration: 229, channel: "Wiz Khalifa" },
-  { id: "OPf0YbXqDm0", title: "Mark Ronson - Uptown Funk ft. Bruno Mars", duration: 270, channel: "Mark Ronson" }
+
+// Axtarış heç bir nəticə verməyəndə (internet/API problemi) göstərilən ehtiyat siyahı.
+// İstəsən bura özün bildiyin Azərbaycan kliplərinin YouTube id-lərini əlavə edə bilərsən:
+// { id: "11 simvollu id", title: "Ad", duration: 0, channel: "" }
+const AZ_EHTIYAT_KLIPLER = [];
+
+// "Populyar" bölməsi bu sorğularla YouTube-dan Azərbaycan mahnılarını gətirir
+const POPULYAR_SORGULAR = [
+  "Azərbaycan mahnıları 2026",
+  "Azeri mahnılar yeni",
+  "Azərbaycan klip mahnı"
 ];
+const POPULYAR_KESH_KEY = "butulka_populyar_az_v1";
+const POPULYAR_KESH_MUDDET = 6 * 60 * 60 * 1000; // 6 saat
 
 const PIPED_INSTANCES = [
   "https://pipedapi.kavin.rocks",
@@ -116,10 +123,8 @@ function ytIdCixar(raw) {
   return m ? m[1] : "";
 }
 
-async function youtubeAxtar(sorğu) {
-  const q = String(sorğu || "").trim();
-  if (!q) return POPULYAR_KLIPLER;
-
+// Xam axtarış (heç bir ehtiyat siyahı qarışdırmır)
+async function youtubeAxtarXam(q) {
   const apiKey = typeof window.YT_API_KEY === "string" ? window.YT_API_KEY.trim() : "";
   const region = typeof window.YT_REGION === "string" && window.YT_REGION.trim() ? window.YT_REGION.trim() : "AZ";
 
@@ -178,14 +183,52 @@ async function youtubeAxtar(sorğu) {
     if (list.length) return list;
   }
 
+  return [];
+}
+
+async function youtubeAxtar(sorğu) {
+  const q = String(sorğu || "").trim();
+  if (!q) return AZ_EHTIYAT_KLIPLER;
+
+  const tapilan = await youtubeAxtarXam(q);
+  if (tapilan.length) return tapilan;
+
+  // Heç nə tapılmadısa: tarixçə və sevimlilər + ehtiyat siyahı içində axtar
   const kesh = keshOxu();
   const yigilmis = [
     ...(Array.isArray(kesh.history) ? kesh.history : []),
     ...(Array.isArray(kesh.favorites) ? kesh.favorites : []),
-    ...POPULYAR_KLIPLER
+    ...AZ_EHTIYAT_KLIPLER
   ];
   const kicik = q.toLowerCase();
   return yigilmis.filter((x) => String(x.title || "").toLowerCase().includes(kicik));
+}
+
+// Populyar bölməsi: Azərbaycan mahnıları (6 saat keşlənir ki, hər açılışda axtarış getməsin)
+async function populyarAzYukle() {
+  try {
+    const k = JSON.parse(localStorage.getItem(POPULYAR_KESH_KEY) || "null");
+    if (k && Array.isArray(k.list) && k.list.length && Date.now() - Number(k.t || 0) < POPULYAR_KESH_MUDDET) {
+      return k.list;
+    }
+  } catch {}
+
+  for (const sorgu of POPULYAR_SORGULAR) {
+    const list = await youtubeAxtarXam(sorgu);
+    if (list.length) {
+      try {
+        localStorage.setItem(POPULYAR_KESH_KEY, JSON.stringify({ t: Date.now(), list }));
+      } catch {}
+      return list;
+    }
+  }
+
+  // Axtarış alınmadı: köhnə keş (vaxtı keçsə də) və ya ehtiyat siyahı
+  try {
+    const k = JSON.parse(localStorage.getItem(POPULYAR_KESH_KEY) || "null");
+    if (k && Array.isArray(k.list) && k.list.length) return k.list;
+  } catch {}
+  return AZ_EHTIYAT_KLIPLER;
 }
 
 function klipSifarisEt(klip) {
@@ -261,7 +304,9 @@ function baslatKlipSecim() {
     if (ktQiymet) ktQiymet.textContent = String(KLIP_QIYMETI);
     if (ktMetn) ktMetn.textContent = ` — ${klip.title}`;
     if (ktOnizle) {
-      ktOnizle.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(klip.id)}?autoplay=1&playsinline=1&rel=0&modestbranding=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+      // mute=1: önizləmə səssiz başlayır ki, masadakı klip ilə üst-üstə düşməsin
+      // (istəsən YouTube-un öz düyməsi ilə səsi aça bilərsən)
+      ktOnizle.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(klip.id)}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
     }
     if (ktXeber) {
       const kart = document.getElementById("klipKart");
@@ -273,7 +318,15 @@ function baslatKlipSecim() {
   function tesdiqBagla() {
     if (!tesdiq) return;
     goster(tesdiq, false);
-    if (ktOnizle) ktOnizle.innerHTML = "";
+    if (ktOnizle) {
+      // iframe-i əvvəlcə boşaldırıq ki, səs dərhal kəsilsin
+      ktOnizle.querySelectorAll("iframe").forEach((f) => {
+        try {
+          f.src = "about:blank";
+        } catch {}
+      });
+      ktOnizle.innerHTML = "";
+    }
     secilmisKlip = null;
   }
 
@@ -343,8 +396,12 @@ function baslatKlipSecim() {
 
     const kesh = keshOxu();
     if (tab === "popular") {
-      if (baslikEl) baslikEl.textContent = "Populyar kliplər";
-      kartlariCek(POPULYAR_KLIPLER, "Populyar siyahı boşdur");
+      if (baslikEl) baslikEl.textContent = "Populyar Azərbaycan kliplər";
+      siyahiEl.classList.add("bos");
+      siyahiEl.textContent = "Yüklənir...";
+      const list = await populyarAzYukle();
+      if (aktivTab !== "popular") return; // yüklənərkən başqa tab seçilib
+      kartlariCek(list, "Populyar klip yüklənmədi, bir azdan yenidən cəhd et");
       return;
     }
     if (tab === "favorites") {
@@ -361,12 +418,17 @@ function baslatKlipSecim() {
       if (baslikEl) baslikEl.textContent = "YouTube-da mahnı axtar";
       const q = axtarInput ? axtarInput.value.trim() : "";
       if (!q) {
-        kartlariCek(POPULYAR_KLIPLER, "Mahnı adı yazın");
+        siyahiEl.classList.add("bos");
+        siyahiEl.textContent = "Mahnı adı yazın";
+        const list = await populyarAzYukle();
+        if (aktivTab !== "search" || (axtarInput && axtarInput.value.trim())) return;
+        kartlariCek(list, "Mahnı adı yazın");
         return;
       }
       siyahiEl.classList.add("bos");
       siyahiEl.textContent = "Axtarılır...";
       const tapilan = await youtubeAxtar(q);
+      if (aktivTab !== "search") return;
       kartlariCek(tapilan, `"${q}" üzrə mahnı tapılmadı`);
     }
   }
