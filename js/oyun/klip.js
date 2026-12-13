@@ -45,6 +45,9 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   let dinlenenYol = "";
   let baslatKilidi = 0;
   let istifadeciToxundu = false;
+  let cariIframeId = "";
+  let reklamHali = false;
+  let klipBaslamaMs = 0;
 
   // ===== Brauzer avtomatik səsli oynatmağa icazə vermir =====
   // Səhifəyə ilk toxunuşdan sonra səs açılır. Ondan əvvəl klip SƏSSİZ başlayır
@@ -116,6 +119,26 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     if (ktOnizle) ktOnizle.innerHTML = "";
   }
 
+  // Eyni anda yalnız BİR YouTube pleyeri işləməlidir, yoxsa səs 2 dəfə gəlir
+  function digerYoutubeleriSil() {
+    document.querySelectorAll("iframe").forEach((el) => {
+      const src = el.getAttribute("src") || "";
+      if (!/youtube(-nocookie)?\.com\/embed/.test(src)) return;
+      if (oynaticiQutu.contains(el) && el.id === cariIframeId) return;
+      try {
+        el.src = "about:blank";
+        el.remove();
+      } catch {}
+    });
+  }
+
+  let silmeTimer = null;
+  new MutationObserver(() => {
+    if (kart.hidden) return;
+    clearTimeout(silmeTimer);
+    silmeTimer = setTimeout(digerYoutubeleriSil, 150);
+  }).observe(document.body, { childList: true, subtree: true });
+
   function pleyeriTamMehvEt() {
     pleyerNo++;
     butunIframeleriOldur();
@@ -175,6 +198,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     pleyeriTamMehvEt();
     const token = pleyerNo;
     const iframeId = "bb_yt_tek_" + Date.now();
+    cariIframeId = iframeId;
 
     // iframe-i özümüz yaradırıq ki allow="autoplay" mütləq olsun
     const params = new URLSearchParams({
@@ -193,12 +217,13 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
 
     const ifr = document.createElement("iframe");
     ifr.id = iframeId;
-    ifr.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
+    ifr.src = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
     ifr.allow = "autoplay; encrypted-media; picture-in-picture";
     ifr.setAttribute("allowfullscreen", "");
     ifr.setAttribute("frameborder", "0");
     ifr.style.cssText = "width:100%;height:100%;border:0;display:block;";
     oynaticiQutu.appendChild(ifr);
+    digerYoutubeleriSil();
 
     const qur = () => {
       if (token !== pleyerNo) return;
@@ -235,6 +260,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
             if (ev.data === window.YT.PlayerState.PLAYING) {
               oynayir = true;
               kart.classList.add("oynayir");
+              digerYoutubeleriSil();
               sesiTetbiqEt();
               const dur = Number(player?.getDuration?.() || 0);
               if (dur > 0 && (!umumiMuddet || Math.abs(dur - umumiMuddet) > 2)) {
@@ -327,15 +353,49 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     aktivHedef = null;
     aktivYazId = "";
     kart.hidden = true;
-    kart.classList.remove("oynayir", "kk-acik", "klik-gozle");
+    kart.classList.remove("oynayir", "kk-acik", "klik-gozle", "reklam");
+    if (dokunus) dokunus.style.pointerEvents = "";
+    reklamHali = false;
     chatYeriEl?.classList.remove("klip-var");
     pleyeriTamMehvEt();
+  }
+
+  // Reklam gedəndə pleyerin video id-si klipin id-sindən fərqli olur
+  function reklamdir() {
+    try {
+      const vd = player?.getVideoData?.();
+      return !!(vd && vd.video_id && aktivKlip && vd.video_id !== aktivKlip.id);
+    } catch {
+      return false;
+    }
   }
 
   function sayaciBaslat() {
     clearInterval(sayacTimer);
     sayacTimer = setInterval(() => {
       if (!oynayir) return;
+      const rek = reklamdir();
+      if (rek !== reklamHali) {
+        reklamHali = rek;
+        kart.classList.toggle("reklam", rek);
+        // Reklam gedəndə YouTube-un öz "Skip" düyməsinə toxuna bilmək üçün üst qatı keçirici edirik
+        if (dokunus) dokunus.style.pointerEvents = rek ? "none" : "";
+        if (!rek && klipBaslamaMs) {
+          // Reklam bitdi: klipi masadakı real vaxta çatdır
+          const gerek = Math.floor((Date.now() - klipBaslamaMs) / 1000);
+          if (gerek > 2) {
+            cariVaxt = umumiMuddet > 0 ? Math.min(umumiMuddet, gerek) : gerek;
+            try {
+              player?.seekTo?.(cariVaxt, true);
+            } catch {}
+          }
+        }
+      }
+      if (rek) {
+        cariVaxt += 1;
+        uiYenile();
+        return;
+      }
       if (player && typeof player.getCurrentTime === "function") {
         const real = Number(player.getCurrentTime() || 0);
         if (real > 0) cariVaxt = Math.floor(real);
@@ -374,6 +434,8 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         ? Math.min(umumiMuddet, Math.max(0, Number(startSan) || 0))
         : Math.max(0, Number(startSan) || 0);
     oynayir = true;
+    reklamHali = false;
+    klipBaslamaMs = Date.now() - cariVaxt * 1000;
 
     kart.hidden = false;
     kart.classList.add("oynayir");
