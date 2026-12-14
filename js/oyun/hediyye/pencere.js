@@ -19,8 +19,10 @@
         }
     }
 
-    // Şəklin kənarındakı şəffaf boşluqları avtomatik kəsir ki, bütün ikonlar eyni böyüklükdə görünsün
+    // Şəklin kənarındakı şəffaf boşluqları avtomatik kəsir ki, bütün ikonlar eyni böyüklükdə görünsün.
+    // YÜNGÜL VARIANT: şəkil kiçik ölçüdə (SKAN_OLCU) skan olunur, tam ölçüdə yox.
     const kesilmisSekilKesh = {};
+    const SKAN_OLCU = 160;
     function sekilKesmeliYukle(imgEl, src) {
         if (!src) return;
         if (kesilmisSekilKesh[src]) {
@@ -29,6 +31,7 @@
         }
         imgEl.src = src;
         const im = new Image();
+        im.decoding = 'async';
         im.crossOrigin = 'anonymous';
         im.onload = function () {
             try {
@@ -36,18 +39,22 @@
                 const nh = im.naturalHeight;
                 if (!nw || !nh) return;
 
+                const olcek = Math.min(1, SKAN_OLCU / Math.max(nw, nh));
+                const w = Math.max(1, Math.round(nw * olcek));
+                const h = Math.max(1, Math.round(nh * olcek));
+
                 const cv = document.createElement('canvas');
-                cv.width = nw;
-                cv.height = nh;
+                cv.width = w;
+                cv.height = h;
                 const ctx = cv.getContext('2d');
-                ctx.drawImage(im, 0, 0);
+                ctx.drawImage(im, 0, 0, w, h);
 
-                const data = ctx.getImageData(0, 0, nw, nh).data;
-                let minX = nw, maxX = 0, minY = nh, maxY = 0, tapildi = false;
+                const data = ctx.getImageData(0, 0, w, h).data;
+                let minX = w, maxX = 0, minY = h, maxY = 0, tapildi = false;
 
-                for (let y = 0; y < nh; y++) {
-                    for (let x = 0; x < nw; x++) {
-                        if (data[(y * nw + x) * 4 + 3] > 20) {
+                for (let y = 0; y < h; y++) {
+                    for (let x = 0; x < w; x++) {
+                        if (data[(y * w + x) * 4 + 3] > 20) {
                             if (x < minX) minX = x;
                             if (x > maxX) maxX = x;
                             if (y < minY) minY = y;
@@ -64,7 +71,7 @@
                 const bw = maxX - minX + 1;
                 const bh = maxY - minY + 1;
 
-                if (bw < nw * 0.94 || bh < nh * 0.94) {
+                if (bw < w * 0.94 || bh < h * 0.94) {
                     const out = document.createElement('canvas');
                     out.width = bw;
                     out.height = bh;
@@ -446,7 +453,9 @@
 
             const img = document.createElement('img');
             img.alt = hediyye.ad || hediyye.id;
-            sekilKesmeliYukle(img, hediyye.sekil);
+            // Şəkil dərhal yüklənmir: yalnız ekrana yaxınlaşanda (aşağıdakı IntersectionObserver)
+            img.decoding = 'async';
+            img.dataset.src = hediyye.sekil || '';
 
             const qiymetDiv = document.createElement('div');
             qiymetDiv.className = 'hediyye-qiymet';
@@ -534,6 +543,19 @@
 
         grid.innerHTML = '';
         grid.appendChild(frag);
+
+        // Şəkillər yalnız ekrana yaxınlaşanda yüklənir (lazy loading)
+        if (window.__hediyyeObs) window.__hediyyeObs.disconnect();
+        const obs = new IntersectionObserver((entries) => {
+            entries.forEach((en) => {
+                if (!en.isIntersecting) return;
+                const im = en.target;
+                obs.unobserve(im);
+                sekilKesmeliYukle(im, im.dataset.src);
+            });
+        }, { root: grid, rootMargin: '300px 0px' });
+        window.__hediyyeObs = obs;
+        grid.querySelectorAll('img[data-src]').forEach((i) => obs.observe(i));
     }
 
     window.addEventListener('pointerup', (e) => {
@@ -594,11 +616,12 @@
             adSpan.textContent = oyuncuMelumat.ad || oyuncuMelumat.name || 'Oyunçu';
         }
 
-        hediyyeSiyahisiniCek();
+        // Əvvəl pəncərə göstərilir, siyahı sonra doldurulur ki, açılış gecikməsin
         const ust = document.getElementById('hediyye-ust-bar');
         const alt = document.getElementById('hediyye-alt-pencere');
         if (ust) ust.style.display = 'flex';
         if (alt) alt.style.display = 'flex';
+        hediyyeSiyahisiniCek();
     };
 
     window.HediyyePenceresiBagla = function () {
