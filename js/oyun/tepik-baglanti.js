@@ -239,11 +239,11 @@ if (T) {
     const im = new Image();
     im.alt = "";
     if (aktiv) {
-      im.src = P + "tepik_qoruma.png";
+      im.src = P + "tepik_qoruma.webp";
     } else {
       im.style.cssText = "width:7.5vw;height:auto;display:block";
       im.onerror = () => { b.innerHTML = b.__orig; };
-      im.src = P + "tepik_icon_sari.png";
+      im.src = P + "tepik_icon_sari.webp";
     }
     b.innerHTML = "";
     b.appendChild(im);
