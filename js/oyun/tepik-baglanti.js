@@ -221,7 +221,9 @@ if (T) {
 
   /* ===== profil kartında düymə ===== */
   const st = document.createElement("style");
-  st.textContent = ".pf-btn.pf-qalxan{background:none!important}.pf-btn.pf-qalxan img{width:100%;height:100%;display:block}";
+  st.textContent =
+    ".pf-btn.pf-tepik-tam,.pf-btn.pf-qalxan{background:none!important;padding:0!important;overflow:hidden}" +
+    ".pf-btn.pf-tepik-tam img,.pf-btn.pf-qalxan img{width:100%;height:100%;object-fit:contain;display:block}";
   document.head.appendChild(st);
 
   const P = "images/tepik-vur/";
@@ -232,17 +234,21 @@ if (T) {
     if (!b) return;
     if (!b.__orig) b.__orig = b.innerHTML;
     b.classList.toggle("pf-qalxan", aktiv);
+    b.classList.toggle("pf-tepik-tam", !aktiv);
     b.style.visibility = "visible";   // öz kartımda da görünür: basanda "Təpik vur və qoru" izah pəncərəsi açılır
     const h = aktiv ? "q" : "t";
     if (b.dataset.h === h) return;
     b.dataset.h = h;
     const im = new Image();
     im.alt = "";
+    im.style.cssText = "width:100%;height:100%;object-fit:contain;display:block";
     if (aktiv) {
       im.src = P + "tepik_qoruma.webp";
     } else {
-      im.style.cssText = "width:7.5vw;height:auto;display:block";
-      im.onerror = () => { b.innerHTML = b.__orig; };
+      im.onerror = () => {
+        b.classList.remove("pf-tepik-tam");
+        b.innerHTML = b.__orig;
+      };
       im.src = P + "tepik_icon.webp";
     }
     b.innerHTML = "";
