@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <script src="js/core/qoruma.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Butulka Baku - İdarəetmə Mərkəzi</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+        body { background: #070811; color: #fff; padding-bottom: 50px; }
+
+        /* Baş Admin Giriş Ekranı */
+        .lock-screen {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .lock-box {
+            width: 100%;
+            max-width: 390px;
+            background: #111426;
+            border: 1px solid rgba(59, 130, 246, 0.35);
+            border-radius: 22px;
+            padding: 26px 20px;
+            text-align: center;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+        }
+
+        .topbar {
+            background: #101324;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+            padding: 14px 16px;
+            display: flex; align-items: center; justify-content: space-between;
+            position: sticky; top: 0; z-index: 60;
+        }
+        .topbar h1 { font-size: 16px; font-weight: 800; }
+        .btn-back {
+            background: #1e223d; border: 1px solid rgba(255,255,255,0.12);
+            color: #fff; padding: 7px 13px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+        }
+
+        .wrap { max-width: 580px; margin: 0 auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+
+        /* Açılıb-Bağlanan Yuxarı Menyu Düymələri */
+        .acc-item {
+            background: #111426;
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 15px;
+            overflow: hidden;
+        }
+        .acc-btn {
+            width: 100%; padding: 15px 16px;
+            background: transparent; border: none; color: #fff;
+            display: flex; align-items: center; justify-content: space-between;
+            font-size: 14px; font-weight: 700; cursor: pointer; text-align: left;
+        }
+        .acc-btn:active { background: rgba(255,255,255,0.03); }
+        .acc-btn .arrow { font-size: 12px; color: #94a3b8; transition: transform 0.2s; }
+        .acc-item.open .acc-btn { background: #181c36; border-bottom: 1px solid rgba(255,255,255,0.07); }
+        .acc-item.open .arrow { transform: rotate(180deg); color: #fff; }
+        .acc-body { display: none; padding: 14px; }
+        .acc-item.open .acc-body { display: block; }
+
+        .sub-box {
+            background: #171b33; border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 12px; padding: 12px; margin-bottom: 10px;
+        }
+        .sub-title { font-size: 13px; font-weight: 800; color: #cbd5e1; margin-bottom: 8px; }
+        .hint { font-size: 11px; color: #94a3b8; margin-bottom: 8px; line-height: 1.4; }
+
+        .inp {
+            width: 100%; padding: 11px 12px; background: #0e1020;
+            border: 1px solid rgba(255,255,255,0.12); border-radius: 10px;
+            color: #fff; font-size: 13px; outline: none; margin-bottom: 8px;
+        }
+        .inp:focus { border-color: #3b82f6; }
+
+        .btn {
+            padding: 10px 12px; border-radius: 10px; border: none;
+            font-size: 12px; font-weight: 700; cursor: pointer; color: #fff;
+        }
+        .btn:active { transform: scale(0.97); }
+        .w-100 { width: 100%; padding: 12px; font-size: 13px; }
+        .c-blue { background: #2563eb; }
+        .c-red { background: #dc2626; }
+        .c-green { background: #16a34a; }
+        .c-yellow { background: #d97706; }
+        .c-purple { background: #7c3aed; }
+        .c-gray { background: #334155; }
+
+        .g-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+        .g-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+
+        .found-badge {
+            background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.35);
+            padding: 8px 10px; border-radius: 9px; font-size: 12px; margin-bottom: 8px; color: #93c5fd;
+        }
+        .log-row {
+            font-size: 11px; color: #cbd5e1; background: #0e1020;
+            padding: 7px 10px; border-radius: 8px; margin-bottom: 5px;
+            border-left: 3px solid #22c55e;
+        }
+        .seat-row {
+            display: flex; align-items: center; justify-content: space-between;
+            background: #0e1020; padding: 9px 11px; border-radius: 10px; margin-bottom: 6px;
+        }
+        .rate-card {
+            background: #0e1020; border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 10px; padding: 10px; text-align: center;
+        }
+        .rate-card.frozen-card {
+            border-color: rgba(56, 189, 248, 0.6);
+            box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25) inset;
+        }
+        .rate-card b { display: block; font-size: 17px; color: #fbbf24; margin: 4px 0; }
+        .rate-inp {
+            width: 100%; padding: 6px; background: #171b33; border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 7px; color: #fff; font-size: 12px; text-align: center; margin-bottom: 5px;
+        }
+        .freeze-info {
+            font-size: 10px; color: #38bdf8; background: rgba(56, 189, 248, 0.12);
+            padding: 4px; border-radius: 6px; margin-bottom: 6px; line-height: 1.3;
+        }
+
+        /* Oyunçu mesajları */
+        .msg-row { display:flex; align-items:center; gap:10px; background:#0e1020; padding:9px 11px; border-radius:10px; margin-bottom:6px; cursor:pointer; }
+        .msg-row img { width:44px; height:44px; border-radius:50%; object-fit:cover; background:#1e223d; flex:none; }
+        .msg-dot { background:#ef4444; color:#fff; font-size:10px; font-weight:800; border-radius:10px; padding:2px 7px; }
+        .bub { max-width:82%; padding:8px 11px; border-radius:12px; font-size:13px; line-height:1.35; word-break:break-word; }
+        .bub small { display:block; font-size:9px; opacity:.6; text-align:right; margin-top:3px; }
+        .bub.pl { align-self:flex-start; background:#1e223d; }
+        .bub.ad { align-self:flex-end; background:#2563eb; }
+    </style>
+</head>
+<body>
+
+    <!-- YALNIZ BAŞ ADMİN ÜÇÜN GİRİŞ EKRANI -->
+    <div id="adminLockScreen" class="lock-screen" style="display:none;">
+        <div class="lock-box">
+            <div style="font-size:38px; margin-bottom:8px;">🛡️</div>
+            <h2 style="font-size:18px; margin-bottom:4px; color:#60a5fa;">Baş Admin Girişi</h2>
+            <p class="hint" style="margin-bottom:16px;">Davam etmək üçün Admin Login və Parolunu daxil edin</p>
+            <input type="text" id="adminLoginInp" class="inp" placeholder="Login">
+            <input type="password" id="adminPassInp" class="inp" placeholder="Parol" onkeypress="if(event.key==='Enter') verifyAdminLogin()">
+            <button class="btn c-blue w-100" onclick="verifyAdminLogin()">🔓 Panelə Daxil Ol</button>
+            <button class="btn c-gray w-100" style="margin-top:8px;" onclick="location.href='profil.html'">← Profilə Qayıt</button>
+        </div>
+    </div>
+
+    <!-- ƏSAS İDARƏETMƏ PANELİ -->
+    <div id="panelRoot" style="display:none;">
+        <div class="topbar">
+            <h1 id="topRoleTitle">🛡️ İdarəetmə Paneli</h1>
+            <button class="btn-back" onclick="location.href='profil.html'">← Profil</button>
+        </div>
+
+        <div class="wrap" id="mainWrap">
+
+            <!-- 1. JETON VƏ BONUS GÖNDƏR + LOGLAR (Admin, Adminka, Satıcı) -->
+            <div class="acc-item open" data-roles="admin,adminka,dealer">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>🪙 1. Jeton və Bonus Göndər</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <div class="sub-box">
+                        <div class="sub-title">🪙 Jeton Göndər</div>
+                        <input type="text" id="jetonTargetInp" class="inp" placeholder="İstifadəçinin ID-si və ya adı..." oninput="previewTarget('jetonTargetInp', 'jetonPreview')">
+                        <div id="jetonPreview" class="found-badge" style="display:none;"></div>
+                        <input type="number" id="jetonAmountInp" class="inp" placeholder="Jeton miqdarı (məs: 1000)">
+                        <button class="btn c-green w-100" onclick="sendCurrency('jetons', 'jetonTargetInp', 'jetonAmountInp', 'Jeton')">✅ Jeton Göndər</button>
+                    </div>
+
+                    <div class="sub-box">
+                        <div class="sub-title">🎁 Bonus (Ürək) Göndər</div>
+                        <input type="text" id="bonusTargetInp" class="inp" placeholder="İstifadəçinin ID-si və ya adı..." oninput="previewTarget('bonusTargetInp', 'bonusPreview')">
+                        <div id="bonusPreview" class="found-badge" style="display:none;"></div>
+                        <input type="number" id="bonusAmountInp" class="inp" placeholder="Bonus miqdarı (məs: 100)">
+                        <button class="btn c-blue w-100" onclick="sendCurrency('hearts', 'bonusTargetInp', 'bonusAmountInp', 'Bonus')">🎁 Bonus Göndər</button>
+                    </div>
+
+                    <div class="sub-box" id="transferLogsBox" style="display:none; margin-bottom:0;">
+                        <div class="sub-title">📜 Kim Kimə Nə Qədər Göndərib (Canlı Nəzarət)</div>
+                        <div id="logsContainer" style="max-height:200px; overflow-y:auto;">Yüklənir...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. REYTİNQLƏR (ÖPÜŞ, MAHNı, SMAYLİK + 30 GÜNLÜK 0-DA DONDURMA VƏ BƏRPA) -->
+            <div class="acc-item" data-roles="admin,adminka">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>🏆 2. Reytinqlər (Öpüş, Mahnı, Smaylik)</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <p class="hint">Oyunçunu ID və ya adı ilə real vaxtda tap, xalını dəyiş və ya 30 günlük 0-da dondur (30 gün sonra köhnə xalı avtomatik qayıdır).</p>
+                    <input type="text" id="rateSearchInp" class="inp" placeholder="Oyunçunun adını və ya ID-sini yaz..." oninput="searchRatingUser()">
+                    <div id="ratingUserPanel"></div>
+                </div>
+            </div>
+
+            <!-- 3. ID NÖMRƏSİ DƏYİŞ / ID YERİNƏ AD YAZ -->
+            <div class="acc-item" data-roles="admin">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>🆔 3. ID Dəyiş / ID Yerinə Ad Yaz</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <p class="hint">Özün də daxil olmaqla istənilən oyunçunun hazırkı ID-sini və ya adını yaz, yeni ID rəqəmi və ya söz (məs: <b>Admin</b>, <b>511</b>) təyin et.</p>
+                    <input type="text" id="idFindInp" class="inp" placeholder="Hazırkı ID və ya Ad..." oninput="previewTarget('idFindInp', 'idFindPreview')">
+                    <div id="idFindPreview" class="found-badge" style="display:none;"></div>
+                    <input type="text" id="newIdValueInp" class="inp" placeholder="Yeni ID nömrəsi və ya Ad yaz...">
+                    <button class="btn c-blue w-100" onclick="updateUserCustomId()">💾 Bazada ID-ni Dəyiş</button>
+                </div>
+            </div>
+
+            <!-- 4. BAN ETMƏK & ÇATDA SUSDURMAQ -->
+            <div class="acc-item" data-roles="admin,adminka,mod">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>🚫 4. Ban Etmək & 🔇 Çatda Susdurmaq</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <div class="sub-box" data-subroles="admin,adminka">
+                        <div class="sub-title">🚫 Oyundan Ban Et / Banı Aç</div>
+                        <input type="text" id="banIdInp" class="inp" placeholder="Oyunçunun ID nömrəsi və ya adı..." oninput="previewTarget('banIdInp', 'banPreview')">
+                        <div id="banPreview" class="found-badge" style="display:none;"></div>
+                        <div class="g-2">
+                            <button class="btn c-red" onclick="setBanStatus(true)">🚫 Ban Et</button>
+                            <button class="btn c-green" onclick="setBanStatus(false)">✅ Banı Aç</button>
+                        </div>
+                    </div>
+
+                    <div class="sub-box" style="margin-bottom:0;">
+                        <div class="sub-title">🔇 Çatda Susdur (Günlük / Aylıq)</div>
+                        <input type="text" id="muteIdInp" class="inp" placeholder="Oyunçunun ID nömrəsi və ya adı..." oninput="previewTarget('muteIdInp', 'mutePreview')">
+                        <div id="mutePreview" class="found-badge" style="display:none;"></div>
+                        <div class="g-3">
+                            <button class="btn c-yellow" onclick="setChatMute(1)">1 Günlük</button>
+                            <button class="btn c-red" onclick="setChatMute(30)">1 Aylıq</button>
+                            <button class="btn c-green" onclick="setChatMute(0)">Səsi Aç</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. MASADAN ATMA VƏ ÇATI SİLMƏ -->
+            <div class="acc-item" data-roles="admin,adminka,mod">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>🪑 5. Masadan Atma & Çatı Silmə</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <div class="sub-box">
+                        <div class="sub-title">🥾 Masadakı Oyunçuları Gör və Masadan At</div>
+                        <div class="g-2">
+                            <input type="text" id="kickTableInp" class="inp" style="margin-bottom:0;" value="511" placeholder="Masa №">
+                            <button class="btn c-blue" onclick="loadTableSeats()">Oyunçuları Göstər</button>
+                        </div>
+                        <div id="kickSeatsContainer" style="margin-top:10px;"></div>
+                    </div>
+
+                    <div class="sub-box" style="margin-bottom:0;">
+                        <div class="sub-title">🧹 Masanın Çatını Təmizlə</div>
+                        <div class="g-2">
+                            <input type="text" id="clearChatTableInp" class="inp" style="margin-bottom:0;" value="511" placeholder="Masa №">
+                            <button class="btn c-red" onclick="wipeTableChat()">Çatı Təmizlə</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 6. GÖRÜNMƏZ (GHOST) REJİM -->
+            <div class="acc-item" data-roles="admin,adminka,mod">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>👻 6. Görünməz Rejim (Gizli Giriş)</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <p class="hint">Masa nömrəsini yaz və gizli gir — masada görünməyəcəksən, amma oyunçulara hədiyyə göndərə biləcəksən.</p>
+                    <div class="g-2" style="margin-bottom:8px;">
+                        <input type="text" id="ghostRoomInp" class="inp" style="margin-bottom:0;" value="511" placeholder="Masa №">
+                        <button class="btn c-purple" onclick="goGhostMode()">👻 Gizli Modda Gir</button>
+                    </div>
+                    <button class="btn c-gray w-100" onclick="leaveGhostMode()">👁️ Görünən Rejimə Qayıt</button>
+                </div>
+            </div>
+
+            <!-- 7. SATICI, MOD VƏ ADMİNKA TƏYİN ET / GERİ AL -->
+            <div class="acc-item" data-roles="admin">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>🎖️ 7. Satıcı / Mod / Adminka Təyin Et & Geri Al</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <input type="text" id="roleTargetInp" class="inp" placeholder="İstifadəçinin ID nömrəsi və ya adı..." oninput="previewTarget('roleTargetInp', 'rolePreview')">
+                    <div id="rolePreview" class="found-badge" style="display:none;"></div>
+                    <div class="g-2" style="margin-bottom:8px;">
+                        <button class="btn c-red" onclick="assignRole('adminka')">🔴 Adminka Ver</button>
+                        <button class="btn c-yellow" onclick="assignRole('mod')">🟡 Mod Ver</button>
+                        <button class="btn c-green" onclick="assignRole('dealer')">🟢 Satıcı Ver</button>
+                        <button class="btn c-gray" onclick="assignRole('user')">❌ Səlahiyyəti Geri Al</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 8. OYUNA YENİLƏMƏ VER -->
+            <div class="acc-item" data-roles="admin">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>🔄 8. Oyuna Yeniləmə Ver</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <p class="hint">Bu düyməyə basanda oyunda olan bütün oyunçular oyundan çıxarılacaq və yeni versiya ilə avtomatik yenidən oyuna girəcəklər.</p>
+                    <button class="btn c-red w-100" onclick="triggerGlobalReload()">🔄 Bütün Oyuna Yeniləmə Ver</button>
+                </div>
+            </div>
+
+            <!-- 9. PROFİLSİZ "ADMIN" ADIYLA BÜTÜN MASALARA YAZ -->
+            <div class="acc-item" data-roles="admin,adminka">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>📢 9. "Admin" Adıyla Bütün Masalara Yaz</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <p class="hint">Profil görünmədən yalnız <b>🛡️ Admin</b> adıyla oyundakı bütün masaların çatına real vaxtda mesaj göndərir.</p>
+                    <input type="text" id="adminGlobalMsgInp" class="inp" placeholder="Bütün masalara gedəcək mesaj...">
+                    <button class="btn c-blue w-100" onclick="sendGlobalAdminChat()">📢 Bütün Masalara Göndər</button>
+                </div>
+            </div>
+
+            <!-- 10. BAŞ ADMİN LOGİN VƏ PAROLUNU DƏYİŞ -->
+            <div class="acc-item" data-roles="admin">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>🔐 10. Admin Giriş Login / Parolunu Dəyiş</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <p class="hint">Baş Admin panelinə giriş zamanı istənilən Login və Parolu buradan istədiyin vaxt yeniləyə bilərsən.</p>
+                    <input type="text" id="newAdminLoginInp" class="inp" placeholder="Yeni Admin Login">
+                    <input type="password" id="oldAdminPassInp" class="inp" placeholder="Hazırkı Admin Parolu">
+                    <input type="password" id="newAdminPassInp" class="inp" placeholder="Yeni Admin Parolu">
+                    <button class="btn c-green w-100" onclick="changeAdminCredentials()">💾 Yeni Login və Parolu Yadda Saxla</button>
+                </div>
+            </div>
+
+            <!-- 11. OYUNÇU MESAJLARI -->
+            <div class="acc-item" data-roles="admin,adminka">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>💬 11. Oyunçu Mesajları <span id="msgBadge" class="msg-dot" style="display:none;"></span></span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <div id="msgList"></div>
+                    <div id="msgChat" style="display:none;">
+                        <button class="btn c-gray" onclick="closeMsgChat()" style="margin-bottom:8px;">← Siyahı</button>
+                        <div id="msgHead" class="found-badge"></div>
+                        <div id="msgBox" style="display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto;background:#0e1020;border-radius:10px;padding:10px;margin-bottom:8px;"></div>
+                        <textarea id="msgReplyInp" class="inp" rows="2" placeholder="Cavabını yaz..."></textarea>
+                        <button class="btn c-green w-100" onclick="sendAdminReply()">📨 Cavab Göndər</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 12. PROFİL LENTİ -->
+            <div class="acc-item" data-roles="admin">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>🎀 12. Profil Lenti Ver / Götür</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <p class="hint">Oyunçunun profilində "TOP" yazısının altında görünən hərəkətli lent. ID və ya adı yaz, yazını yaz, üslub seç.</p>
+                    <input type="text" id="lentTargetInp" class="inp" placeholder="Oyunçunun ID-si və ya adı..." oninput="previewTarget('lentTargetInp','lentPreview')">
+                    <div id="lentPreview" class="found-badge" style="display:none;"></div>
+                    <input type="text" id="lentTextInp" class="inp" placeholder="Lentdə görünəcək yazı..." oninput="lentCiz()">
+
+                    <div class="hint">Üslub seç (hamısı hərəkətli):</div>
+                    <div id="lentStiller" class="g-2" style="margin-bottom:10px;"></div>
+
+                    <div id="lentOzelBox" style="display:none;">
+                        <div class="g-3" style="margin-bottom:6px;">
+                            <div><div class="hint">Rəng 1</div><input type="color" id="lentC1" value="#8a2be2" oninput="lentCiz()" style="width:100%;height:38px;border:0;background:none;"></div>
+                            <div><div class="hint">Rəng 2</div><input type="color" id="lentC2" value="#3b82f6" oninput="lentCiz()" style="width:100%;height:38px;border:0;background:none;"></div>
+                            <div><div class="hint">Rəng 3</div><input type="color" id="lentC3" value="#22d3a0" oninput="lentCiz()" style="width:100%;height:38px;border:0;background:none;"></div>
+                        </div>
+                    </div>
+
+                    <div class="g-2" style="margin-bottom:8px;align-items:end;">
+                        <div><div class="hint">Yazı rəngi</div><input type="color" id="lentTx" value="#ffffff" oninput="lentCiz()" style="width:100%;height:38px;border:0;background:none;"></div>
+                        <label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;height:38px;"><input type="checkbox" id="lentPar" checked onchange="lentCiz()" style="width:18px;height:18px;"> ✨ Parıltı (işıq keçsin)</label>
+                    </div>
+
+                    <div class="hint">Hərəkət sürəti:</div>
+                    <div class="g-3" style="margin-bottom:10px;">
+                        <button id="lentSur1" class="btn c-gray" onclick="lentSurSec('1')">🐢 Yavaş</button>
+                        <button id="lentSur2" class="btn c-gray" onclick="lentSurSec('2')">Normal</button>
+                        <button id="lentSur3" class="btn c-gray" onclick="lentSurSec('3')">⚡ Sürətli</button>
+                    </div>
+
+                    <div class="hint">Önizləmə:</div>
+                    <div id="lentPrev" style="--lu:5px;margin-bottom:12px;max-width:290px;"></div>
+                    <div class="g-2">
+                        <button class="btn c-green" onclick="giveLent()">🎀 Lenti Ver</button>
+                        <button class="btn c-red" onclick="removeLent()">❌ Lenti Götür</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 13. TEXNİKİ İŞLƏR REJİMİ -->
+            <div class="acc-item" data-roles="admin">
+                <button class="acc-btn" onclick="toggleAcc(this)">
+                    <span>🛠️ 13. Texniki İşlər Rejimi</span>
+                    <span class="arrow">▼</span>
+                </button>
+                <div class="acc-body">
+                    <p class="hint">Açanda icazəli ID-lərdən başqa hamı oyuna girə bilməz və "Texniki işlər gedir" pəncərəsi görür. Oyunda olanlara da dərhal çıxır.</p>
+                    <div id="maintStatus" class="found-badge">Yüklənir...</div>
+                    <input type="text" id="maintAllowedInp" class="inp" value="Admin, 511" placeholder="İcazəli ID-lər: Admin, 511">
+                    <div class="g-2">
+                        <button class="btn c-red" onclick="setMaintenance(true)">🛠️ Texniki İşi Aç</button>
+                        <button class="btn c-green" onclick="setMaintenance(false)">✅ Oyunu Aç</button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script type="module">
+        import { rtdb, fsdb } from "./js/core/firebase.js";
+        import { ref, set, push, remove, onValue, get, update, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+        import { collection, doc, getDoc, setDoc, addDoc, updateDoc, onSnapshot, query, orderBy, limit, increment } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+        import { LENT_STILLER, lentHtml } from "./js/oyun/lent-stiller.js";
+
+        const MAIN_ADMIN_DOC = "ErC7uig5zDYVzXPQpal2";
+        const sessionRaw = localStorage.getItem("currentUser");
+        const sessionUser = sessionRaw ? JSON.parse(sessionRaw) : null;
+
+        if (!sessionUser || !sessionUser.docId) {
+            location.href = "index.html";
+        }
+
+        let me = null;
+        let myRole = "user";
+        let allUsers = [];
+        let tableUnsub = null;
+        let autoRestoreInFlight = new Set();
+
+        let savedAdminLogin = "Alik511";
+        let savedAdminPass = "ALIYEV511#";
+
+        const STAT_CONFIGS = [
+            { key: "kiss", title: "💋 Öpüş", field: "kisses", inpId: "inp_kiss", freezeField: "freeze_kisses", savedField: "saved_kisses" },
+            { key: "music", title: "🎵 Mahnı", field: "music", inpId: "inp_music", freezeField: "freeze_music", savedField: "saved_music" },
+            { key: "smiley", title: "😀 Smaylik", field: "smiles", inpId: "inp_smile", freezeField: "freeze_smiles", savedField: "saved_smiles" }
+        ];
+
+        function getExactNum(userObj, fieldName) {
+            if (!userObj || userObj[fieldName] === undefined || userObj[fieldName] === null) return 0;
+            const n = Number(userObj[fieldName]);
+            return Number.isNaN(n) ? 0 : n;
+        }
+
+        window.toggleAcc = function(btn) {
+            const item = btn.parentElement;
+            const wasOpen = item.classList.contains("open");
+            document.querySelectorAll(".acc-item").forEach(el => el.classList.remove("open"));
+            if (!wasOpen) item.classList.add("open");
+        };
+
+        async function loadSavedAdminCreds() {
+            try {
+                const credSnap = await getDoc(doc(fsdb, "sistem_ayarlar", "admin_giris"));
+                if (credSnap.exists()) {
+                    const d = credSnap.data();
+                    if (d.login) savedAdminLogin = d.login;
+                    if (d.password) savedAdminPass = d.password;
+                }
+            } catch (e) {}
+        }
+
+        async function init() {
+            const snap = await getDoc(doc(fsdb, "users", sessionUser.docId));
+            if (!snap.exists()) { location.href = "index.html"; return; }
+            me = snap.data();
+
+            if (sessionUser.docId === MAIN_ADMIN_DOC || me.isAdmin === true || me.role === "admin") {
+                myRole = "admin";
+                await loadSavedAdminCreds();
+                document.getElementById("newAdminLoginInp").value = savedAdminLogin;
+                document.getElementById("adminLockScreen").style.display = "flex";
+            } else if (me.role === "adminka") {
+                myRole = "adminka";
+                openPanelUI("🔴 Adminka Paneli", "#f87171");
+            } else if (me.role === "mod") {
+                myRole = "mod";
+                openPanelUI("🟡 Mod Paneli", "#fbbf24");
+            } else if (me.role === "dealer") {
+                myRole = "dealer";
+                openPanelUI("🟢 Satıcı Paneli", "#4ade80");
+            } else {
+                alert("Bu panelə giriş icazəniz yoxdur!");
+                location.href = "profil.html";
+            }
+        }
+
+        window.verifyAdminLogin = function() {
+            const l = document.getElementById("adminLoginInp").value.trim();
+            const p = document.getElementById("adminPassInp").value;
+            if (l === savedAdminLogin && p === savedAdminPass) {
+                document.getElementById("adminLockScreen").style.display = "none";
+                openPanelUI("🔵 Baş Admin Paneli", "#60a5fa");
+            } else {
+                alert("❌ Admin Login və ya Parol yanlışdır!");
+            }
+        };
+
+        function openPanelUI(title, color) {
+            document.getElementById("topRoleTitle").textContent = title;
+            document.getElementById("topRoleTitle").style.color = color;
+
+            if (myRole === "admin") {
+                document.getElementById("transferLogsBox").style.display = "block";
+                listenLogs();
+                listenMaintenance();
+            }
+
+            document.querySelectorAll(".acc-item").forEach(item => {
+                const allowed = (item.getAttribute("data-roles") || "").split(",");
+                if (!allowed.includes(myRole)) item.style.display = "none";
+            });
+            document.querySelectorAll("[data-subroles]").forEach(el => {
+                const allowed = (el.getAttribute("data-subroles") || "").split(",");
+                if (!allowed.includes(myRole)) el.style.display = "none";
+            });
+
+            document.getElementById("panelRoot").style.display = "block";
+
+            onSnapshot(collection(fsdb, "users"), (s) => {
+                allUsers = [];
+                s.forEach(d => allUsers.push({ docId: d.id, ...d.data() }));
+                searchRatingUser();
+                if (document.getElementById("idFindInp").value.trim()) {
+                    previewTarget("idFindInp", "idFindPreview");
+                }
+            });
+
+            loadTableSeats();
+
+            if (myRole === "admin" || myRole === "adminka") listenAdminMessages();
+        }
+
+        // 10. BAŞ ADMİN LOGİN VƏ PAROLUNU DƏYİŞ
+        window.changeAdminCredentials = async function() {
+            const newL = document.getElementById("newAdminLoginInp").value.trim();
+            const oldP = document.getElementById("oldAdminPassInp").value;
+            const newP = document.getElementById("newAdminPassInp").value;
+
+            if (!newL) return alert("Login boş ola bilməz!");
+            if (oldP !== savedAdminPass) return alert("Hazırkı Admin Parolu yanlışdır!");
+            if (newP.length < 4) return alert("Yeni parol ən azı 4 simvol olmalıdır!");
+
+            await setDoc(doc(fsdb, "sistem_ayarlar", "admin_giris"), {
+                login: newL,
+                password: newP,
+                updatedAt: Date.now()
+            });
+
+            savedAdminLogin = newL;
+            savedAdminPass = newP;
+            document.getElementById("oldAdminPassInp").value = "";
+            document.getElementById("newAdminPassInp").value = "";
+            alert(`✅ Baş Admin Login (${newL}) və yeni Parol bazada yadda saxlanıldı!`);
+        };
+
+        function findUser(queryStr) {
+            const q = String(queryStr || "").trim().toLowerCase();
+            if (!q) return null;
+            return allUsers.find(u =>
+                String(u.id || "").toLowerCase() === q ||
+                String(u.customId || "").toLowerCase() === q ||
+                String(u.docId || "").toLowerCase() === q ||
+                (u.username || "").toLowerCase() === q
+            ) || allUsers.find(u => (u.username || "").toLowerCase().includes(q));
+        }
+
+        window.previewTarget = function(inpId, boxId) {
+            const val = document.getElementById(inpId).value;
+            const box = document.getElementById(boxId);
+            const u = findUser(val);
+            if (!val.trim()) { box.style.display = "none"; return; }
+            box.style.display = "block";
+            if (u) {
+                box.innerHTML = `✅ Tapıldı: <b>${u.username}</b> (ID: ${u.customId || u.id}) • 🪙 ${u.jetons || 0} • ❤️ ${u.hearts || 0}`;
+            } else {
+                box.innerHTML = `❌ Bu ID və ya adla oyunçu tapılmadı`;
+            }
+        };
+
+        // 1. JETON VƏ BONUS GÖNDƏRMƏ
+        window.sendCurrency = async function(field, targetInpId, amountInpId, label) {
+            const targetVal = document.getElementById(targetInpId).value.trim();
+            const amount = parseInt(document.getElementById(amountInpId).value, 10);
+            const u = findUser(targetVal);
+
+            if (!u) return alert("Oyunçu tapılmadı!");
+            if (isNaN(amount) || amount <= 0) return alert("Düzgün miqdar yazın!");
+
+            if ((myRole === "dealer" || myRole === "mod") && u.docId === sessionUser.docId) {
+                return alert("Öz hesabınıza göndərə bilməzsiniz!");
+            }
+
+            await updateDoc(doc(fsdb, "users", u.docId), {
+                [field]: increment(amount)
+            });
+
+            await addDoc(collection(fsdb, "transfer_logs"), {
+                fromName: me.username,
+                fromRole: myRole,
+                toName: u.username,
+                toId: u.customId || u.id,
+                type: label,
+                amount: amount,
+                createdAt: Date.now()
+            });
+
+            document.getElementById(amountInpId).value = "";
+            alert(`✅ ${u.username} hesabına ${amount} ${label} göndərildi!`);
+        };
+
+        function listenLogs() {
+            const q = query(collection(fsdb, "transfer_logs"), orderBy("createdAt", "desc"), limit(30));
+            onSnapshot(q, (snap) => {
+                const box = document.getElementById("logsContainer");
+                if (snap.empty) { box.innerHTML = "<div class='hint'>Hələ göndəriş edilməyib.</div>"; return; }
+                let html = "";
+                snap.forEach(d => {
+                    const l = d.data();
+                    const dt = new Date(l.createdAt).toLocaleTimeString("az-AZ", { hour: "2-digit", minute: "2-digit" });
+                    html += `<div class="log-row">[${dt}] <b>${l.fromName}</b> (${l.fromRole}) ➔ <b>${l.toName}</b> (ID:${l.toId}): <b>+${l.amount} ${l.type}</b></div>`;
+                });
+                box.innerHTML = html;
+            });
+        }
+
+        // 2. REYTİNQLƏR
+        window.searchRatingUser = function() {
+            const val = document.getElementById("rateSearchInp").value;
+            const box = document.getElementById("ratingUserPanel");
+            const u = findUser(val);
+            if (!val.trim() || !u) {
+                box.innerHTML = val.trim() ? `<div class="hint">Oyunçu tapılmadı.</div>` : "";
+                return;
+            }
+
+            const now = Date.now();
+            const autoRestore = {};
+            let needAutoRestore = false;
+
+            for (const cfg of STAT_CONFIGS) {
+                const fTime = getExactNum(u, cfg.freezeField);
+                if (fTime > 0 && fTime <= now) {
+                    const restoreVal = getExactNum(u, cfg.savedField);
+                    autoRestore[cfg.field] = restoreVal;
+                    autoRestore[cfg.freezeField] = 0;
+                    autoRestore[cfg.savedField] = 0;
+                    needAutoRestore = true;
+                }
+            }
+
+            if (needAutoRestore && !autoRestoreInFlight.has(u.docId)) {
+                autoRestoreInFlight.add(u.docId);
+                updateDoc(doc(fsdb, "users", u.docId), autoRestore)
+                    .catch(() => {})
+                    .finally(() => autoRestoreInFlight.delete(u.docId));
+            }
+
+            const previousInputs = {};
+            for (const cfg of STAT_CONFIGS) {
+                const el = document.getElementById(cfg.inpId);
+                if (el && el.value !== "") previousInputs[cfg.inpId] = el.value;
+            }
+
+            const renderCard = (cfg) => {
+                const fUntil = getExactNum(u, cfg.freezeField);
+                const isFrozen = fUntil > now;
+                const currentScore = getExactNum(u, cfg.field);
+                const savedScore = getExactNum(u, cfg.savedField);
+                const daysLeft = isFrozen ? Math.max(1, Math.ceil((fUntil - now) / (1000 * 60 * 60 * 24))) : 0;
+
+                return `
+                    <div class="rate-card ${isFrozen ? "frozen-card" : ""}">
+                        <span style="font-size:11px; font-weight:700;">${cfg.title}</span>
+                        <b>${isFrozen ? "0 ❄️" : currentScore}</b>
+                        ${isFrozen
+                            ? `<div class="freeze-info">Köhnə xal: <b>${savedScore}</b><br>${daysLeft} gün qalıb</div>`
+                            : `<div class="hint" style="font-size:9px; margin-bottom:5px;">Bazada: ${currentScore}</div>`
+                        }
+
+                        ${!isFrozen ? `
+                            <input type="number" id="${cfg.inpId}" class="rate-inp" placeholder="Yeni xal yaz">
+                            <button class="btn c-blue" style="width:100%; margin-bottom:4px; font-size:10px;" onclick="setExactRate('${u.docId}', '${cfg.field}', '${cfg.inpId}')">💾 Təyin Et</button>
+                            <div class="g-2" style="margin-bottom:4px;">
+                                <button class="btn c-green" style="padding:6px; font-size:10px;" onclick="editRate('${u.docId}', '${cfg.field}', 10)">+10</button>
+                                <button class="btn c-yellow" style="padding:6px; font-size:10px;" onclick="editRate('${u.docId}', '${cfg.field}', -10)">-10</button>
+                            </div>
+                        ` : ""}
+
+                        <button class="btn ${isFrozen ? "c-green" : "c-red"}" style="width:100%; font-size:10px;"
+                            onclick="toggleFreeze30('${u.docId}', '${cfg.field}', '${cfg.freezeField}', '${cfg.savedField}', ${!isFrozen}, ${currentScore}, ${savedScore}, '${cfg.title}')">
+                            ${isFrozen ? "🔓 Donu Aç (" + savedScore + ")" : "❄️ 30g Dondur"}
+                        </button>
+                    </div>
+                `;
+            };
+
+            box.innerHTML = `
+                <div class="found-badge">👤 <b>${u.username}</b> (ID: ${u.customId || u.id})</div>
+                <div class="g-3">
+                    ${STAT_CONFIGS.map(renderCard).join("")}
+                </div>
+            `;
+
+            for (const [id, v] of Object.entries(previousInputs)) {
+                const el = document.getElementById(id);
+                if (el) el.value = v;
+            }
+        };
+
+        window.editRate = async function(docId, field, delta) {
+            const u = allUsers.find(x => x.docId === docId);
+            const cur = getExactNum(u, field);
+            const next = Math.max(0, cur + delta);
+            await updateDoc(doc(fsdb, "users", docId), { [field]: next });
+        };
+
+        window.setExactRate = async function(docId, field, inpId) {
+            const raw = document.getElementById(inpId).value;
+            const val = parseInt(raw, 10);
+            if (isNaN(val) || val < 0) return alert("Düzgün xal yazın (0 və ya müsbət rəqəm)!");
+            await updateDoc(doc(fsdb, "users", docId), { [field]: val });
+            document.getElementById(inpId).value = "";
+            alert(`✅ Reytinq xalı ${val} olaraq yeniləndi!`);
+        };
+
+        window.toggleFreeze30 = async function(docId, statField, freezeField, savedField, shouldFreeze, currentScore, savedScore, label) {
+            try {
+                const thirtyDays = 30 * 24 * 60 * 60 * 1000;
+                if (shouldFreeze) {
+                    const scoreToSave = Number(currentScore) || 0;
+                    await updateDoc(doc(fsdb, "users", docId), {
+                        [savedField]: scoreToSave,
+                        [statField]: 0,
+                        [freezeField]: Date.now() + thirtyDays
+                    });
+                    alert(`❄️ ${label} 30 günlük 0-da donduruldu! Köhnə xal (${scoreToSave}) saxlanıldı, 30 gün sonra avtomatik qayıdacaq.`);
+                } else {
+                    const restoreAmount = Number(savedScore) || 0;
+                    await updateDoc(doc(fsdb, "users", docId), {
+                        [statField]: restoreAmount,
+                        [savedField]: 0,
+                        [freezeField]: 0
+                    });
+                    alert(`✅ ${label} donu açıldı! Köhnə xal (${restoreAmount}) geri qaytarıldı.`);
+                }
+            } catch (err) {
+                alert("❌ Xəta: " + err.message);
+            }
+        };
+
+        // 3. ID DƏYİŞMƏK VƏ YA AD YAZMAQ
+        window.updateUserCustomId = async function() {
+            try {
+                const u = findUser(document.getElementById("idFindInp").value);
+                const newVal = document.getElementById("newIdValueInp").value.trim();
+                if (!u) return alert("İstifadəçi tapılmadı!");
+                if (!newVal) return alert("Yeni ID nömrəsi və ya ad yazın!");
+
+                const duplicate = allUsers.find(other =>
+                    other.docId !== u.docId && (
+                        String(other.customId || "").toLowerCase() === newVal.toLowerCase() ||
+                        String(other.id || "").toLowerCase() === newVal.toLowerCase()
+                    )
+                );
+                if (duplicate) {
+                    return alert(`❌ Bu ID ("${newVal}") artıq "${duplicate.username}" adlı oyunçuda mövcuddur!`);
+                }
+
+                const payload = { customId: newVal };
+
+                if (u.docId === sessionUser.docId || u.docId === MAIN_ADMIN_DOC) {
+                    payload.isAdmin = true;
+                    payload.role = "admin";
+                    sessionUser.customId = newVal;
+                    localStorage.setItem("currentUser", JSON.stringify(sessionUser));
+                }
+
+                await updateDoc(doc(fsdb, "users", u.docId), payload);
+
+                try {
+                    const mSnap = await get(ref(rtdb, "masalar"));
+                    const masalar = mSnap.val() || {};
+                    for (const [mNo, mData] of Object.entries(masalar)) {
+                        const seats = (mData && mData.oturacaqlar) || {};
+                        for (const [idx, p] of Object.entries(seats)) {
+                            if (p && (p.uid === u.docId || String(p.id) === String(u.id))) {
+                                await update(ref(rtdb, `masalar/${mNo}/oturacaqlar/${idx}`), {
+                                    customId: newVal
+                                });
+                            }
+                        }
+                    }
+                } catch (rtErr) {}
+
+                document.getElementById("idFindInp").value = "";
+                document.getElementById("newIdValueInp").value = "";
+                document.getElementById("idFindPreview").style.display = "none";
+                alert(`✅ ${u.username} üçün yeni ID "${newVal}" olaraq bazada və profildə real-vaxt yeniləndi!`);
+            } catch (err) {
+                alert("❌ Xəta baş verdi: " + err.message);
+            }
+        };
+
+        // 4. BAN VƏ ÇATDA SUSDURMAQ
+        window.setBanStatus = async function(status) {
+            const u = findUser(document.getElementById("banIdInp").value);
+            if (!u) return alert("Oyunçu tapılmadı!");
+            if (u.docId === sessionUser.docId) return alert("Özünüzü ban edə bilməzsiniz!");
+            await updateDoc(doc(fsdb, "users", u.docId), { banned: status });
+            alert(status ? `🚫 ${u.username} ban olundu!` : `✅ ${u.username} banı açıldı!`);
+        };
+
+        window.setChatMute = async function(days) {
+            const u = findUser(document.getElementById("muteIdInp").value);
+            if (!u) return alert("Oyunçu tapılmadı!");
+            const ms = days * 24 * 60 * 60 * 1000;
+            await updateDoc(doc(fsdb, "users", u.docId), {
+                mutedUntil: days > 0 ? Date.now() + ms : 0
+            });
+            alert(days > 0 ? `🔇 ${u.username} ${days} günlük çatda susduruldu!` : `🔊 ${u.username} çat səsi açıldı!`);
+        };
+
+        // 5. MASADAN ATMA VƏ ÇATI SİLMƏ
+        window.loadTableSeats = function() {
+            const masa = document.getElementById("kickTableInp").value.trim() || "511";
+            if (tableUnsub) tableUnsub();
+            tableUnsub = onValue(ref(rtdb, `masalar/${masa}/oturacaqlar`), (snap) => {
+                const seats = snap.val() || {};
+                const box = document.getElementById("kickSeatsContainer");
+                let html = "";
+                Object.entries(seats).forEach(([idx, p]) => {
+                    if (p && p.uid) {
+                        html += `
+                            <div class="seat-row">
+                                <span><b>#${Number(idx) + 1}</b> ${p.ad}</span>
+                                <button class="btn c-red" style="padding:6px 10px;" onclick="kickFromTable('${masa}', '${idx}', '${p.uid}', '${p.ad.replace(/'/g, "")}')">Masadan At</button>
+                            </div>
+                        `;
+                    }
+                });
+                box.innerHTML = html || `<div class="hint">Masa ${masa} hazırda boşdur.</div>`;
+            });
+        };
+
+        window.kickFromTable = async function(masa, idx, uid, playerName) {
+            await remove(ref(rtdb, `masalar/${masa}/oturacaqlar/${idx}`));
+            await set(ref(rtdb, `sistem/kick/${uid}`), Date.now());
+            await push(ref(rtdb, `masalar/${masa}/chat`), {
+                isAdminBroadcast: true,
+                ad: "Admin",
+                metn: `⚠️ ${playerName} admin tərəfindən qovuldu!`,
+                vaxt: serverTimestamp()
+            });
+        };
+
+        window.wipeTableChat = async function() {
+            const masa = document.getElementById("clearChatTableInp").value.trim() || "511";
+            await remove(ref(rtdb, `masalar/${masa}/chat`));
+            alert(`🧹 Masa ${masa} çatı tamamilə təmizləndi!`);
+        };
+
+        // 6. GÖRÜNMƏZ (GHOST) REJİM
+        window.goGhostMode = async function() {
+            const masa = document.getElementById("ghostRoomInp").value.trim() || "511";
+            await updateDoc(doc(fsdb, "users", sessionUser.docId), { gizli: true });
+            location.href = `oyun.html?masa=${masa}&v=${Date.now()}`;
+        };
+
+        window.leaveGhostMode = async function() {
+            await updateDoc(doc(fsdb, "users", sessionUser.docId), { gizli: false });
+            alert("👁️ Görünən rejimə qayıtdınız.");
+        };
+
+        // 7. SATICI / MOD / ADMİNKA TƏYİN ET
+        window.assignRole = async function(newRole) {
+            try {
+                const u = findUser(document.getElementById("roleTargetInp").value);
+                if (!u) return alert("İstifadəçi tapılmadı!");
+                if (u.docId === sessionUser.docId) return alert("Öz rütbənizi dəyişə bilməzsiniz!");
+                await updateDoc(doc(fsdb, "users", u.docId), {
+                    role: newRole,
+                    isAdmin: false
+                });
+                const names = {
+                    adminka: "Adminka (Qırmızı)",
+                    mod: "Mod (Sarı)",
+                    dealer: "Satıcı (Yaşıl)",
+                    user: "Adi oyunçu (Səlahiyyət geri alındı)"
+                };
+                alert(`✅ ${u.username} üçün yeni status: ${names[newRole]}`);
+            } catch (err) {
+                alert("❌ Baza xətası: " + err.message);
+            }
+        };
+
+        // 8. BÜTÜN OYUNA YENİLƏMƏ VER
+        window.triggerGlobalReload = async function() {
+            await set(ref(rtdb, "sistem/yenileme"), Date.now());
+            alert("🔄 Bütün oyunçulara yeniləmə əmri göndərildi!");
+        };
+
+        // 9. PROFİLSİZ "ADMIN" ADIYLA BÜTÜN MASALARA YAZ
+        window.sendGlobalAdminChat = async function() {
+            const text = document.getElementById("adminGlobalMsgInp").value.trim();
+            if (!text) return alert("Mesaj yazın!");
+            const mSnap = await get(ref(rtdb, "masalar"));
+            const masalar = mSnap.val() || { "511": true };
+            for (const mNo of Object.keys(masalar)) {
+                await push(ref(rtdb, `masalar/${mNo}/chat`), {
+                    isAdminBroadcast: true,
+                    ad: "Admin",
+                    metn: text,
+                    vaxt: serverTimestamp()
+                });
+            }
+            document.getElementById("adminGlobalMsgInp").value = "";
+            alert("📢 Profilsiz Admin mesajı bütün masalara göndərildi!");
+        };
+
+        // 11. OYUNÇU MESAJLARI
+        const NOFOTO = "images/avatar/nophoto.svg";
+        const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+        const fmtT = (t) => {
+            if (!t) return "";
+            const d = new Date(t);
+            const p = n => String(n).padStart(2, "0");
+            return p(d.getDate()) + "." + p(d.getMonth() + 1) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+        };
+        let msgChatUid = null, msgChatUnsub = null;
+
+        function listenAdminMessages() {
+            onValue(ref(rtdb, "adminMesaj"), (snap) => {
+                const all = snap.val() || {};
+                const arr = Object.entries(all).filter(([, v]) => v && v.mesajlar).map(([uid, v]) => ({ uid, ...v }));
+                arr.sort((a, b) => (b.vaxt || 0) - (a.vaxt || 0));
+                const unread = arr.filter(x => x.adminOxunmamis).length;
+                const badge = document.getElementById("msgBadge");
+                badge.style.display = unread ? "inline-block" : "none";
+                badge.textContent = unread;
+                document.getElementById("msgList").innerHTML = arr.length ? arr.map(x => `
+                    <div class="msg-row" onclick="openMsgChat('${x.uid}')">
+                        <img src="${esc(x.avatar || NOFOTO)}" onerror="this.src='${NOFOTO}'">
+                        <div style="flex:1;min-width:0;">
+                            <div style="font-size:13px;font-weight:800;">${esc(x.ad)} <span style="color:#94a3b8;font-weight:600;font-size:11px;">ID: ${esc(x.id)}</span></div>
+                            <div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(x.son)}</div>
+                        </div>
+                        ${x.adminOxunmamis ? '<span class="msg-dot">yeni</span>' : ""}
+                    </div>`).join("") : `<div class="hint">Hələ mesaj yoxdur.</div>`;
+            });
+        }
+
+        window.openMsgChat = function(uid) {
+            msgChatUid = uid;
+            if (msgChatUnsub) msgChatUnsub();
+            document.getElementById("msgList").style.display = "none";
+            document.getElementById("msgChat").style.display = "block";
+            const r = ref(rtdb, "adminMesaj/" + uid);
+            msgChatUnsub = onValue(r, (s) => {
+                const v = s.val() || {};
+                document.getElementById("msgHead").innerHTML =
+                    `<div style="display:flex;align-items:center;gap:10px;"><img src="${esc(v.avatar || NOFOTO)}" onerror="this.src='${NOFOTO}'" style="width:42px;height:42px;border-radius:50%;object-fit:cover;"><div><b>${esc(v.ad)}</b><br>ID: ${esc(v.id)}</div></div>`;
+                const ms = v.mesajlar || {};
+                const box = document.getElementById("msgBox");
+                box.innerHTML = Object.keys(ms).sort().map(k => {
+                    const m = ms[k];
+                    return `<div class="bub ${m.kimden === "admin" ? "ad" : "pl"}">${esc(m.metn)}<small>${fmtT(m.vaxt)}</small></div>`;
+                }).join("");
+                box.scrollTop = box.scrollHeight;
+                if (v.adminOxunmamis) update(r, { adminOxunmamis: false }).catch(() => {});
+            });
+        };
+
+        window.closeMsgChat = function() {
+            if (msgChatUnsub) { msgChatUnsub(); msgChatUnsub = null; }
+            msgChatUid = null;
+            document.getElementById("msgChat").style.display = "none";
+            document.getElementById("msgList").style.display = "block";
+        };
+
+        window.sendAdminReply = async function() {
+            const inp = document.getElementById("msgReplyInp");
+            const t = inp.value.trim();
+            if (!t || !msgChatUid) return;
+            inp.value = "";
+            const k = push(ref(rtdb, `adminMesaj/${msgChatUid}/mesajlar`)).key;
+            await update(ref(rtdb, "adminMesaj/" + msgChatUid), {
+                son: "Admin: " + t.slice(0, 70),
+                vaxt: Date.now(),
+                oyuncuOxunmamis: true,
+                ["mesajlar/" + k]: { kimden: "admin", metn: t, vaxt: Date.now() }
+            });
+        };
+
+        // 12. PROFİL LENTİ
+        let lentSec = LENT_STILLER[0].id, lentSur = "2";
+        const lg = (id) => document.getElementById(id).value;
+
+        function lentDeger() {
+            return {
+                metn: lg("lentTextInp").trim(),
+                stil: lentSec,
+                tx: lg("lentTx"),
+                sur: lentSur,
+                par: document.getElementById("lentPar").checked,
+                c1: lg("lentC1"), c2: lg("lentC2"), c3: lg("lentC3")
+            };
+        }
+
+        function lentStilleriCiz() {
+            document.getElementById("lentStiller").innerHTML = LENT_STILLER.map(s => {
+                const v = { metn: s.ad, stil: s.id, tx: s.tx, sur: "2", par: !!s.par, c1: lg("lentC1"), c2: lg("lentC2"), c3: lg("lentC3") };
+                return `<div onclick="lentStilSec('${s.id}')" style="cursor:pointer;--lu:3.3px;padding:5px;border-radius:10px;background:#0e1020;border:2px solid ${s.id === lentSec ? "#fff" : "transparent"};">${lentHtml(v)}</div>`;
+            }).join("");
+        }
+
+        window.lentStilSec = function(id) {
+            lentSec = id;
+            const s = LENT_STILLER.find(x => x.id === id);
+            if (s) {
+                document.getElementById("lentTx").value = s.tx;
+                document.getElementById("lentPar").checked = !!s.par;
+            }
+            document.getElementById("lentOzelBox").style.display = id === "ozel" ? "block" : "none";
+            lentStilleriCiz();
+            lentCiz();
+        };
+
+        window.lentSurSec = function(n) {
+            lentSur = n;
+            ["1", "2", "3"].forEach(k => {
+                const b = document.getElementById("lentSur" + k);
+                b.classList.toggle("c-blue", k === n);
+                b.classList.toggle("c-gray", k !== n);
+            });
+            lentCiz();
+        };
+
+        window.lentCiz = function() {
+            const v = lentDeger();
+            v.metn = v.metn || "Lent yazısı";
+            document.getElementById("lentPrev").innerHTML = lentHtml(v);
+        };
+
+        lentStilleriCiz();
+        lentSurSec("2");
+
+        window.giveLent = async function() {
+            const u = findUser(document.getElementById("lentTargetInp").value);
+            const v = lentDeger();
+            if (!u) return alert("Oyunçu tapılmadı!");
+            if (!v.metn) return alert("Lent yazısını yaz!");
+            await updateDoc(doc(fsdb, "users", u.docId), { lent: v });
+            alert(`🎀 ${u.username} üçün lent verildi!`);
+        };
+
+        window.removeLent = async function() {
+            const u = findUser(document.getElementById("lentTargetInp").value);
+            if (!u) return alert("Oyunçu tapılmadı!");
+            await updateDoc(doc(fsdb, "users", u.docId), { lent: null });
+            alert(`❌ ${u.username} oyunçusundan lent götürüldü!`);
+        };
+
+        // 13. TEXNİKİ İŞLƏR REJİMİ
+        function listenMaintenance() {
+            onValue(ref(rtdb, "sistem/texniki"), (snap) => {
+                const v = snap.val() || {};
+                document.getElementById("maintStatus").innerHTML = v.aktiv
+                    ? "🛠️ Texniki işlər <b>AÇIQDIR</b> (oyun bağlıdır)"
+                    : "✅ Oyun hamıya <b>AÇIQDIR</b>";
+                const inp = document.getElementById("maintAllowedInp");
+                if (!inp.value && v.icazeli) inp.value = v.icazeli.join(", ");
+            });
+        }
+
+        window.setMaintenance = async function(on) {
+            const icazeli = document.getElementById("maintAllowedInp").value
+                .split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+            if (on && !icazeli.length) return alert("Ən azı 1 icazəli ID yaz!");
+            await set(ref(rtdb, "sistem/texniki"), { aktiv: on, icazeli, vaxt: Date.now() });
+            alert(on ? "🛠️ Texniki işlər rejimi açıldı!" : "✅ Oyun hamıya açıldı!");
+        };
+
+        init();
+    </script>
+</body>
+</html>

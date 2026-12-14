@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <script src="js/core/qoruma.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0b0b12">
+    <link rel="icon" type="image/jpeg" href="icons/icon-192.jpg">
+    <link rel="apple-touch-icon" href="icons/icon-192.jpg">
+    <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+    <title>Butulka Baku - Giriş</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Roboto', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        :root { --w: min(92vw, 440px); --u: calc(var(--w) / 990); --gold:#f1d28a; }
+        body { background: #08080d url(images/index/page-bg.jpg) top center / 100% auto repeat-y; color: #fff; min-height: 100vh; display: flex; flex-direction: column; align-items: center; overflow-x: hidden; padding-bottom: 40px; }
+        .lang-bar { position: relative; width: 100%; padding: 18px 16px; background: linear-gradient(180deg,#15151d,#0f0f16); border-bottom: 1px solid rgba(255,255,255,.07); z-index: 20; }
+        .lang-pill { display: inline-flex; align-items: center; gap: 10px; height: clamp(36px, 8.4vw, 46px); padding: 0 20px; background: linear-gradient(180deg,#3a2c1c,#241b11); border: 2px solid #b9893f; border-radius: 999px; color: var(--gold); font-size: 16px; font-weight: 700; cursor: pointer; box-shadow: 0 0 14px rgba(246,227,161,.3), inset 0 0 0 2px rgba(0,0,0,.35); }
+        .lang-pill img { height: 22px; }
+        .lang-menu { display: none; position: absolute; left: 16px; top: 74px; background: #11111a; border: 1.5px solid #a67a35; border-radius: 18px; padding: 6px; min-width: 190px; box-shadow: 0 10px 30px rgba(0,0,0,.7); }
+        .lang-menu.open { display: block; }
+        .lang-btn { display: block; width: 100%; text-align: left; background: transparent; border: none; color: var(--gold); padding: 11px 14px; border-radius: 12px; cursor: pointer; font-size: 16px; font-weight: 600; }
+        .lang-btn.active { background: rgba(217,174,92,.2); }
+
+        .card { position: relative; width: var(--w); margin-top: calc(var(--u) * 320); min-height: calc(var(--u) * 1347); }
+        .inner-bg { position: absolute; left: calc(var(--u)*62); right: calc(var(--u)*62); top: calc(var(--u)*60); bottom: calc(var(--u)*60); border-radius: calc(var(--u)*32); background: #0b0b11 url(images/index/inner-marble.jpg) 0 0 / 100% 100% no-repeat; z-index: 1; }
+        .frame-img { position: absolute; inset: 0; z-index: 2; pointer-events: none; border: solid transparent; border-width: calc(var(--u)*200); border-image: url(images/index/frame.png) 200 / calc(var(--u)*200) stretch; }
+        .heart { position: absolute; left: calc(var(--u)*350); top: calc(var(--u)*-198); width: calc(var(--u)*295); z-index: 6; pointer-events: none; }
+        .gem { position: absolute; top: 43.9%; width: calc(var(--u)*67); z-index: 6; pointer-events: none; }
+        .gl { left: 0; } .gr { right: 0; }
+        .content { position: relative; z-index: 4; padding: 0 calc(var(--u)*95) calc(var(--u)*100); }
+        .logo-box { text-align: center; height: calc(var(--u)*414); padding-top: calc(var(--u)*120); }
+        .logo-title { font-size: calc(var(--u)*84); line-height: calc(var(--u)*104); font-weight: 800; font-style: italic; background: linear-gradient(180deg,#ffe9ef,#efa9bf); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 calc(var(--u)*14) rgba(255,120,160,.55)); }
+        .subtitle { font-size: calc(var(--u)*38); line-height: calc(var(--u)*52); margin-top: calc(var(--u)*12); color: #f4f4f4; text-shadow: 0 1px 3px #000; }
+        .tabs { display: flex; height: calc(var(--u)*133); background: url(images/index/tabs-login.png) 0 0 / 100% 100% no-repeat; }
+        .tabs.reg { background-image: url(images/index/tabs-register.png); }
+        .tab { flex: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--gold); font-weight: 700; font-size: calc(var(--u)*46); text-shadow: 0 1px 3px #000; }
+        .form-group { margin-top: calc(var(--u)*60); }
+        .form-section .form-group:first-child { margin-top: calc(var(--u)*40); }
+        .form-group label { display: block; height: calc(var(--u)*40); line-height: calc(var(--u)*40); margin-bottom: calc(var(--u)*25); font-size: calc(var(--u)*38); font-weight: 700; color: #f4b4c8; }
+        .form-group input { width: 100%; height: calc(var(--u)*135); padding: 0 calc(var(--u)*55); background: rgba(0,0,0,.72); border: calc(var(--u)*3) solid #3d3122; border-radius: calc(var(--u)*46); color: #fff; font-size: calc(var(--u)*46); outline: none; }
+        .form-group input::placeholder { color: #8d8d93; }
+        .form-group input:focus { border-color: #d9ae5c; box-shadow: 0 0 12px rgba(217,174,92,.35); }
+        .gender-grid { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u)*30); }
+        .gender-btn { height: calc(var(--u)*135); border-radius: calc(var(--u)*46); background: rgba(0,0,0,.72); border: calc(var(--u)*3) solid #3d3122; color: var(--gold); font-size: calc(var(--u)*42); font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .gender-btn.active-boy { border-color: #38bdf8; background: rgba(56,189,248,.18); color: #7dd3fc; box-shadow: 0 0 14px rgba(56,189,248,.35); }
+        .gender-btn.active-girl { border-color: #f472b6; background: rgba(244,114,182,.18); color: #f9a8d4; box-shadow: 0 0 14px rgba(244,114,182,.35); }
+        .btn { display: block; width: 100%; height: calc(var(--u)*160); margin-top: calc(var(--u)*40); border: 0; background: url(images/index/btn-login.png) 0 0 / 100% 100% no-repeat; color: var(--gold); font-size: calc(var(--u)*62); font-weight: 800; text-shadow: 0 2px 3px rgba(60,30,0,.6); cursor: pointer; }
+        .btn:active { filter: brightness(.95); }
+        .btn:disabled { opacity: .6; cursor: not-allowed; }
+        .form-section { display: none; }
+        .form-section.active { display: block; }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.88); backdrop-filter: blur(8px); justify-content: center; align-items: center; z-index: 1000; }
+        .modal-content { background: #10101a; padding: 35px 30px; border-radius: 30px; text-align: center; max-width: 340px; width: 90%; border: 3px solid #d9ae5c; }
+        .modal-content .btn { height: 60px; font-size: 22px; }
+    </style>
+</head>
+<body>
+
+    <div class="lang-bar">
+        <button id="langPill" class="lang-pill" onclick="document.getElementById('langMenu').classList.toggle('open')"><img src="images/index/crown-icon.png" alt=""><span id="langName">Azerbaycanca</span></button>
+        <div id="langMenu" class="lang-menu">
+            <button class="lang-btn active" data-name="Azerbaycanca" onclick="setLanguage('az', this)">🇦🇿 Azərbaycanca</button>
+            <button class="lang-btn" data-name="Русский" onclick="setLanguage('ru', this)">🇷🇺 Русский</button>
+            <button class="lang-btn" data-name="English" onclick="setLanguage('en', this)">🇬🇧 English</button>
+            <button class="lang-btn" data-name="ქართული" onclick="setLanguage('ka', this)">🇬🇪 ქართული</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="inner-bg"></div>
+        <div class="frame-img"></div>
+        <img class="heart" src="images/index/heart-crown.png" alt="">
+        <img class="gem gl" src="images/index/gems-left.png" alt="">
+        <img class="gem gr" src="images/index/gems-right.png" alt="">
+
+        <div class="content">
+            <div class="logo-box">
+                <div class="logo-title">Butulka Baku</div>
+                <div id="subtitleText" class="subtitle">Hesabına daxil ol və oyuna davam et</div>
+            </div>
+
+            <div id="tabsBox" class="tabs">
+                <div id="tabLogin" class="tab active" onclick="switchTab('login')">Giriş</div>
+                <div id="tabRegister" class="tab" onclick="switchTab('register')">Qeydiyyat</div>
+            </div>
+
+            <div id="loginForm" class="form-section active">
+                <div class="form-group">
+                    <label id="lblUserInput">İstifadəçi adı və ya ID</label>
+                    <input type="text" id="loginUser" placeholder="İstifadəçi adı və ya ID">
+                </div>
+                <div class="form-group">
+                    <label id="lblPassword">Şifrə</label>
+                    <input type="password" id="loginPass" placeholder="••••••••">
+                </div>
+                <button id="btnLogin" class="btn" onclick="loginUser()">Daxil ol</button>
+            </div>
+
+            <div id="registerForm" class="form-section">
+                <div class="form-group">
+                    <label id="lblRegUser">İstifadəçi adı</label>
+                    <input type="text" id="regUser" placeholder="İstifadəçi adı seç">
+                </div>
+                <div class="form-group">
+                    <label id="lblRegPass">Şifrə (ən azı 6 simvol)</label>
+                    <input type="password" id="regPass" placeholder="••••••••">
+                </div>
+                <div class="form-group">
+                    <label id="lblRegGender">Cinsini seç</label>
+                    <div class="gender-grid">
+                        <button type="button" id="btnGenderBoy" class="gender-btn active-boy" onclick="selectRegGender('Kişi')"><span>♂️</span> <span id="txtBoy">Oğlan</span></button>
+                        <button type="button" id="btnGenderGirl" class="gender-btn" onclick="selectRegGender('Qadın')"><span>♀️</span> <span id="txtGirl">Qız</span></button>
+                    </div>
+                </div>
+                <button id="btnRegister" class="btn" onclick="registerUser()">Hesab yarat</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="successModal" class="modal">
+        <div class="modal-content">
+            <h3 id="modalTitle" style="color:#f6e3a1; margin-bottom:15px; font-size: 22px;">Uğurlu Qeydiyyat!</h3>
+            <p id="modalDesc" style="color:#ddd; margin-bottom:10px;">Sizin unikal ID nömrəniz:</p>
+            <h2 id="newIdText" style="color:#fff; margin-bottom:25px; font-size: 36px; text-shadow: 0 0 10px #d9ae5c;">00000</h2>
+            <button id="modalBtn" class="btn" onclick="goToProfile()">Davam et</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+          apiKey: "AIzaSyAANVVrJKhZyaCErn8YFNVTUPF70A9xlmQ",
+          authDomain: "butulka-baku-istifadeci-bazasi.firebaseapp.com",
+          projectId: "butulka-baku-istifadeci-bazasi",
+          storageBucket: "butulka-baku-istifadeci-bazasi.firebasestorage.app",
+          messagingSenderId: "52438073026",
+          appId: "1:52438073026:web:1c4a0a8d1fc1ce5f78455b"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        if (localStorage.getItem("currentUser")) {
+            window.location.href = "profil.html";
+        }
+
+        let selectedRegGender = "Kişi";
+
+        window.selectRegGender = function(gender) {
+            selectedRegGender = gender;
+            document.getElementById("btnGenderBoy").classList.toggle("active-boy", gender === "Kişi");
+            document.getElementById("btnGenderGirl").classList.toggle("active-girl", gender === "Qadın");
+        };
+
+        const translations = {
+            az: { subtitle: "Hesabına daxil ol və oyuna davam et", loginTab: "Giriş", regTab: "Qeydiyyat", lblUser: "İstifadəçi adı və ya ID", lblPass: "Şifrə", btnLogin: "Daxil ol", lblRegUser: "İstifadəçi adı", lblRegPass: "Şifrə (ən azı 6 simvol)", lblRegGender: "Cinsini seç", boy: "Oğlan", girl: "Qız", btnReg: "Hesab yarat", modalTitle: "Uğurlu Qeydiyyat!", modalDesc: "Sizin unikal ID nömrəniz:", modalBtn: "Davam et" },
+            ru: { subtitle: "Войдите в аккаунт и продолжайте игру", loginTab: "Вход", regTab: "Регистрация", lblUser: "Имя пользователя или ID", lblPass: "Пароль", btnLogin: "Войти", lblRegUser: "Имя пользователя", lblRegPass: "Пароль (мин. 6 символов)", lblRegGender: "Выберите пол", boy: "Парень", girl: "Девушка", btnReg: "Создать аккаунт", modalTitle: "Успешная регистрация!", modalDesc: "Ваш уникальный ID номер:", modalBtn: "Продолжить" },
+            en: { subtitle: "Login to your account and continue playing", loginTab: "Login", regTab: "Register", lblUser: "Username or ID", lblPass: "Password", btnLogin: "Sign In", lblRegUser: "Username", lblRegPass: "Password (min 6 chars)", lblRegGender: "Select gender", boy: "Boy", girl: "Girl", btnReg: "Create Account", modalTitle: "Successful Registration!", modalDesc: "Your unique ID number:", modalBtn: "Continue" },
+            ka: { subtitle: "შედით ანგარიშზე და გააგრძელეთ თამაში", loginTab: "შესვლა", regTab: "რეგისტრაცია", lblUser: "მომხმარებელი ან ID", lblPass: "პაროლი", btnLogin: "შესვლა", lblRegUser: "მომხმარებლის სახელი", lblRegPass: "პაროლი (მინ. 6 სიმბოლო)", lblRegGender: "აირჩიეთ სქესი", boy: "ბიჭი", girl: "გოგო", btnReg: "ანგარიშის შექმნა", modalTitle: "წარმატებული რეგისტრაცია!", modalDesc: "თქვენი უნიკალური ID ნომერი:", modalBtn: "გაგრძელება" }
+        };
+
+        window.setLanguage = function(lang, btn) {
+            document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('langName').innerText = btn.dataset.name;
+            document.getElementById('langMenu').classList.remove('open');
+            const t = translations[lang];
+            const set = (id, v) => document.getElementById(id).innerText = v;
+            set('subtitleText', t.subtitle); set('tabLogin', t.loginTab); set('tabRegister', t.regTab);
+            set('lblUserInput', t.lblUser); set('lblPassword', t.lblPass); set('btnLogin', t.btnLogin);
+            set('lblRegUser', t.lblRegUser); set('lblRegPass', t.lblRegPass); set('lblRegGender', t.lblRegGender);
+            set('txtBoy', t.boy); set('txtGirl', t.girl); set('btnRegister', t.btnReg);
+            set('modalTitle', t.modalTitle); set('modalDesc', t.modalDesc); set('modalBtn', t.modalBtn);
+        };
+
+        window.switchTab = function(tab) {
+            document.getElementById('tabsBox').classList.toggle('reg', tab !== 'login');
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.form-section').forEach(f => f.classList.remove('active'));
+            if (tab === 'login') {
+                document.getElementById('tabLogin').classList.add('active');
+                document.getElementById('loginForm').classList.add('active');
+            } else {
+                document.getElementById('tabRegister').classList.add('active');
+                document.getElementById('registerForm').classList.add('active');
+            }
+        };
+
+        window.registerUser = async function() {
+            const username = document.getElementById('regUser').value.trim();
+            const password = document.getElementById('regPass').value;
+            const btn = document.getElementById('btnRegister');
+
+            if (!username || password.length < 6) {
+                alert("Zəhmət olmasa adı daxil edin və şifrə ən az 6 simvol olsun!");
+                return;
+            }
+
+            btn.disabled = true;
+            try {
+                const nameCheck = await getDocs(query(collection(db, "users"), where("username", "==", username)));
+                if (!nameCheck.empty) {
+                    alert("Bu istifadəçi adı artıq mövcuddur!");
+                    btn.disabled = false;
+                    return;
+                }
+
+                const uniqueId = Math.floor(10000 + Math.random() * 90000);
+                const newUserObj = {
+                    username, password, id: uniqueId,
+                    jetons: 0, hearts: 0, views: 0,
+                    viewers: [], friends: [], friendRequests: [],
+                    status: "", avatar: "", country: "", city: "", age: 18,
+                    gender: selectedRegGender,
+                    vip: false, vipUntil: 0, sessionVersion: 1,
+                    createdAt: Date.now()
+                };
+
+                const docRef = await addDoc(collection(db, "users"), newUserObj);
+                localStorage.setItem("currentUser", JSON.stringify({
+                    docId: docRef.id, id: uniqueId, username,
+                    gender: selectedRegGender, sessionVersion: 1
+                }));
+
+                document.getElementById('newIdText').innerText = uniqueId;
+                document.getElementById('successModal').style.display = 'flex';
+            } catch (e) {
+                alert("Xəta baş verdi: " + e.message);
+                btn.disabled = false;
+            }
+        };
+
+        window.loginUser = async function() {
+            const userInput = document.getElementById('loginUser').value.trim();
+            const passwordInput = document.getElementById('loginPass').value;
+            const btn = document.getElementById('btnLogin');
+
+            if (!userInput || !passwordInput) {
+                alert("Xanaları doldurun!");
+                return;
+            }
+
+            btn.disabled = true;
+            try {
+                const qLower = userInput.toLowerCase();
+                const allSnap = await getDocs(collection(db, "users"));
+                let matchedDoc = null;
+
+                allSnap.forEach((docSnap) => {
+                    if (matchedDoc) return;
+                    const data = docSnap.data();
+                    const uname = String(data.username || "").trim().toLowerCase();
+                    const uid = String(data.id ?? "").trim().toLowerCase();
+                    const ucustom = String(data.customId ?? "").trim().toLowerCase();
+                    const matches = uname === qLower || uid === qLower || (ucustom && ucustom === qLower);
+                    if (matches && String(data.password ?? "") === passwordInput) {
+                        matchedDoc = { docId: docSnap.id, data };
+                    }
+                });
+
+                if (matchedDoc) {
+                    const { docId, data } = matchedDoc;
+                    if (data.banned) {
+                        alert("Hesabınız bloklanıb!");
+                        btn.disabled = false;
+                        return;
+                    }
+                    localStorage.setItem("currentUser", JSON.stringify({
+                        docId, id: data.id, username: data.username,
+                        sessionVersion: data.sessionVersion || 1
+                    }));
+                    window.location.href = "profil.html";
+                } else {
+                    alert("İstifadəçi adı/ID və ya şifrə yanlışdır!");
+                    btn.disabled = false;
+                }
+            } catch (e) {
+                alert("Giriş xətası: " + e.message);
+                btn.disabled = false;
+            }
+        };
+
+        window.goToProfile = function() {
+            window.location.href = "profil.html";
+        };
+    </script>
+</body>
+</html>
