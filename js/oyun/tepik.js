@@ -386,7 +386,7 @@
         '<div class="tepik-esas">' +
           '<div class="tepik-foto">' +
             '<img class="tepik-avatar" alt="">' +
-            '<img class="tepik-nishan" src="' + S + 'tepik_icon_sari.png" alt="">' +
+            '<img class="tepik-nishan" src="' + S + 'tepik_icon_sari.webp" alt="">' +
           '</div>' +
           '<div class="tepik-metn"><span class="tepik-ad"></span>' +
             'oyunçusuna təpik vurulsun ki, <b>' + CONFIG.gozleSaniye + '</b> saniyə sonra masanı tərk etsin və ' +
@@ -395,7 +395,7 @@
         '</div>' +
         '<div class="tepik-xeberdarliq">XƏBƏRDARLIQ! Kimsə oyunçunu xilas edərsə, təpiklə kənarlaşdırmaq mümkün olmayacaq</div>' +
         '<div class="tepik-zolaq">' +
-          '<img src="' + S + 'tepik_icon_sari.png" alt="">' +
+          '<img src="' + S + 'tepik_icon_sari.webp" alt="">' +
           '<div class="tepik-bar"><i></i></div>' +
           '<div class="tepik-tik">&#10003;</div>' +
         '</div>' +
