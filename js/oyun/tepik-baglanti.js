@@ -243,7 +243,7 @@ if (T) {
     } else {
       im.style.cssText = "width:7.5vw;height:auto;display:block";
       im.onerror = () => { b.innerHTML = b.__orig; };
-      im.src = P + "tepik_icon_sari.webp";
+      im.src = P + "tepik_icon.webp";
     }
     b.innerHTML = "";
     b.appendChild(im);
