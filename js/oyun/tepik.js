@@ -13,8 +13,8 @@
     xilasGosterSaniye: 2,           // qalxan kartda neçə saniyə görünsün
     yaziSaniye: 3,                  // ekranda çıxan qısa yazı neçə saniyə qalsın
     sekilYolu: 'images/tepik-vur/',
-    belgeTepikSekil: 'tepik_icon_ag.png',   // kartdakı çəkmə ikonu (ağ)
-    belgeQalxanSekil: 'qalxan.png',         // kartdakı qalxan ikonu
+    belgeTepikSekil: 'tepik_icon_ag.webp',   // kartdakı çəkmə ikonu (ağ)
+    belgeQalxanSekil: 'qalxan.webp',         // kartdakı qalxan ikonu
     /* masadakı oyunçu kartları: element + uid necə tapılsın */
     kartSelektoru: '[data-uid]',
     kartUid: function (e) { return e.getAttribute('data-uid'); },
