@@ -105,16 +105,34 @@ function _pencereHesabla() {
 }
 
 /* -------------------- Səs -------------------- */
+// Eyni anda çalan səslərin sayına limit qoyulub və eyni səs çox sıx təkrarlanmır.
 const sesKes = {};
+const SES_MAKS = 6;
+const SES_ARALIQ_MS = 70;
+const aktivSesler = new Set();
+const sonSesVaxt = {};
+
 function sesCal(src, gecikmeMs = 0) {
   if (!src) return;
   setTimeout(() => {
     try {
+      const n = performance.now();
+      if (n - (sonSesVaxt[src] || 0) < SES_ARALIQ_MS) return;
+      sonSesVaxt[src] = n;
+      if (aktivSesler.size >= SES_MAKS) {
+        const kohne = aktivSesler.values().next().value;
+        try { kohne.pause(); } catch (e) {}
+        aktivSesler.delete(kohne);
+      }
       const a = sesKes[src] || (sesKes[src] = new Audio(src));
       const c = a.cloneNode();
       c.volume = 1;
+      aktivSesler.add(c);
+      const bitdi = () => aktivSesler.delete(c);
+      c.addEventListener('ended', bitdi);
+      c.addEventListener('error', bitdi);
       const p = c.play();
-      if (p && p.catch) p.catch(() => {});
+      if (p && p.catch) p.catch(bitdi);
     } catch (e) { /* səs oynanmadısa animasiya davam edir */ }
   }, Math.max(0, gecikmeMs));
 }
@@ -186,7 +204,9 @@ const fotoOf = (el) => {
   return el.querySelector('.foto') || el;
 };
 
-function gorunur(el) {
+// Əsl hesablama. Nəticə aşağıdakı gorunur() funksiyasında qısa müddətə keşlənir,
+// çünki çoxlu hədiyyə eyni anda uçanda hər kadrda getComputedStyle çağırmaq brauzeri yorur.
+function _gorunurHesabla(el) {
   if (!el || el.isConnected === false) return false;
   const r = el.getBoundingClientRect();
   if (r.width < 4 || r.height < 4) return false;
@@ -198,6 +218,17 @@ function gorunur(el) {
     p = p.parentElement;
   }
   return true;
+}
+
+const _gorKesh = new WeakMap();
+function gorunur(el) {
+  if (!el) return false;
+  const n = performance.now();
+  const c = _gorKesh.get(el);
+  if (c && n - c.t < 100) return c.v;
+  const v = _gorunurHesabla(el);
+  _gorKesh.set(el, { t: n, v });
+  return v;
 }
 
 function sekilUrl(el) {
@@ -306,42 +337,99 @@ async function userDocTap(uid) {
   return netice;
 }
 
-let urekNovbe = Promise.resolve();
+/* ---- Toplu ürək əməliyyatı ----
+ * Hər hədiyyə üçün ayrıca Firestore transaction açmaq əvəzinə, qısa müddətdə (UREK_TOPLU_MS)
+ * gələn bütün atışlar bir transaction-da birləşdirilir. Beləcə ard-arda atanda balans
+ * gecikmədən azalır, Firestore-a da çox az sorğu gedir.
+ */
+let urekBekleyen = [];
+let urekTimer = 0;
+let urekIsleyir = false;
+const UREK_TOPLU_MS = 250;
 
 function urekEmeliyyat(gonderenUid, alanUid, cixan, gelen) {
   if (!cixan && !gelen) return Promise.resolve(true);
   if (!gonderenUid) { toast('İstifadəçi tapılmadı'); return Promise.resolve(false); }
+  return new Promise((resolve) => {
+    urekBekleyen.push({
+      gonderenUid: String(gonderenUid),
+      alanUid: String(alanUid),
+      cixan: cixan || 0,
+      gelen: gelen || 0,
+      resolve,
+      ok: false
+    });
+    if (!urekTimer && !urekIsleyir) urekTimer = setTimeout(urekBosalt, UREK_TOPLU_MS);
+  });
+}
 
-  const is = async () => {
-    const sRef = await userDocTap(gonderenUid);
-    const aRef = gelen > 0 ? await userDocTap(alanUid) : null;
-    const ozune = !!aRef && sRef.id === aRef.id;
-
-    try {
-      await fsTransaction(fsdb, async (tx) => {
-        const sSnap = await tx.get(sRef);
-        if (!sSnap.exists()) throw new Error('GONDEREN_YOX');
-        const balans = Number((sSnap.data() || {}).hearts) || 0;
-        if (balans < cixan) throw new Error('YETERSIZ');
-
-        if (ozune) {
-          tx.update(sRef, { hearts: increment((gelen || 0) - cixan) });
-          return;
-        }
-        tx.update(sRef, { hearts: increment(-cixan) });
-        if (aRef && gelen > 0) tx.update(aRef, { hearts: increment(gelen) });
+async function urekBosalt() {
+  urekTimer = 0;
+  if (urekIsleyir) return;
+  urekIsleyir = true;
+  try {
+    while (urekBekleyen.length) {
+      const paket = urekBekleyen;
+      urekBekleyen = [];
+      const gruplar = new Map();
+      paket.forEach((e) => {
+        if (!gruplar.has(e.gonderenUid)) gruplar.set(e.gonderenUid, []);
+        gruplar.get(e.gonderenUid).push(e);
       });
-      return true;
-    } catch (e) {
-      if (e && e.message === 'YETERSIZ') toast('Kifayət qədər ürəyiniz yoxdur');
-      else toast('Göndərilmədi: ' + ((e && (e.code || e.message)) || 'xəta'));
-      return false;
+      for (const [gUid, list] of gruplar) {
+        await urekQrupGonder(gUid, list);
+      }
     }
-  };
+  } finally {
+    urekIsleyir = false;
+  }
+}
 
-  const netice = urekNovbe.then(is, is);
-  urekNovbe = netice.catch(() => false);
-  return netice;
+async function urekQrupGonder(gUid, list) {
+  try {
+    const sRef = await userDocTap(gUid);
+    const aRefler = new Map();
+    for (const e of list) {
+      if (e.gelen > 0 && !aRefler.has(e.alanUid)) {
+        aRefler.set(e.alanUid, await userDocTap(e.alanUid));
+      }
+    }
+
+    await fsTransaction(fsdb, async (tx) => {
+      const sSnap = await tx.get(sRef);
+      if (!sSnap.exists()) throw new Error('GONDEREN_YOX');
+      let qalanUrek = Number((sSnap.data() || {}).hearts) || 0;
+      let sCixan = 0;
+      const alinan = new Map();
+
+      list.forEach((e) => {
+        e.ok = false;
+        if (qalanUrek < e.cixan) return;
+        qalanUrek -= e.cixan;
+        sCixan += e.cixan;
+        e.ok = true;
+        if (e.gelen > 0) {
+          const aRef = aRefler.get(e.alanUid);
+          const c = alinan.get(aRef.path) || { ref: aRef, say: 0 };
+          c.say += e.gelen;
+          alinan.set(aRef.path, c);
+        }
+      });
+
+      let sFerq = -sCixan;
+      alinan.forEach((c) => {
+        if (c.ref.path === sRef.path) sFerq += c.say;
+        else tx.update(c.ref, { hearts: increment(c.say) });
+      });
+      if (sFerq !== 0) tx.update(sRef, { hearts: increment(sFerq) });
+    });
+
+    if (list.some((e) => !e.ok)) toast('Kifayət qədər ürəyiniz yoxdur');
+    list.forEach((e) => e.resolve(!!e.ok));
+  } catch (err) {
+    toast('Göndərilmədi: ' + ((err && (err.code || err.message)) || 'xəta'));
+    list.forEach((e) => e.resolve(false));
+  }
 }
 
 /* ==================== ZONA 1: BAŞ ÜSTÜ (Tac, Papaq, Bantik və s.) ==================== */
@@ -595,6 +683,10 @@ const SekilUstu = (() => {
   const SOLMA_GECIKME_MS = 12000;
   const QONMA_CEHD = 20;
   const QONMA_ARALIQ_MS = 250;
+
+  // Eyni anda ekranda uça bilən hədiyyə sayına limit (donmanın qarşısını alır)
+  const MAKS_UCAN = 16;
+  let ucanSay = 0;
 
   /* ---- Bibər alov zərrəcikləri (canvas qatı) ---- */
   let alovCanvas = null, alovCtx = null, alovDpr = 1, alovRaf = 0, alovSon = 0;
@@ -898,6 +990,11 @@ const SekilUstu = (() => {
     const ucusUstu = cfg.ucusUstu || 2;
     const baslangicMs = (opts.baslangic || 0) * 1000;
 
+    // Çox sayda hədiyyə eyni anda uçanda yeni uçuş animasiyası buraxılır (donmanın qarşısını alır)
+    if (!opts.oturmus && ucanSay >= MAKS_UCAN) {
+      return { rx, ry, aci: sonAci, sekil: sec.idx };
+    }
+
     const gElAnlik = avatarTap(kimdenUid);
     const sabitBaslangic = (gElAnlik && gorunur(gElAnlik))
       ? merkez(gElAnlik)
@@ -995,6 +1092,7 @@ const SekilUstu = (() => {
         }
         if (herHansiPencereAciqdirmi()) ucan.style.visibility = 'hidden';
         document.body.appendChild(ucan);
+        ucanSay++;
 
         if (!opts.sessiz) {
           const sesAt  = tip === 'opus' ? 480 : (tip === 'firlanan' ? 280 : 0);
@@ -1010,7 +1108,7 @@ const SekilUstu = (() => {
         let sonAlovMs = 0;
 
         const kadr = (ts) => {
-          if (!ucan.isConnected) return;
+          if (!ucan.isConnected) { ucanSay--; return; }
           if (t0 === null) t0 = ts - baslangicMs;
           const ms = ts - t0;
           const tau = clamp(ms / ucusMs, 0, 1);
@@ -1065,6 +1163,7 @@ const SekilUstu = (() => {
 
           const solurmu = !!ucan.__solacaq;
           sil(ucan);
+          ucanSay--;
           qon(solurmu, sonHr);
         };
         requestAnimationFrame(kadr);
