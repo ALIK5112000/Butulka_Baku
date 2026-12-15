@@ -31,6 +31,25 @@ const KESH_KEY = "butulka_klip_kesh_v1";
 const KLIP_QIYMETI = 9;
 const KLIP_MAKS_SANIYE = 720;
 
+// ===== Tab ikonları (kod içindədir, ayrıca şəkil faylı lazım deyil) =====
+// Aktiv olmayan tabın ikonu CSS ilə solğun boz görünür.
+const IKONLAR = {
+  popular:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="kpAlov" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb300"/><stop offset="1" stop-color="#ff5722"/></linearGradient></defs><path fill="url(#kpAlov)" d="M13 1.8c.4 3-1.2 4.9-2.9 6.9C8.4 10.7 6.5 12.8 6.5 15.8c0 3.6 2.6 6.2 5.8 6.2s5.7-2.6 5.7-6c0-2.4-1.2-4.5-2.5-6-.2 1.5-.8 2.5-1.8 3.1.5-4-.1-8.6-1.2-11.3z"/><path fill="#ffd54f" d="M12.3 22c-1.9 0-3.2-1.5-3.2-3.4 0-1.6.9-2.6 1.8-3.7.5-.6 1-1.3 1.2-2.2 1.5 1.3 3.4 3.2 3.4 5.7 0 2-1.3 3.6-3.2 3.6z"/></svg>',
+  favorites:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffc107" stroke="#ffb300" stroke-width="1" stroke-linejoin="round" d="M12 2.6l2.9 6 6.5.9-4.8 4.6 1.2 6.5L12 17.4l-5.8 3.2 1.2-6.5-4.8-4.6 6.5-.9z"/></svg>',
+  history:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#fff" stroke="#5b9bd5" stroke-width="2.2"/><path d="M12 6.6V12l3.6 2.2" fill="none" stroke="#5b9bd5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  search:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.6" fill="#cfeefc" stroke="#7a9bb5" stroke-width="2"/><path d="M6.8 8.2a4 4 0 0 1 3-1.9" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M15 15l6 6" stroke="#b5702f" stroke-width="3.4" stroke-linecap="round"/></svg>'
+};
+const IKON_AXTAR =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="#6b6b6b" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
+const IKON_BAGLA =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="#8bc34a" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
+const IKON_ULDUZ =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.9-4.7 4.5 1.2 6.4L12 17.4l-5.7 3.1 1.2-6.4L2.8 9.6l6.4-.9z"/></svg>';
+
 function keshOxu() {
   try {
     return JSON.parse(localStorage.getItem(KESH_KEY) || "{}") || {};
@@ -45,11 +64,13 @@ function keshYaz(data) {
   } catch {}
 }
 
-// ===== Tarixçənin buludda saxlanması =====
-// Dinlədiyin kliplər Firebase-də də saxlanır, ona görə brauzer yaddaşı silinsə,
-// başqa cihazdan girsən və ya oyuna yenidən daxil olsan belə itmir.
+// ===== Tarixçənin və sevimlilərin buludda saxlanması =====
+// Dinlədiyin kliplər və ulduzladıqların Firebase-də də saxlanır, ona görə brauzer yaddaşı silinsə,
+// başqa cihazdan / başqa brauzerdən girsən və ya oyuna yenidən daxil olsan belə itmir.
 const TARIX_MAKS = 20;
-let buludHal = null; // null = hələ yoxlanmayıb, false = əlçatmazdır
+const SEVIMLI_MAKS = 200;
+let buludHal = null; // null = hələ hazır deyil
+let favSayac = 0; // ulduz dəyişdikcə artır (sinxron zamanı yarışın qarşısı)
 
 function klipTemiz(k) {
   return {
@@ -61,7 +82,7 @@ function klipTemiz(k) {
 }
 
 // Siyahıları birləşdirir (ilk siyahı öndə), təkrarları atır
-function tarixBirlesdir(...siyahilar) {
+function siyahiBirlesdir(maks, ...siyahilar) {
   const gorulen = new Set();
   const son = [];
   siyahilar.forEach((s) => {
@@ -71,11 +92,15 @@ function tarixBirlesdir(...siyahilar) {
       son.push(klipTemiz(k));
     });
   });
-  return son.slice(0, TARIX_MAKS);
+  return son.slice(0, maks);
+}
+
+function tarixBirlesdir(...siyahilar) {
+  return siyahiBirlesdir(TARIX_MAKS, ...siyahilar);
 }
 
 async function buludHazirla() {
-  if (buludHal !== null) return buludHal;
+  if (buludHal) return buludHal;
   try {
     const [fb, yard, db] = await Promise.all([
       import("../core/firebase.js"),
@@ -83,20 +108,21 @@ async function buludHazirla() {
       import("https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js")
     ]);
     const cari = yard.cariOyuncu();
-    buludHal =
-      cari && cari.docId ? { rtdb: fb.rtdb, db, yol: `klipTarixce/${cari.docId}` } : false;
+    // Oyunçu hələ hazır deyilsə nəticə yadda saxlanmır, növbəti dəfə yenidən yoxlanır
+    if (!cari || !cari.docId) return false;
+    buludHal = { rtdb: fb.rtdb, db, id: cari.docId };
+    return buludHal;
   } catch (err) {
     console.warn("Klip tarixçəsi buluda qoşulmadı:", err);
-    buludHal = false;
+    return false;
   }
-  return buludHal;
 }
 
 async function tarixBuluddanOxu() {
   const b = await buludHazirla();
   if (!b) return null;
   try {
-    const snap = await b.db.get(b.db.ref(b.rtdb, b.yol));
+    const snap = await b.db.get(b.db.ref(b.rtdb, `klipTarixce/${b.id}`));
     const v = snap.val();
     return Array.isArray(v) ? v : v ? Object.values(v) : [];
   } catch (err) {
@@ -109,16 +135,16 @@ async function tarixBuludaYaz(list) {
   const b = await buludHazirla();
   if (!b) return;
   try {
-    await b.db.set(b.db.ref(b.rtdb, b.yol), list.map(klipTemiz));
+    await b.db.set(b.db.ref(b.rtdb, `klipTarixce/${b.id}`), list.map(klipTemiz));
   } catch (err) {
     console.warn("Klip tarixçəsi yazılmadı:", err);
   }
 }
 
-// Lokal və bulud tarixçəni birləşdirir. Lokal siyahı dəyişibsə true qaytarır.
+// Lokal və bulud tarixçəni birləşdirir. Lokal siyahı dəyişibsə true, buluda çatmaq olmursa null qaytarır.
 async function tarixiSinxronla() {
   const bulud = await tarixBuluddanOxu();
-  if (bulud === null) return false;
+  if (bulud === null) return null;
 
   const kesh = keshOxu();
   const evvel = (Array.isArray(kesh.history) ? kesh.history : []).map((x) => x.id).join(",");
@@ -132,6 +158,107 @@ async function tarixiSinxronla() {
   if (buludIds !== yeniIds) tarixBuludaYaz(birlesmis);
 
   return evvel !== yeniIds;
+}
+
+// ----- Sevimlilər (ulduzlananlar): buludda klipSevimli/<oyunçu id> -----
+async function sevimliBuluddanOxu() {
+  const b = await buludHazirla();
+  if (!b) return null;
+  try {
+    const snap = await b.db.get(b.db.ref(b.rtdb, `klipSevimli/${b.id}`));
+    const v = snap.val();
+    if (v === null || v === undefined) return { movcud: false, list: [] };
+    const raw = v.list;
+    const list = (Array.isArray(raw) ? raw : raw ? Object.values(raw) : [])
+      .map(klipTemiz)
+      .filter((x) => x.id);
+    return { movcud: true, list };
+  } catch (err) {
+    console.warn("Sevimli kliplər oxunmadı:", err);
+    return null;
+  }
+}
+
+async function sevimliBuludaYaz(list) {
+  const b = await buludHazirla();
+  if (!b) return false;
+  try {
+    // t sahəsi boş siyahıda da qeydin mövcud olduğunu göstərir
+    await b.db.set(b.db.ref(b.rtdb, `klipSevimli/${b.id}`), {
+      t: Date.now(),
+      list: list.map(klipTemiz)
+    });
+    return true;
+  } catch (err) {
+    console.warn("Sevimli kliplər yazılmadı:", err);
+    return false;
+  }
+}
+
+// Bu cihazın sevimliləri ilə buluddakıları uyğunlaşdırır.
+// İlk dəfə: ikisi birləşdirilir. Sonra: bulud əsasdır (başqa cihazdakı dəyişiklik gəlir).
+// Dəyişiklik internetsiz qalıbsa (favKirli), lokal siyahı buluda göndərilir.
+async function sevimliSinxronla() {
+  const bulud = await sevimliBuluddanOxu();
+  if (bulud === null) return null;
+
+  const kesh = keshOxu();
+  const lokal = (Array.isArray(kesh.favorites) ? kesh.favorites : []).map(klipTemiz).filter((x) => x.id);
+  const evvel = lokal.map((x) => x.id).join(",");
+
+  let netice;
+  let yazmali = false;
+  if (!bulud.movcud) {
+    netice = lokal;
+    yazmali = lokal.length > 0 || !!kesh.favKirli;
+  } else if (!kesh.favBirlesdi) {
+    netice = siyahiBirlesdir(SEVIMLI_MAKS, bulud.list, lokal);
+    yazmali = true;
+  } else if (kesh.favKirli) {
+    netice = lokal;
+    yazmali = true;
+  } else {
+    netice = bulud.list;
+  }
+
+  const m = favSayac;
+  if (yazmali) {
+    const ok = await sevimliBuludaYaz(netice);
+    if (!ok) return null;
+  }
+  if (m !== favSayac) return false; // sinxron gedərkən istifadəçi ulduzu dəyişib
+
+  const k2 = keshOxu();
+  k2.favorites = netice;
+  k2.favBirlesdi = true;
+  delete k2.favKirli;
+  keshYaz(k2);
+
+  return evvel !== netice.map((x) => x.id).join(",");
+}
+
+function sevimliDeyis(klip) {
+  const kesh = keshOxu();
+  const favs = Array.isArray(kesh.favorites) ? kesh.favorites : [];
+  const movcuddur = favs.some((x) => x.id === klip.id);
+  kesh.favorites = movcuddur
+    ? favs.filter((x) => x.id !== klip.id)
+    : siyahiBirlesdir(SEVIMLI_MAKS, [klip], favs);
+  kesh.favKirli = true;
+  keshYaz(kesh);
+
+  const m = ++favSayac;
+  sevimliBuludaYaz(kesh.favorites).then((ok) => {
+    if (!ok || m !== favSayac) return;
+    const k = keshOxu();
+    delete k.favKirli;
+    keshYaz(k);
+  });
+}
+
+function sevimliMi(id) {
+  const kesh = keshOxu();
+  return Array.isArray(kesh.favorites) && kesh.favorites.some((x) => x.id === id);
 }
 
 function vaxtFormat(san) {
@@ -188,9 +315,18 @@ function cariQosanProfiliniTap() {
   };
 }
 
-async function fetchJsonQisa(url, ms = 3500) {
+// Qısa müddətli sorğu. disSignal gəlsə (başqa sorğu artıq qalib gəlibsə) dərhal dayandırılır.
+async function fetchJsonQisa(url, ms = 3500, disSignal = null) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
+  const dayan = () => controller.abort();
+  if (disSignal) {
+    if (disSignal.aborted) {
+      clearTimeout(timer);
+      return null;
+    }
+    disSignal.addEventListener("abort", dayan, { once: true });
+  }
   try {
     const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) return null;
@@ -199,7 +335,43 @@ async function fetchJsonQisa(url, ms = 3500) {
     return null;
   } finally {
     clearTimeout(timer);
+    if (disSignal) disSignal.removeEventListener("abort", dayan);
   }
+}
+
+// İşlərin hamısı eyni anda başlayır, nəticəsi boş olmayan ilk iş qalib gəlir, qalanları dayandırılır.
+// (Əvvəl instance-lar növbə ilə yoxlanırdı və bir neçəsi işləməyəndə 10+ saniyə gözləyirdi.)
+function ilkUgurlu(isler, ustSignal = null) {
+  return new Promise((resolve) => {
+    const ctrl = new AbortController();
+    let qalan = isler.length;
+    let bitdi = false;
+    if (!qalan) {
+      resolve([]);
+      return;
+    }
+    if (ustSignal) {
+      if (ustSignal.aborted) ctrl.abort();
+      else ustSignal.addEventListener("abort", () => ctrl.abort(), { once: true });
+    }
+    isler.forEach((is) => {
+      Promise.resolve()
+        .then(() => is(ctrl.signal))
+        .then((list) => {
+          if (bitdi) return;
+          if (Array.isArray(list) && list.length) {
+            bitdi = true;
+            ctrl.abort();
+            resolve(list);
+          } else if (--qalan === 0) {
+            resolve([]);
+          }
+        })
+        .catch(() => {
+          if (!bitdi && --qalan === 0) resolve([]);
+        });
+    });
+  });
 }
 
 function ytIdCixar(raw) {
@@ -212,12 +384,26 @@ function ytIdCixar(raw) {
   return m ? m[1] : "";
 }
 
-// Xam axtarış (heç bir ehtiyat siyahı qarışdırmır)
-async function youtubeAxtarXam(q) {
-  const apiKey = typeof window.YT_API_KEY === "string" ? window.YT_API_KEY.trim() : "";
-  const region = typeof window.YT_REGION === "string" && window.YT_REGION.trim() ? window.YT_REGION.trim() : "AZ";
+// YouTube API açarı: əvvəl window-dan, yoxdursa core/config.js-dən oxunur
+let ytAyarKesh = null;
+async function ytAyar() {
+  if (ytAyarKesh) return ytAyarKesh;
+  let key = typeof window.YT_API_KEY === "string" ? window.YT_API_KEY.trim() : "";
+  let region = typeof window.YT_REGION === "string" ? window.YT_REGION.trim() : "";
+  try {
+    const c = await import("../core/config.js");
+    if (!key && typeof c.YT_API_KEY === "string") key = c.YT_API_KEY.trim();
+    if (!region && typeof c.YT_REGION === "string") region = c.YT_REGION.trim();
+  } catch {}
+  ytAyarKesh = { key, region: region || "AZ" };
+  return ytAyarKesh;
+}
 
-  if (apiKey) {
+// Xam axtarış (heç bir ehtiyat siyahı qarışdırmır)
+async function youtubeAxtarXam(q, ustSignal = null) {
+  const { key, region } = await ytAyar();
+
+  if (key) {
     const u = new URL("https://www.googleapis.com/youtube/v3/search");
     u.searchParams.set("part", "snippet");
     u.searchParams.set("type", "video");
@@ -225,9 +411,9 @@ async function youtubeAxtarXam(q) {
     u.searchParams.set("maxResults", "16");
     u.searchParams.set("regionCode", region);
     u.searchParams.set("q", q);
-    u.searchParams.set("key", apiKey);
+    u.searchParams.set("key", key);
 
-    const json = await fetchJsonQisa(u.toString(), 4000);
+    const json = await fetchJsonQisa(u.toString(), 4000, ustSignal);
     const items = Array.isArray(json?.items) ? json.items : [];
     const list = items
       .map((it) => ({
@@ -240,39 +426,51 @@ async function youtubeAxtarXam(q) {
     if (list.length) return list;
   }
 
-  for (const base of PIPED_INSTANCES) {
-    const data = await fetchJsonQisa(`${base}/search?q=${encodeURIComponent(q)}&filter=videos`, 3500);
-    const items = Array.isArray(data?.items) ? data.items : [];
-    const list = items
-      .map((it) => {
-        const id = ytIdCixar(it?.id || it?.url || "");
-        const dur = Number(it?.duration || 0);
-        return {
-          id,
+  const isler = [];
+
+  PIPED_INSTANCES.forEach((base) => {
+    isler.push(async (signal) => {
+      const data = await fetchJsonQisa(
+        `${base}/search?q=${encodeURIComponent(q)}&filter=videos`,
+        3500,
+        signal
+      );
+      const items = Array.isArray(data?.items) ? data.items : [];
+      return items
+        .map((it) => {
+          const id = ytIdCixar(it?.id || it?.url || "");
+          const dur = Number(it?.duration || 0);
+          return {
+            id,
+            title: String(it?.title || "Musiqi"),
+            channel: String(it?.uploaderName || ""),
+            duration: Number.isFinite(dur) ? dur : 0
+          };
+        })
+        .filter((x) => x.id && (!x.duration || x.duration <= KLIP_MAKS_SANIYE));
+    });
+  });
+
+  INVIDIOUS_INSTANCES.forEach((base) => {
+    isler.push(async (signal) => {
+      const data = await fetchJsonQisa(
+        `${base}/api/v1/search?q=${encodeURIComponent(q)}&type=video`,
+        3500,
+        signal
+      );
+      const items = Array.isArray(data) ? data : [];
+      return items
+        .map((it) => ({
+          id: ytIdCixar(it?.videoId || ""),
           title: String(it?.title || "Musiqi"),
-          channel: String(it?.uploaderName || ""),
-          duration: Number.isFinite(dur) ? dur : 0
-        };
-      })
-      .filter((x) => x.id && (!x.duration || x.duration <= KLIP_MAKS_SANIYE));
-    if (list.length) return list;
-  }
+          channel: String(it?.author || ""),
+          duration: Number(it?.lengthSeconds || 0)
+        }))
+        .filter((x) => x.id && (!x.duration || x.duration <= KLIP_MAKS_SANIYE));
+    });
+  });
 
-  for (const base of INVIDIOUS_INSTANCES) {
-    const data = await fetchJsonQisa(`${base}/api/v1/search?q=${encodeURIComponent(q)}&type=video`, 3500);
-    const items = Array.isArray(data) ? data : [];
-    const list = items
-      .map((it) => ({
-        id: ytIdCixar(it?.videoId || ""),
-        title: String(it?.title || "Musiqi"),
-        channel: String(it?.author || ""),
-        duration: Number(it?.lengthSeconds || 0)
-      }))
-      .filter((x) => x.id && (!x.duration || x.duration <= KLIP_MAKS_SANIYE));
-    if (list.length) return list;
-  }
-
-  return [];
+  return ilkUgurlu(isler, ustSignal);
 }
 
 async function youtubeAxtar(sorğu) {
@@ -293,31 +491,48 @@ async function youtubeAxtar(sorğu) {
   return yigilmis.filter((x) => String(x.title || "").toLowerCase().includes(kicik));
 }
 
-// Populyar bölməsi: Azərbaycan mahnıları (6 saat keşlənir ki, hər açılışda axtarış getməsin)
-async function populyarAzYukle() {
+// ===== Populyar bölməsi: Azərbaycan mahnıları =====
+// Siyahı yaddaşda və localStorage-də saxlanır. Pəncərə açılanda hazır siyahı dərhal göstərilir
+// (köhnəlibsə arxa planda yenilənir), oyun açılanda isə siyahı əvvəlcədən yüklənir.
+let populyarYaddas = null; // { list, t }
+let populyarGelir = null;
+
+function populyarKeshOxu() {
+  if (populyarYaddas) return populyarYaddas;
   try {
     const k = JSON.parse(localStorage.getItem(POPULYAR_KESH_KEY) || "null");
-    if (k && Array.isArray(k.list) && k.list.length && Date.now() - Number(k.t || 0) < POPULYAR_KESH_MUDDET) {
-      return k.list;
+    if (k && Array.isArray(k.list) && k.list.length) {
+      populyarYaddas = { list: k.list, t: Number(k.t || 0) };
     }
   } catch {}
+  return populyarYaddas;
+}
 
-  for (const sorgu of POPULYAR_SORGULAR) {
-    const list = await youtubeAxtarXam(sorgu);
+function populyarHazir() {
+  const k = populyarKeshOxu();
+  return k ? k.list : null;
+}
+
+function populyarKohne() {
+  const k = populyarKeshOxu();
+  return !k || Date.now() - k.t > POPULYAR_KESH_MUDDET;
+}
+
+function populyarYenile() {
+  if (populyarGelir) return populyarGelir;
+  populyarGelir = (async () => {
+    const list = await ilkUgurlu(POPULYAR_SORGULAR.map((s) => (signal) => youtubeAxtarXam(s, signal)));
     if (list.length) {
+      populyarYaddas = { list, t: Date.now() };
       try {
-        localStorage.setItem(POPULYAR_KESH_KEY, JSON.stringify({ t: Date.now(), list }));
+        localStorage.setItem(POPULYAR_KESH_KEY, JSON.stringify(populyarYaddas));
       } catch {}
-      return list;
     }
-  }
-
-  // Axtarış alınmadı: köhnə keş (vaxtı keçsə də) və ya ehtiyat siyahı
-  try {
-    const k = JSON.parse(localStorage.getItem(POPULYAR_KESH_KEY) || "null");
-    if (k && Array.isArray(k.list) && k.list.length) return k.list;
-  } catch {}
-  return AZ_EHTIYAT_KLIPLER;
+    return list;
+  })().finally(() => {
+    populyarGelir = null;
+  });
+  return populyarGelir;
 }
 
 function klipSifarisEt(klip) {
@@ -372,24 +587,31 @@ function baslatKlipSecim() {
   if (!pencere || !siyahiEl) return;
   window.__klipSecimHazir = true;
 
-  // Oyuna girəndə buluddakı tarixçə yüklənir (lokal yaddaş silinibsə bərpa olunur)
-  tarixiSinxronla();
-
   let aktivTab = "popular";
   let secilmisKlip = null;
   let axtarTimer = null;
+  let yukleNo = 0;
+  let sonSinxron = 0;
 
-  function sevimliMi(id) {
-    const kesh = keshOxu();
-    return Array.isArray(kesh.favorites) && kesh.favorites.some((x) => x.id === id);
+  // ----- Görünüş: tab ikonları, axtarış xanası, bağlama düyməsi -----
+  pencere.querySelectorAll(".kp-tab").forEach((b) => {
+    const ik = IKONLAR[b.dataset.tab];
+    if (ik) b.innerHTML = ik;
+  });
+  if (baglaBtn) baglaBtn.innerHTML = IKON_BAGLA;
+  if (axtarQutu && !axtarQutu.querySelector(".kp-axtar-ikon")) {
+    const s = document.createElement("span");
+    s.className = "kp-axtar-ikon";
+    s.innerHTML = IKON_AXTAR;
+    axtarQutu.prepend(s);
+  }
+  if (axtarInput) {
+    axtarInput.placeholder = "Oyunun axtarış sistemi vasitəsilə";
+    axtarInput.setAttribute("autocomplete", "off");
   }
 
-  function sevimliDeyis(klip) {
-    const kesh = keshOxu();
-    const favs = Array.isArray(kesh.favorites) ? kesh.favorites : [];
-    const movcuddur = favs.some((x) => x.id === klip.id);
-    kesh.favorites = movcuddur ? favs.filter((x) => x.id !== klip.id) : [klip, ...favs];
-    keshYaz(kesh);
+  function ulduzBoya(el, id) {
+    el.classList.toggle("aktiv", sevimliMi(id));
   }
 
   function tesdiqAc(klip) {
@@ -424,14 +646,33 @@ function baslatKlipSecim() {
     secilmisKlip = null;
   }
 
-  function kartlariCek(list, bosMetn) {
+  // Mətn mesajı (yüklənir / tapılmadı / xəta). xeta=true qırmızı, yeniden verilsə "Yenidən cəhd et" düyməsi çıxır.
+  function bosGoster(metn, xeta = false, yeniden = null) {
     siyahiEl.innerHTML = "";
+    siyahiEl.classList.add("bos");
+    const d = document.createElement("div");
+    d.className = xeta ? "kp-xeta" : "kp-bos-metn";
+    d.textContent = metn;
+    siyahiEl.appendChild(d);
+    if (yeniden) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "kp-yeniden";
+      b.textContent = "Yenidən cəhd et";
+      b.addEventListener("click", yeniden);
+      siyahiEl.appendChild(b);
+    }
+  }
+
+  function kartlariCek(list, bosMetn) {
     if (!Array.isArray(list) || !list.length) {
-      siyahiEl.classList.add("bos");
-      siyahiEl.innerHTML = `<div class="kp-xeta">${bosMetn || "Nəticə tapılmadı"}</div>`;
+      bosGoster(bosMetn || "Hər hansı musiqi tapılmadı");
       return;
     }
+    siyahiEl.innerHTML = "";
     siyahiEl.classList.remove("bos");
+
+    const sevIds = new Set((keshOxu().favorites || []).map((x) => x.id));
 
     const frag = document.createDocumentFragment();
     list.forEach((klip) => {
@@ -451,12 +692,13 @@ function baslatKlipSecim() {
 
       const ulduz = document.createElement("button");
       ulduz.type = "button";
-      ulduz.className = "kp-ulduz";
-      ulduz.textContent = sevimliMi(klip.id) ? "★" : "☆";
+      ulduz.className = "kp-ulduz" + (sevIds.has(klip.id) ? " aktiv" : "");
+      ulduz.dataset.id = klip.id;
+      ulduz.innerHTML = IKON_ULDUZ;
       ulduz.addEventListener("click", (e) => {
         e.stopPropagation();
         sevimliDeyis(klip);
-        ulduz.textContent = sevimliMi(klip.id) ? "★" : "☆";
+        ulduzBoya(ulduz, klip.id);
         if (aktivTab === "favorites") tabYukle("favorites");
       });
 
@@ -482,63 +724,86 @@ function baslatKlipSecim() {
 
   async function tabYukle(tab) {
     aktivTab = tab;
+    const no = ++yukleNo;
     pencere.querySelectorAll(".kp-tab").forEach((b) => {
       b.classList.toggle("aktiv", b.dataset.tab === tab);
     });
 
     if (axtarQutu) axtarQutu.hidden = tab !== "search";
+    siyahiEl.scrollTop = 0;
 
     const kesh = keshOxu();
+
     if (tab === "popular") {
-      if (baslikEl) baslikEl.textContent = "Populyar Azərbaycan kliplər";
-      siyahiEl.classList.add("bos");
-      siyahiEl.textContent = "Yüklənir...";
-      const list = await populyarAzYukle();
-      if (aktivTab !== "popular") return; // yüklənərkən başqa tab seçilib
-      kartlariCek(list, "Populyar klip yüklənmədi, bir azdan yenidən cəhd et");
+      if (baslikEl) baslikEl.textContent = "Populyar bölməsindən musiqi seç";
+      const hazir = populyarHazir();
+      if (hazir) {
+        // Hazır siyahı dərhal göstərilir; köhnəlibsə arxa planda yenilənir (növbəti açılışda hazır olur)
+        kartlariCek(hazir, "");
+        if (populyarKohne()) populyarYenile();
+        return;
+      }
+      bosGoster("Yüklənir...");
+      const list = await populyarYenile();
+      if (no !== yukleNo) return; // yüklənərkən başqa tab seçilib
+      if (list.length) kartlariCek(list, "");
+      else if (AZ_EHTIYAT_KLIPLER.length) kartlariCek(AZ_EHTIYAT_KLIPLER, "");
+      else bosGoster("Populyar klip yüklənmədi. İnternetini yoxla", true, () => tabYukle("popular"));
       return;
     }
+
     if (tab === "favorites") {
-      if (baslikEl) baslikEl.textContent = "Sevimli kliplər";
+      if (baslikEl) baslikEl.textContent = "Sevimlilər bölməsindən musiqi seç";
       kartlariCek(kesh.favorites || [], "Hələ sevimli klip əlavə edilməyib");
       return;
     }
+
     if (tab === "history") {
-      if (baslikEl) baslikEl.textContent = "Son qoşulan kliplər";
+      if (baslikEl) baslikEl.textContent = "Tarixçə bölməsindən musiqi seç";
       kartlariCek(kesh.history || [], "Hələ klip qoşulmayıb");
-      // buluddakı tarixçə gələndə siyahı yenilənir
-      tarixiSinxronla().then((degisdi) => {
-        if (degisdi && aktivTab === "history") {
-          kartlariCek(keshOxu().history || [], "Hələ klip qoşulmayıb");
-        }
-      });
       return;
     }
+
     if (tab === "search") {
-      if (baslikEl) baslikEl.textContent = "YouTube-da mahnı axtar";
+      if (baslikEl) baslikEl.textContent = "Musiqi axtar";
       const q = axtarInput ? axtarInput.value.trim() : "";
       if (!q) {
-        siyahiEl.classList.add("bos");
-        siyahiEl.textContent = "Mahnı adı yazın";
-        const list = await populyarAzYukle();
-        if (aktivTab !== "search" || (axtarInput && axtarInput.value.trim())) return;
-        kartlariCek(list, "Mahnı adı yazın");
+        // Boş xanada heç nə göstərilmir (tarixçə yalnız saat tabındadır)
+        bosGoster("Hər hansı musiqi tapılmadı");
         return;
       }
-      siyahiEl.classList.add("bos");
-      siyahiEl.textContent = "Axtarılır...";
+      bosGoster("Axtarılır...");
       const tapilan = await youtubeAxtar(q);
-      if (aktivTab !== "search") return;
-      kartlariCek(tapilan, `"${q}" üzrə mahnı tapılmadı`);
+      if (no !== yukleNo) return; // yeni sorğu və ya başqa tab
+      kartlariCek(tapilan, "Hər hansı musiqi tapılmadı");
+    }
+  }
+
+  // Buludla sinxron: sevimlilər və tarixçə başqa cihazdan/brauzerdən də gəlir
+  async function buludYenile(mecbur = false) {
+    if (!mecbur && Date.now() - sonSinxron < 45000) return;
+    sonSinxron = Date.now();
+    const [h, s] = await Promise.all([tarixiSinxronla(), sevimliSinxronla()]);
+    if (h === null && s === null) {
+      sonSinxron = 0; // buluda çatmaq olmadı, növbəti açılışda yenidən yoxlanacaq
+      return;
+    }
+    if (pencere.hidden) return;
+    if (h && aktivTab === "history") tabYukle("history");
+    if (s) {
+      if (aktivTab === "favorites") tabYukle("favorites");
+      else siyahiEl.querySelectorAll(".kp-ulduz").forEach((u) => ulduzBoya(u, u.dataset.id));
     }
   }
 
   function pencereAc(ilkTab = "popular") {
+    if (axtarInput) axtarInput.value = "";
     goster(pencere, true);
     tabYukle(ilkTab);
     if (ilkTab === "search" && axtarInput) {
       setTimeout(() => axtarInput.focus(), 60);
     }
+    buludYenile();
   }
 
   function pencereBagla() {
@@ -556,6 +821,13 @@ function baslatKlipSecim() {
       axtarTimer = setTimeout(() => {
         if (aktivTab === "search") tabYukle("search");
       }, 320);
+    });
+    axtarInput.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      clearTimeout(axtarTimer);
+      if (aktivTab === "search") tabYukle("search");
+      axtarInput.blur();
     });
   }
 
@@ -588,6 +860,13 @@ function baslatKlipSecim() {
     ac: pencereAc,
     bagla: pencereBagla
   };
+
+  // Oyun açılandan bir az sonra (açılışı ağırlaşdırmasın deyə): populyar siyahı əvvəlcədən yüklənir,
+  // sevimlilər və tarixçə buluddan gətirilir. Beləcə pəncərə açılanda hazır olur.
+  setTimeout(() => {
+    if (populyarKohne()) populyarYenile();
+    buludYenile(true);
+  }, 2500);
 }
 
 if (document.readyState === "loading") {
