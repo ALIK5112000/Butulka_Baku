@@ -1,5 +1,25 @@
 const FON_WEBP_YOLU = "images/masa/fon.webp";
 
+// ---------- Neon hərflər ----------
+function neonHerifleriQur() {
+  document.querySelectorAll(".neon-sozu").forEach((el) => {
+    if (el.hasChildNodes()) return;
+    const t = el.dataset.text || "";
+    el.innerHTML = [...t]
+      .map((c, i) => `<span style="--d:${(i * 0.18).toFixed(2)}s">${c}</span>`)
+      .join("");
+  });
+}
+neonHerifleriQur();
+
+// ---------- Yükləmə faizi ----------
+function faiziYaz(f) {
+  const b = document.getElementById("barDolu");
+  const y = document.getElementById("faizYazi");
+  if (b) b.style.width = f + "%";
+  if (y) y.textContent = Math.round(f) + "%";
+}
+
 const emojiler = ["🍾", "💋", "🎁", "👑", "🎵", "❤️"];
 const naxis = document.getElementById("naxis");
 if (naxis && !naxis.hasChildNodes()) {
@@ -42,8 +62,7 @@ function oyunuAc() {
   timer = null;
   fallbackTimer = null;
 
-  const barDolu = document.getElementById("barDolu");
-  if (barDolu) barDolu.style.width = "100%";
+  faiziYaz(100);
 
   const oe = document.getElementById("oyunEkrani");
   if (oe) {
@@ -126,9 +145,8 @@ function masaHazirOlanaQeder(maksMs) {
   masaniBirDefeBasla();
 
   // Yükləmə ekranı oyunçu masada göründükdən sonra bağlanır (maksimum 5 saniyə gözləyir)
-  const barDolu = document.getElementById("barDolu");
   let faiz = (yoneldirilir || kecidNoYukleme) ? 60 : 35;
-  if (barDolu) barDolu.style.width = faiz + "%";
+  faiziYaz(faiz);
 
   timer = setInterval(() => {
     if (acildi) {
@@ -136,7 +154,7 @@ function masaHazirOlanaQeder(maksMs) {
       return;
     }
     faiz = Math.min(92, faiz + 6);
-    if (barDolu) barDolu.style.width = faiz + "%";
+    faiziYaz(faiz);
   }, 120);
 
   masaHazirOlanaQeder(5000).then(() => oyunuAc());
