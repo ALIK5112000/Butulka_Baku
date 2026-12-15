@@ -8,11 +8,11 @@ import { ref, onValue, set, onDisconnect } from "https://www.gstatic.com/firebas
    users/{uid}: smileBal = smaylik balansı, smiles = smaylik XALI (istifadə edilən smayliklərin cəmi qiyməti) */
 
 const PAKETLER = [
-  { urek: 180, smayl: 450, img: "images/jeton/p450.png" },
-  { urek: 30,  smayl: 75,  img: "images/jeton/p75.png" },
-  { urek: 10,  smayl: 25,  img: "images/jeton/p25.png" },
-  { urek: 5,   smayl: 10,  img: "images/jeton/p10.png" },
-  { urek: 3,   smayl: 3,   img: "images/jeton/p3.png" }
+  { urek: 180, smayl: 450, img: "images/jeton/p450.webp" },
+  { urek: 30,  smayl: 75,  img: "images/jeton/p75.webp" },
+  { urek: 10,  smayl: 25,  img: "images/jeton/p25.webp" },
+  { urek: 5,   smayl: 10,  img: "images/jeton/p10.webp" },
+  { urek: 3,   smayl: 3,   img: "images/jeton/p3.webp" }
 ];
 const SATIN_ALMA_SESI = "sesler/smayl.mp3";
 const SES_OBJ = SATIN_ALMA_SESI ? Object.assign(new Audio(SATIN_ALMA_SESI), { preload: "auto" }) : null;
