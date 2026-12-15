@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="az">
 <head>
+    <!-- Kodlaşdırma ən başda olmalıdır (ilk 1024 bayt) ki, brauzer səhifəni yenidən oxumasın -->
+    <meta charset="UTF-8">
     <script>
 (function () {
     if (window.top !== window.self) return;
@@ -33,13 +35,35 @@
 })();
     </script>
     <script src="js/core/qoruma.js"></script>
-    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#1a1030">
     <link rel="icon" type="image/jpeg" href="icons/icon-192.jpg">
     <link rel="apple-touch-icon" href="icons/icon-192.jpg">
     <title>Butulka Baku</title>
+
+    <!-- Masa fonu və butulka səhifə açılan kimi yüklənməyə başlayır.
+         Əvvəl #oyunEkrani gizli olduğu üçün brauzer fon şəklini yükləmə ekranı bitəndən sonra
+         çəkməyə başlayırdı və o vaxta qədər masa tünd (qara) görünürdü. -->
+    <link rel="preload" as="image" href="images/masa/fon.webp" type="image/webp" fetchpriority="high">
+    <link rel="preload" as="image" href="images/butulka/butulka.png" fetchpriority="high">
+    <script>
+    // Şəkillər yalnız endirilməsin, həm də əvvəlcədən "açılsın" (decode) ki, oyun ekranı
+    // göstərilən an boş fon yox, hazır şəkil çəkilsin. Link saxlanılır ki, brauzer yaddaşdan atmasın.
+    (function () {
+        try {
+            window.__onYukle = ['images/masa/fon.webp', 'images/butulka/butulka.png'].map(function (u) {
+                var i = new Image();
+                i.src = u;
+                if (i.decode) i.decode().catch(function () {});
+                return i;
+            });
+        } catch (e) {}
+    })();
+    </script>
+
+    <!-- Firebase / Google SDK ünvanına bağlantı əvvəlcədən qurulur -->
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 
     <!-- Şrift artıq səhifənin göstərilməsini gözlətmir (render-blok aradan qaldırıldı) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -59,7 +83,8 @@
     <link rel="stylesheet" href="css/masafon.css">
     <link rel="stylesheet" href="css/urek-qara.css?v=1">
     <link rel="stylesheet" href="css/vip-qara.css?v=1">
-    <script src="js/oyun/tepik.js"></script>
+    <!-- defer: səhifənin çəkilməsini bloklamır, sıra (tepik.js → tepik-baglanti.js) saxlanılır -->
+    <script src="js/oyun/tepik.js" defer></script>
     <script type="module" src="js/oyun/tepik-baglanti.js"></script>
     <style>
 * {
@@ -96,7 +121,7 @@ button, .ub, #urekBtn, #urekSayi, #taxta, #masa {
 <div id="oyunEkrani" class="ekran">
     <div id="taxta">
         <div id="masa">
-            <img id="butulka" src="images/butulka/butulka.png" alt="">
+            <img id="butulka" src="images/butulka/butulka.png" alt="" fetchpriority="high">
             <div id="gozleYazi"></div>
             <div id="sayac"></div>
             <div id="sizinSecim">Sənin seçimin</div>
@@ -135,8 +160,8 @@ button, .ub, #urekBtn, #urekSayi, #taxta, #masa {
 
     <div id="chatYeri">
         <div id="musiqiPanel" aria-label="Musiqi">
-            <button type="button" class="musiqi-btn" id="musiqiBtn1" title="Klip qoş"><img src="images/klip-ikon.png" alt="" style="width:36px;height:36px;object-fit:contain"></button>
-            <button type="button" class="musiqi-btn" id="musiqiBtn2" title="Musiqi axtar"><img src="images/musiqi-ikon.png" alt="" style="width:36px;height:36px;object-fit:contain"></button>
+            <button type="button" class="musiqi-btn" id="musiqiBtn1" title="Klip qoş"><img src="images/klip-ikon.png" alt="" decoding="async" style="width:36px;height:36px;object-fit:contain"></button>
+            <button type="button" class="musiqi-btn" id="musiqiBtn2" title="Musiqi axtar"><img src="images/musiqi-ikon.png" alt="" decoding="async" style="width:36px;height:36px;object-fit:contain"></button>
         </div>
         <div id="klipKart" hidden>
             <div id="klipUst">
