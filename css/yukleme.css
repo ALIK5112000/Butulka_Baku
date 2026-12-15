@@ -1,77 +1,80 @@
-/* ===== Yükləmə ekranı ===== */
-#yuklemeEkrani{
+/* ===== Yükləmə ekranı (css/yukleme.css) =====
+   js/oyun/yukleme.js ekranı qurarkən bu siniflərdən istifadə edir:
+   .yk  .yk-naxis  .yk-baslik  .neon-sozu  .yk-butulka  .yk-panel  #ykFaiz  #ykDolu */
+
+html body #yuklemeEkrani.yk{
   position:fixed;inset:0;z-index:99999;
-  background:#12082b url("images/yukleme.webp") center/cover no-repeat;
+  background:#12082b url("../images/yukleme.webp") center/cover no-repeat;
   display:flex;flex-direction:column;align-items:center;justify-content:space-between;
-  padding:12vh 0 9vh;
-  overflow:hidden;
+  padding:11vh 0 14vh;overflow:hidden;box-sizing:border-box;
+  color:#fff;font-family:"Arial Black",Impact,Arial,sans-serif;
 }
+#yuklemeEkrani.yk *{box-sizing:border-box}
 
-/* ===== Neon başlıq ===== */
-.yk-baslik{text-align:center;z-index:2}
-
-.neon-sozu{
-  font:900 15vw/1 "Arial Black",Impact,sans-serif;
-  letter-spacing:.02em;
-  display:flex;justify-content:center;
+/* ----- Neon başlıq ----- */
+#yuklemeEkrani .yk-baslik{text-align:center;z-index:3;position:relative}
+#yuklemeEkrani .neon-sozu{
+  font-weight:900;font-size:min(16vw,80px);line-height:1;letter-spacing:.02em;
+  display:flex;justify-content:center;margin:0;color:#fff;
 }
-.neon-sozu.kicik{font-size:12vw;margin-top:.1em}
-
-.neon-sozu span{
+#yuklemeEkrani .neon-sozu.kicik{font-size:min(13vw,66px);margin-top:.08em}
+#yuklemeEkrani .neon-sozu span{
   display:inline-block;color:#fff;
-  text-shadow:0 0 6px #fff,0 0 14px #d9b8ff,0 0 28px #b36bff,
-              0 0 50px #8a3dff,0 0 80px #6a1fe0;
-  animation:parilda 2.2s ease-in-out infinite,
-            yellen 3.2s ease-in-out infinite;
+  text-shadow:0 0 6px #fff,0 0 14px #d9b8ff,0 0 28px #b36bff,0 0 50px #8a3dff,0 0 80px #6a1fe0;
+  animation:ykParilda 2.2s ease-in-out infinite,ykYellen 3.2s ease-in-out infinite;
   animation-delay:var(--d),var(--d);
 }
+#yuklemeEkrani .neon-sozu span:nth-child(3n){
+  animation:ykParilda 2.2s ease-in-out infinite,ykYellen 3.2s ease-in-out infinite,ykTitre 5s linear infinite;
+  animation-delay:var(--d),var(--d),var(--d);
+}
+@keyframes ykParilda{
+  0%,100%{filter:brightness(1);text-shadow:0 0 6px #fff,0 0 14px #d9b8ff,0 0 28px #b36bff,0 0 50px #8a3dff}
+  50%{filter:brightness(1.45);text-shadow:0 0 10px #fff,0 0 24px #f0d9ff,0 0 48px #c27dff,0 0 90px #9b4dff,0 0 130px #7a2cf0}
+}
+@keyframes ykYellen{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes ykTitre{0%,92%,100%{opacity:1}94%{opacity:.4}96%{opacity:1}98%{opacity:.55}}
 
-@keyframes parilda{
-  0%,100%{filter:brightness(1);
-    text-shadow:0 0 6px #fff,0 0 14px #d9b8ff,0 0 28px #b36bff,0 0 50px #8a3dff}
-  50%{filter:brightness(1.4);
-    text-shadow:0 0 10px #fff,0 0 24px #f0d9ff,0 0 48px #c27dff,0 0 90px #9b4dff,0 0 130px #7a2cf0}
+/* ----- Kənarlarda üzən ikonlar ----- */
+#yuklemeEkrani .yk-naxis{position:absolute;inset:0;z-index:1;pointer-events:none}
+#yuklemeEkrani .yk-naxis span{
+  position:absolute;font-size:min(9vw,40px);opacity:.7;
+  filter:saturate(.7) drop-shadow(0 0 8px #b36bff);
+  animation:ykUz 4s ease-in-out infinite;animation-delay:var(--d);
 }
-@keyframes yellen{
-  0%,100%{transform:translateY(0)}
-  50%{transform:translateY(-6px)}
+@keyframes ykUz{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-10px) rotate(4deg)}}
+
+/* ----- Fırlanan butulka ----- */
+#yuklemeEkrani .yk-butulka{
+  z-index:2;font-size:min(30vw,150px);line-height:1;
+  filter:drop-shadow(0 0 18px #b36bff) drop-shadow(0 0 40px #8a3dff);
+  animation:ykFir 6s ease-in-out infinite;
+}
+@keyframes ykFir{
+  0%{transform:rotate(-25deg) scale(1)}
+  50%{transform:rotate(25deg) scale(1.08)}
+  100%{transform:rotate(-25deg) scale(1)}
 }
 
-/* ara-sıra titrəyən neon hərflər */
-.neon-sozu span:nth-child(3n){
-  animation-name:parilda,yellen,titre;
-  animation-duration:2.2s,3.2s,5s;
-  animation-iteration-count:infinite;
-}
-@keyframes titre{
-  0%,92%,100%{opacity:1}
-  94%{opacity:.4}
-  96%{opacity:1}
-  98%{opacity:.55}
-}
-
-/* ===== Şüşə effektli yükləmə paneli ===== */
-.yk-panel{
-  width:76%;max-width:420px;padding:14px 18px 16px;border-radius:40px;
+/* ----- Şüşə effektli yükləmə paneli ----- */
+#yuklemeEkrani .yk-panel{
+  width:76%;max-width:420px;padding:14px 18px 16px;border-radius:40px;z-index:3;
   background:rgba(255,255,255,.12);
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
   border:1.5px solid rgba(255,255,255,.35);
   box-shadow:0 8px 30px rgba(0,0,0,.4),inset 0 0 12px rgba(255,255,255,.1);
-  z-index:2;
 }
-.yk-yazi{
-  display:flex;justify-content:space-between;
-  color:#fff;font:700 14px Arial,sans-serif;letter-spacing:.08em;margin:0 6px 8px;
+#yuklemeEkrani .yk-yazi{
+  display:flex;justify-content:space-between;color:#fff;
+  font:700 14px Arial,sans-serif;letter-spacing:.08em;margin:0 6px 8px;
 }
-.yk-yazi #faizYazi{color:#c58bff}
-
-.yk-bar{
+#yuklemeEkrani .yk-yazi #ykFaiz{color:#c58bff}
+#yuklemeEkrani .yk-bar{
   height:22px;border-radius:20px;padding:3px;
   background:rgba(20,10,50,.7);border:1.5px solid rgba(255,255,255,.3);
 }
-#barDolu{
+#yuklemeEkrani #ykDolu{
   height:100%;width:0;border-radius:20px;
   background:linear-gradient(90deg,#5b6dff,#9b4dff,#d36bff);
-  box-shadow:0 0 12px #b36bff;
-  transition:width .25s ease;
+  box-shadow:0 0 12px #b36bff;transition:width .25s ease;
 }
