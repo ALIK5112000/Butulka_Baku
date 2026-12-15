@@ -63,6 +63,15 @@
     })();
     </script>
 
+    <!-- panel.js bunları import edir; əvvəlcədən yüklənəndə modul zənciri növbə gözləmir -->
+    <link rel="modulepreload" href="js/core/firebase.js">
+    <link rel="modulepreload" href="js/core/config.js">
+    <link rel="modulepreload" href="js/oyun/yardimci.js">
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js">
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js">
+    <link rel="modulepreload" href="js/oyun/ramka-shop.js">
+    <link rel="modulepreload" href="js/oyun/reytinq.js">
+    <link rel="modulepreload" href="js/oyun/butulka.js">
     <!-- Firebase / Google SDK ünvanına bağlantı əvvəlcədən qurulur -->
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 
@@ -107,6 +116,8 @@ button, .ub, #urekBtn, #urekSayi, #taxta, #masa {
     background-repeat: no-repeat;
 }
     #ustPanel #ramkaBtn { left: 93.7vw !important; }
+    #ustPanel #menyuBtn { left: 48.3vw !important; }
+    #ustPanel #ayarBtn { left: 61.3vw !important; }
     </style>
 </head>
 <body>
@@ -143,16 +154,11 @@ button, .ub, #urekBtn, #urekSayi, #taxta, #masa {
             <img class="urek" id="urekBtn" src="images/urek.webp" alt="" draggable="false" decoding="async" fetchpriority="high" style="object-fit:contain;-webkit-user-drag:none">
             <div id="urekSayi">0</div>
 
-            <!-- Şans çarxı düyməsi silindi. Boşalan yer 4 düymə arasında bərabər bölündü. -->
+            <!-- Menyu (☰) və Ayarlar (⚙) düymələrini panel.js özü yaradır (#menyuBtn, #ayarBtn).
+                 Burada təkrar statik düymə qoymuruq, yoxsa hər biri 2 dənə görünür.
+                 Mövqeləri aşağıdakı CSS-də 4 düymə arasında bərabər bölünüb. -->
             <div class="pill" id="vipPill" style="left:25.7vw;display:none">0 gün</div>
             <button class="ub" id="ramkaAc" type="button" style="left:35.4vw"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7.5" y="7.5" width="9" height="9" rx="1"/></svg></button>
-            <button class="ub" style="left:48.3vw">
-                <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h12M4 17h8"/></svg>
-                <span class="nuqte"></span>
-            </button>
-            <button class="ub" style="left:61.3vw">
-                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
-            </button>
             <button class="ub" id="cixisBtn" style="left:74.2vw">
                 <svg viewBox="0 0 24 24"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4"/><path d="M16 8l4 4-4 4M20 12H9"/></svg>
             </button>
