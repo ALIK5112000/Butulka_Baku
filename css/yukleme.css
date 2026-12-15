@@ -1,29 +1,77 @@
-#yuklemeEkrani {
-  background: #6a4fb3; /* rəngi buradan dəyiş */
+/* ===== Yükləmə ekranı ===== */
+#yuklemeEkrani{
+  position:fixed;inset:0;z-index:99999;
+  background:#12082b url("images/yukleme.webp") center/cover no-repeat;
+  display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+  padding:12vh 0 9vh;
+  overflow:hidden;
 }
-#naxis {
-  position: absolute; inset: 0; overflow: hidden;
-  display: flex; flex-wrap: wrap; align-content: flex-start;
-  opacity: .18; pointer-events: none;
+
+/* ===== Neon başlıq ===== */
+.yk-baslik{text-align:center;z-index:2}
+
+.neon-sozu{
+  font:900 15vw/1 "Arial Black",Impact,sans-serif;
+  letter-spacing:.02em;
+  display:flex;justify-content:center;
 }
-#naxis span {
-  width: 25%; height: 70px; font-size: 32px;
-  display: flex; align-items: center; justify-content: center;
-  filter: grayscale(1) brightness(2);
+.neon-sozu.kicik{font-size:12vw;margin-top:.1em}
+
+.neon-sozu span{
+  display:inline-block;color:#fff;
+  text-shadow:0 0 6px #fff,0 0 14px #d9b8ff,0 0 28px #b36bff,
+              0 0 50px #8a3dff,0 0 80px #6a1fe0;
+  animation:parilda 2.2s ease-in-out infinite,
+            yellen 3.2s ease-in-out infinite;
+  animation-delay:var(--d),var(--d);
 }
-.logo {
-  position: absolute; top: 38%; width: 100%;
-  text-align: center; color: #fff; text-shadow: 0 3px 8px rgba(0,0,0,.3);
+
+@keyframes parilda{
+  0%,100%{filter:brightness(1);
+    text-shadow:0 0 6px #fff,0 0 14px #d9b8ff,0 0 28px #b36bff,0 0 50px #8a3dff}
+  50%{filter:brightness(1.4);
+    text-shadow:0 0 10px #fff,0 0 24px #f0d9ff,0 0 48px #c27dff,0 0 90px #9b4dff,0 0 130px #7a2cf0}
 }
-.logo-boyuk { font-size: 54px; font-weight: 800; }
-.logo-kicik { font-size: 32px; font-weight: 600; margin-top: -6px; }
-.bar {
-  position: absolute; top: 52%; left: 50%; transform: translateX(-50%);
-  width: 52%; height: 52px; background: #fff; border-radius: 30px;
-  padding: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.25);
+@keyframes yellen{
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(-6px)}
 }
-.bar-dolu {
-  height: 100%; width: 0%; border-radius: 20px;
-  background: linear-gradient(#c9a8ff, #9a6bff);
-  transition: width .15s linear;
+
+/* ara-sıra titrəyən neon hərflər */
+.neon-sozu span:nth-child(3n){
+  animation-name:parilda,yellen,titre;
+  animation-duration:2.2s,3.2s,5s;
+  animation-iteration-count:infinite;
+}
+@keyframes titre{
+  0%,92%,100%{opacity:1}
+  94%{opacity:.4}
+  96%{opacity:1}
+  98%{opacity:.55}
+}
+
+/* ===== Şüşə effektli yükləmə paneli ===== */
+.yk-panel{
+  width:76%;max-width:420px;padding:14px 18px 16px;border-radius:40px;
+  background:rgba(255,255,255,.12);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:1.5px solid rgba(255,255,255,.35);
+  box-shadow:0 8px 30px rgba(0,0,0,.4),inset 0 0 12px rgba(255,255,255,.1);
+  z-index:2;
+}
+.yk-yazi{
+  display:flex;justify-content:space-between;
+  color:#fff;font:700 14px Arial,sans-serif;letter-spacing:.08em;margin:0 6px 8px;
+}
+.yk-yazi #faizYazi{color:#c58bff}
+
+.yk-bar{
+  height:22px;border-radius:20px;padding:3px;
+  background:rgba(20,10,50,.7);border:1.5px solid rgba(255,255,255,.3);
+}
+#barDolu{
+  height:100%;width:0;border-radius:20px;
+  background:linear-gradient(90deg,#5b6dff,#9b4dff,#d36bff);
+  box-shadow:0 0 12px #b36bff;
+  transition:width .25s ease;
 }
