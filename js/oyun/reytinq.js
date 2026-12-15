@@ -22,6 +22,7 @@ const AD_ALT = ["name", "ad", "username", "nick", "nickname", "displayName", "lo
 const SEKIL_ALT = ["photo", "sekil", "avatar", "photoURL", "photoUrl", "avatarUrl", "img", "image", "imageUrl", "pp", "foto", "pic", "picture", "profilePhoto"];
 const LIMIT = 50;
 const IMG_QOVLUQ = "images/reytinqler/";
+const IMG_FORMAT = ".webp";
 
 const TABS = [
   { id: "kiss",   emo: "💋", title: "Ən çox öpülən" },
@@ -34,7 +35,9 @@ const TABS = [
 ];
 
 const state = { tab: "kiss" };
-let root, unsubList = null, unsubMe = null, meData = null, listDocs = [], loggedKeys = false;
+let root, unsubList = null, unsubMe = null, meData = null, listDocs = [];
+let renderT = null, meSeq = 0, yerKesh = { key: "", yer: null };
+const donmaCagrildi = new Set();
 
 const fmt = (n) => Number(n || 0).toLocaleString("fr-FR").replace(/\u202f/g, " ");
 
@@ -51,22 +54,27 @@ function vaxtMs(val) {
 function donmaBitisVaxti(p, field) {
   if (!p) return 0;
   let maxMs = 0;
-
   if (p.dondurulmusXallar && p.dondurulmusXallar[field]) {
     maxMs = Math.max(maxMs, vaxtMs(p.dondurulmusXallar[field]));
   }
-
   const fKey = FREEZE_FIELD_MAP[field];
   if (fKey && p[fKey]) {
     maxMs = Math.max(maxMs, vaxtMs(p[fKey]));
   }
-
   return maxMs;
 }
 
 function xalDondurulubMu(p, field) {
-  const bitis = donmaBitisVaxti(p, field);
-  return bitis > Date.now();
+  return donmaBitisVaxti(p, field) > Date.now();
+}
+
+/* eyni sənəd üçün donmaYoxla təkrar-təkrar çağırılmasın (yazı → snapshot → yazı dövrəsi olmasın) */
+function donmaCagir(id, p) {
+  if (!window.Xallar || typeof window.Xallar.donmaYoxla !== "function") return;
+  if (donmaCagrildi.has(id)) return;
+  donmaCagrildi.add(id);
+  setTimeout(() => donmaCagrildi.delete(id), 15000);
+  window.Xallar.donmaYoxla(id, p);
 }
 
 function gorunenXal(p, field) {
@@ -87,7 +95,8 @@ function ilk(p, secilen, alt) {
 function ikon(t) {
   const img = document.createElement("img");
   img.alt = t.title || t.id;
-  img.src = IMG_QOVLUQ + t.id + ".png";
+  img.decoding = "async";
+  img.src = IMG_QOVLUQ + t.id + IMG_FORMAT;
   img.onerror = () => {
     const s = document.createElement("span");
     s.className = "emo";
@@ -106,6 +115,7 @@ function sira(place, p, xal, mine, uid) {
 
   const foto = document.createElement("img");
   foto.className = "foto"; foto.alt = "";
+  foto.loading = "lazy"; foto.decoding = "async";
   const src = ilk(p, SEKIL_FIELD, SEKIL_ALT);
   if (src) foto.src = src;
   foto.onerror = () => { foto.removeAttribute("src"); };
@@ -138,9 +148,7 @@ function aktivSiyahi() {
     if (!p) return false;
     if (donmaBitisVaxti(p, f) > 0) {
       if (xalDondurulubMu(p, f)) return false;
-      if (window.Xallar && typeof window.Xallar.donmaYoxla === "function") {
-        window.Xallar.donmaYoxla(s.id, p);
-      }
+      donmaCagir(s.id, p);
     }
     return true;
   }).slice(0, LIMIT);
@@ -164,52 +172,70 @@ function ayirici(bitenN, novbetiN) {
 }
 
 function cizList() {
+  if (!root) return;
   const list = root.querySelector("#rtq-list");
   const st = list.scrollTop;
-  list.innerHTML = "";
   const f = XAL_FIELD[state.tab];
   const gorunenler = aktivSiyahi();
+  const frag = document.createDocumentFragment();
   gorunenler.forEach((s, i) => {
     const p = s.data();
-    list.appendChild(sira(i + 1, p, gorunenXal(p, f), false, s.id));
+    frag.appendChild(sira(i + 1, p, gorunenXal(p, f), false, s.id));
     const k = ESIKLER.indexOf(i + 1);
     if (k >= 0) {
       if (k < ESIKLER.length - 1) {
-        if (i + 1 < gorunenler.length) list.appendChild(ayirici(ESIKLER[k], ESIKLER[k + 1]));
+        if (i + 1 < gorunenler.length) frag.appendChild(ayirici(ESIKLER[k], ESIKLER[k + 1]));
       } else {
-        list.appendChild(yaziDiv("rtq-sep-a rtq-end", ESIKLER[k]));
+        frag.appendChild(yaziDiv("rtq-sep-a rtq-end", ESIKLER[k]));
       }
     }
   });
+  list.replaceChildren(frag);
   list.scrollTop = st;
 }
 
 async function cizMe() {
+  if (!root) return;
   const box = root.querySelector("#rtq-me");
+  const seq = ++meSeq;
   const cari = cariOyuncu();
   const meUid = cari && cari.docId ? cari.docId : null;
-  if (!meData) { box.innerHTML = ""; return; }
+  if (!meData) { box.replaceChildren(); return; }
   const f = XAL_FIELD[state.tab];
 
   if (xalDondurulubMu(meData, f)) {
-    box.innerHTML = "";
-    box.appendChild(sira("-", meData, 0, true, meUid));
+    box.replaceChildren(sira("-", meData, 0, true, meUid));
     return;
   }
 
   const xal = gorunenXal(meData, f);
   let yer = null;
-  const gorunenler = aktivSiyahi();
-  const idx = meUid ? gorunenler.findIndex(s => s.id === meUid) : -1;
-  if (idx >= 0) yer = idx + 1;
-  else {
-    try {
-      const c = await getCountFromServer(query(collection(fsdb, KOLLEKSIYA), where(f, ">", xal)));
-      yer = c.data().count + 1;
-    } catch (e) { yer = "-"; }
+  const idx = meUid ? aktivSiyahi().findIndex(s => s.id === meUid) : -1;
+  if (idx >= 0) {
+    yer = idx + 1;
+  } else {
+    const key = f + ":" + xal;
+    if (yerKesh.key === key) {
+      yer = yerKesh.yer;
+    } else {
+      try {
+        const c = await getCountFromServer(query(collection(fsdb, KOLLEKSIYA), where(f, ">", xal)));
+        yer = c.data().count + 1;
+        yerKesh = { key, yer };
+      } catch (e) { yer = "-"; }
+    }
   }
-  box.innerHTML = "";
-  box.appendChild(sira(yer, meData, xal, true, meUid));
+  if (seq !== meSeq) return; // arada tab dəyişib / yeni çağırış olub
+  box.replaceChildren(sira(yer, meData, xal, true, meUid));
+}
+
+/* snapshot-lar tez-tez gələ bilər, render-i birləşdiririk */
+function planla() {
+  if (renderT) return;
+  renderT = setTimeout(() => {
+    renderT = null;
+    cizList(); cizMe();
+  }, 150);
 }
 
 function yenileTabGorunusu() {
@@ -223,34 +249,29 @@ function yenileTabGorunusu() {
   });
 }
 
-function dinle() {
-  if (unsubList) unsubList();
-  if (unsubMe) unsubMe();
+function dinleList() {
+  if (unsubList) { unsubList(); unsubList = null; }
   const f = XAL_FIELD[state.tab];
   yenileTabGorunusu();
+  listDocs = [];              // köhnə tabın sənədləri qalmasın
+  cizList();
   root.querySelector("#rtq-list").scrollTop = 0;
 
   unsubList = onSnapshot(
     query(collection(fsdb, KOLLEKSIYA), orderBy(f, "desc"), limit(80)),
-    (snap) => {
-      listDocs = snap.docs;
-      if (!loggedKeys && snap.docs[0]) {
-        loggedKeys = true;
-        console.log("reytinq: users sənədinin field-ləri:", Object.keys(snap.docs[0].data()));
-      }
-      cizList(); cizMe();
-    },
+    (snap) => { listDocs = snap.docs; planla(); },
     (err) => console.error("reytinq:", err)
   );
+}
 
+function dinleMe() {
+  if (unsubMe) return;
   const cari = cariOyuncu();
   if (cari && cari.docId) {
     unsubMe = onSnapshot(doc(fsdb, KOLLEKSIYA, cari.docId), (s) => {
       meData = s.data() || null;
-      if (meData && window.Xallar && typeof window.Xallar.donmaYoxla === "function") {
-        window.Xallar.donmaYoxla(cari.docId, meData);
-      }
-      cizMe();
+      if (meData) donmaCagir(cari.docId, meData);
+      planla();
     });
   }
 }
@@ -283,8 +304,8 @@ function qur() {
     el.onclick = () => {
       if (state.tab === t.id) return;
       state.tab = t.id;
-      yenileTabGorunusu();
-      dinle();
+      dinleList();
+      cizMe();
     };
     tabs.appendChild(el);
   });
@@ -298,10 +319,16 @@ function qur() {
   root.addEventListener("click", (e) => { if (e.target === root) bagla(); });
 }
 
-function ac() { if (!root) qur(); root.classList.add("open"); dinle(); }
+function ac() {
+  if (!root) qur();
+  root.classList.add("open");
+  dinleMe();
+  dinleList();
+}
 function bagla() {
   if (!root) return;
   root.classList.remove("open");
+  if (renderT) { clearTimeout(renderT); renderT = null; }
   if (unsubList) { unsubList(); unsubList = null; }
   if (unsubMe) { unsubMe(); unsubMe = null; }
 }
