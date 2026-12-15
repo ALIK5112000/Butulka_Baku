@@ -101,6 +101,8 @@ async function donmaVaxtiYoxla(uid, d) {
 const CSS = `
 .pf-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10000;font-family:Roboto,Arial,sans-serif}
 .pf-ov.open{display:flex}
+.pf-yuk{width:10vw;height:10vw;border:1.2vw solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:pfspin .7s linear infinite}
+@keyframes pfspin{to{transform:rotate(360deg)}}
 .pf-card{position:relative;width:80vw;background:#fff;border-radius:4.4vw;box-shadow:0 1vw 4vw rgba(0,0,0,.35);animation:pfin .22s ease}
 @keyframes pfin{from{transform:translateY(4vw);opacity:0}}
 .pf-photo{position:relative;width:100%;height:80vw;border-radius:4.4vw 4.4vw 0 0;overflow:hidden;background:#0b1530}
@@ -202,17 +204,17 @@ st.textContent = CSS;
 document.head.appendChild(st);
 
 const IC = {
-  dudaq: '<img src="images/profil/opucuk.png" alt="" draggable="false" style="width:5.7vw;height:auto;display:block">',
-  nota: '<img src="images/profil/mahni.png" alt="" draggable="false" style="width:4.6vw;height:auto;display:block">',
-  smayl: '<img src="images/profil/smaylik.png" alt="" draggable="false" style="width:4.7vw;height:auto;display:block">',
-  urek1: '<img src="images/profil/tek_urek.png" alt="" draggable="false" style="width:6.4vw;height:auto;display:block">',
-  urek2: '<img src="images/profil/cut_urek.png" alt="" draggable="false" style="width:7.4vw;height:auto;display:block">',
+  dudaq: '<img src="images/profil/opucuk.webp" alt="" draggable="false" style="width:5.7vw;height:auto;display:block">',
+  nota: '<img src="images/profil/mahni.webp" alt="" draggable="false" style="width:4.6vw;height:auto;display:block">',
+  smayl: '<img src="images/profil/smaylik.webp" alt="" draggable="false" style="width:4.7vw;height:auto;display:block">',
+  urek1: '<img src="images/profil/tek_urek.webp" alt="" draggable="false" style="width:6.4vw;height:auto;display:block">',
+  urek2: '<img src="images/profil/cut_urek.webp" alt="" draggable="false" style="width:7.4vw;height:auto;display:block">',
   kubok: '<svg class="pf-trophy" viewBox="0 0 64 68"><defs><linearGradient id="pfg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#aebfd0"/><stop offset=".45" stop-color="#eef3f8"/><stop offset="1" stop-color="#93a9bf"/></linearGradient></defs><path d="M13 9C0 9 0 30 20 34M51 9c13 0 13 21-7 25" fill="none" stroke="#9db2c6" stroke-width="5" stroke-linecap="round"/><path d="M12 5h40v17c0 14-8 22-20 22S12 36 12 22z" fill="url(#pfg)" stroke="#8aa0b5" stroke-width="2"/><rect x="28" y="44" width="8" height="11" fill="#9db2c6"/><path d="M17 55h30l3 9H14z" fill="url(#pfg)" stroke="#8aa0b5" stroke-width="2"/><path d="M32 13l3.200 6.500 7.100 1-5.200 5 1.300 7.100L32 29.200l-6.400 3.400 1.300-7.100-5.200-5 7.100-1z" fill="#f6b300" stroke="#d99700" stroke-width="1.200"/></svg>',
   chev: '<svg viewBox="0 0 46 24"><path d="M6 6l17 12L40 6" fill="none" stroke="#9a9a9a" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   zoom: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/></svg>',
   qalxan: '<svg viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 5-3.400 8.600-8 10-4.600-1.400-8-5-8-10v-6z"/><path d="M12 8l1.300 2.700 3 .4-2.200 2.100.5 3-2.600-1.400-2.600 1.400.5-3-2.200-2.100 3-.4z"/></svg>',
   musiqi: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
-  hediyye: '<img src="images/profil/hediyye_icon.png" alt="" draggable="false" style="width:7.4vw;height:auto;display:block;pointer-events:none">',
+  hediyye: '<img src="images/profil/hediyye_icon.webp" alt="" draggable="false" style="width:7.4vw;height:auto;display:block;pointer-events:none">',
   tesdiq: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M7.500 12.500l3 3 6-6.500"/></svg>',
   mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
   bosAva: '<svg viewBox="0 0 100 100" style="width:100%;height:100%;display:block"><rect width="100" height="100" fill="#dfe9f1"/><g fill="none" stroke="#b9c7d3" stroke-width="3" stroke-dasharray="5 4"><ellipse cx="50" cy="38" rx="14" ry="17"/><path d="M18 96c0-20 14-30 32-30s32 10 32 30"/></g></svg>'
@@ -226,8 +228,7 @@ window.tepikQorunur = tepikQorunur;
 const fmt = n => (Number(n) || 0).toLocaleString("ru-RU");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const NOPHOTO = "images/avatar/nophoto.svg";
-const TOP_LENTLER = ["top-ribbon.png", "top.png", "TOP.png", "Top.png", "top.webp", "top.jpg", "top_lent.png", "top-lent.png", "toplent.png", "top_ribbon.png"].map(a => "images/profil/" + a);
-const TOP_LENT = TOP_LENTLER[0];
+const TOP_LENTLER = ["top-ribbon.webp", "top.webp", "TOP.webp", "Top.webp", "top_lent.webp", "top-lent.webp", "toplent.webp", "top_ribbon.webp"].map(a => "images/profil/" + a);
 const num = v => Number(v) || 0;
 
 let tT = null;
@@ -253,9 +254,24 @@ function cariUid() {
 }
 const MEN = cariUid();
 
+/* ================= ŞƏKİL İSTİLƏŞDİRMƏ (təkrar sorğu yoxdur) ================= */
+const isidilen = new Set();
+const tutulan = [];
+const sekilIsit = u => {
+  if (!u || isidilen.has(u)) return;
+  isidilen.add(u);
+  try {
+    const im = new Image();
+    im.decoding = "async";
+    im.src = u;
+    tutulan.push(im);
+    if (tutulan.length > 80) tutulan.shift();
+  } catch (e) {}
+};
+
 /* ================= BLOK ================= */
-const IGNORE_IMG = "images/profil/ignore.png";
-try { new Image().src = IGNORE_IMG; } catch (e) {}
+const IGNORE_IMG = "images/profil/ignore.webp";
+sekilIsit(IGNORE_IMG);
 let blokSet = {};
 const blokluMu = uid => !!uid && uid !== cariUid() && !!blokSet[uid];
 window.blokluMu = blokluMu;
@@ -441,6 +457,9 @@ kopyaQadaga(ov);
 document.body.appendChild(ov);
 
 const SIRA_SAHELERI = ["kisses", "music", "smiles", "meftunQiymet", "cutUrek"];
+/* Yalnız kart açılanda görünən 3 sahə; qalan 2-si ("məftun" sətirləri) ox açılanda yüklənir */
+const SIRA_ASAS = ["kisses", "music", "smiles"];
+const SIRA_TAZE_MS = 120000;
 let sonD = null, unsub = null, acik = false, ownerUid = null;
 
 const rkN = {};
@@ -466,6 +485,21 @@ function siraSync() {
   });
 }
 
+/* TOP lentinin faylı yalnız BİR dəfə tapılır (əvvəl hər açılışda 404 zənciri gedirdi) */
+let topLentUrl = null, topLentYox = false, topLentIsleyir = false;
+function topLentTap() {
+  if (topLentUrl || topLentYox || topLentIsleyir) return;
+  topLentIsleyir = true;
+  const dene = i => {
+    if (i >= TOP_LENTLER.length) { topLentYox = true; topLentIsleyir = false; return; }
+    const im = new Image();
+    im.onload = () => { topLentUrl = TOP_LENTLER[i]; topLentIsleyir = false; topLentYenile(); };
+    im.onerror = () => dene(i + 1);
+    im.src = TOP_LENTLER[i];
+  };
+  dene(0);
+}
+
 function topLentYenile() {
   if (!ownerUid) return;
   const w = ov.querySelector(".pf-topw");
@@ -478,13 +512,13 @@ function topLentYenile() {
   if (lentEl) lentEl.style.top = (var_ || vipEl) ? "16vw" : "4.3vw";
   if (!var_) { if (el) el.remove(); return; }
   if (!el) {
+    if (topLentYox) return;
+    if (!topLentUrl) { topLentTap(); return; }
     el = document.createElement("img");
     el.className = "pf-topimg";
     el.alt = "";
     el.draggable = false;
-    let ti = 0;
-    el.src = TOP_LENTLER[0];
-    el.onerror = () => { ti++; if (ti < TOP_LENTLER.length) el.src = TOP_LENTLER[ti]; else el.style.display = "none"; };
+    el.src = topLentUrl;
     w.insertBefore(el, w.firstChild);
   }
 }
@@ -498,26 +532,29 @@ function siraYaz(uid, k) {
 }
 
 const taym = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("vaxt bitdi")), ms))]);
-const isde = {}, gozle = {}, sonSira = {};
-async function siraYenile(uid, d, asagi) {
+const isde = {}, gozle = {}, rkImza = {};
+
+/* Hər sahə üçün sıra yalnız dəyər dəyişəndə və ya 2 dəqiqə keçəndə yenidən soruşulur.
+   (Əvvəl hər açılışda və hər snapshot-da 5 sorğu x 2 dəfə gedirdi - yavaşlıq və Firestore oxuma limiti səbəbi) */
+async function siraYenile(uid, d, zorla) {
   if (!uid || !d) return;
-  if (asagi) {
-    const r0 = rkN[uid];
-    if (sonSira[uid] && Date.now() - sonSira[uid] < 60000 && r0 && SIRA_SAHELERI.every(k => r0[k] !== undefined)) return;
-    if (uid !== ownerUid && Object.keys(isde).some(u => isde[u] && u === ownerUid)) return;
-  }
-  if (isde[uid]) { gozle[uid] = d; return; }
+  if (isde[uid]) { gozle[uid] = { d, zorla: !!zorla || !!(gozle[uid] && gozle[uid].zorla) }; return; }
   isde[uid] = true;
   let xeta = false;
   try {
     const rk = rkN[uid] || (rkN[uid] = {});
-    await Promise.all(SIRA_SAHELERI.map(async k => {
+    const kh = rkImza[uid] || (rkImza[uid] = {});
+    const sahe = acik && uid === ownerUid ? SIRA_SAHELERI : SIRA_ASAS;
+    await Promise.all(sahe.map(async k => {
       if (aktivDonmaVarmi(d, k)) { rk[k] = 0; siraYaz(uid, k); return; }
       const v = k === "meftunQiymet" ? Math.max(1, num(d[k])) : num(d[k]);
       if (v <= 0) { rk[k] = 0; siraYaz(uid, k); return; }
+      const im = kh[k];
+      if (!zorla && im && im.v === v && rk[k] !== undefined && Date.now() - im.t < SIRA_TAZE_MS) { siraYaz(uid, k); return; }
       try {
         const snap = await taym(getCountFromServer(query(collection(fsdb, "users"), where(k, ">", v))), 8000);
         rk[k] = snap.data().count + 1;
+        kh[k] = { v, t: Date.now() };
         siraYaz(uid, k);
       } catch (e) {
         xeta = true; console.error("Sıra xətası:", e);
@@ -527,17 +564,16 @@ async function siraYenile(uid, d, asagi) {
         }
       }
     }));
-    if (!xeta) sonSira[uid] = Date.now();
   } finally {
     isde[uid] = false;
-    const d2 = gozle[uid];
-    if (d2) { delete gozle[uid]; siraYenile(uid, d2); }
+    const g = gozle[uid];
+    if (g) { delete gozle[uid]; siraYenile(uid, g.d, g.zorla); }
     else if (xeta && uid === ownerUid) {
       setTimeout(() => { if (uid === ownerUid && sonD && ov.classList.contains("open")) siraYenile(uid, sonD); }, 2500);
     }
   }
 }
-setInterval(() => { if (ov.classList.contains("open") && sonD && ownerUid) siraYenile(ownerUid, sonD); }, 120000);
+setInterval(() => { if (ov.classList.contains("open") && sonD && ownerUid) siraYenile(ownerUid, sonD, true); }, 120000);
 
 /* ================= KEŞ ================= */
 const udata = {};
@@ -545,18 +581,30 @@ function azalt(obj, max) {
   const ks = Object.keys(obj);
   for (let i = 0; i < ks.length - max; i++) if (ks[i] !== ownerUid) delete obj[ks[i]];
 }
-const sekilIsit = u => { if (u) { try { const im = new Image(); im.src = u; } catch (e) {} } };
+
+/* Profil kartının əsas şəkilləri dərhal, qalanları boş vaxtda yüklənir */
 [
-  "images/profil/opucuk.png",
-  "images/profil/mahni.png",
-  "images/profil/smaylik.png",
-  "images/profil/tek_urek.png",
-  "images/profil/cut_urek.png",
-  "images/profil/vip.png",
-  "images/profil/gizli_mesaj.png",
-  TOP_LENT,
+  "images/profil/opucuk.webp",
+  "images/profil/mahni.webp",
+  "images/profil/smaylik.webp",
+  "images/profil/tek_urek.webp",
+  "images/profil/cut_urek.webp",
+  "images/profil/vip.webp",
+  "images/profil/gizli_mesaj.webp",
   NOPHOTO
 ].forEach(sekilIsit);
+
+const SONRA_ISIT = [
+  "images/profil/hediyye_icon.webp",
+  "images/profil/sik_blok.webp",
+  "images/profil/em_blok.webp",
+  "images/profil/sik_18.webp",
+  "images/profil/em_xeb.webp",
+  "images/profil/sik_xeb.webp"
+];
+const sonraIsit = () => SONRA_ISIT.forEach(sekilIsit);
+if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(sonraIsit, { timeout: 4000 });
+else setTimeout(sonraIsit, 2000);
 
 /* ================= MƏFTUNUN CANLI MƏLUMATI ================= */
 let mUid = null, mUnsub = null, mD = null;
@@ -618,9 +666,9 @@ function altPencereleriBagla() {
 /* ================= "!" DÜYMƏSİ: BLOK ET / ŞİKAYƏT PƏNCƏRƏSİ ================= */
 const REP_X = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke="#7cc92f" stroke-width="3.2" stroke-linecap="round"/></svg>';
 const REP_SATIRLAR = [
-  ["blok", "sik_blok.png", "em_blok.png", "Blok et"],
-  ["pis-sekil", "sik_18.png", "em_xeb.png", "Şikayət: pis şəkil"],
-  ["soyus", "sik_xeb.png", "em_xeb.png", "Şikayət: söyüş / təhqir"]
+  ["blok", "sik_blok.webp", "em_blok.webp", "Blok et"],
+  ["pis-sekil", "sik_18.webp", "em_xeb.webp", "Şikayət: pis şəkil"],
+  ["soyus", "sik_xeb.webp", "em_xeb.webp", "Şikayət: söyüş / təhqir"]
 ];
 
 function sikayetBagla() {
@@ -723,7 +771,7 @@ function qur() {
         '<button class="pf-btn pf-kick" style="background:#ec5440">' + IC.qalxan + "</button>" +
         '<button class="pf-btn t" style="background:#ef8c0b">Buto</button>' +
         '<button class="pf-btn" style="background:#f9a23a">' + IC.tesdiq + "</button>" +
-        '<button class="pf-btn pf-giz" aria-label="Gizli mesaj"><img src="images/profil/gizli_mesaj.png" alt="" draggable="false"></button>' +
+        '<button class="pf-btn pf-giz" aria-label="Gizli mesaj"><img src="images/profil/gizli_mesaj.webp" alt="" draggable="false"></button>' +
         '<button class="pf-btn pf-mail" style="background:#4fa9de">' + IC.mail + "</button>" +
       "</div></div></div>" +
     "</div>";
@@ -731,7 +779,13 @@ function qur() {
   ov.querySelector(".pf-close").onclick = bagla;
   ov.querySelector(".pf-mail").onclick = mesajYaz;
   ov.querySelector(".pf-giz").onclick = gizliMesaj;
-  ov.querySelector(".pf-dv span").onclick = () => { acik = !acik; if (sonD) ciz(sonD); };
+  ov.querySelector(".pf-dv span").onclick = () => {
+    acik = !acik;
+    if (sonD) {
+      ciz(sonD);
+      if (acik && ownerUid) siraYenile(ownerUid, sonD);
+    }
+  };
 }
 
 const RAMKA_KES = "polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,8.1% 54.3%,91.9% 54.3%,91.9% 91%,82% 91%,82% 96.8%,18% 96.8%,18% 91%,8.1% 91%,8.1% 54.3%)";
@@ -771,9 +825,9 @@ function ciz(d) {
   if (sig.top !== sTop) {
     sig.top = sTop;
     ov.querySelector(".pf-topw").innerHTML =
-      (vipMi(d) ? '<img class="pf-vipimg" src="images/profil/vip.png" alt="" draggable="false">' : "") +
+      (vipMi(d) ? '<img class="pf-vipimg" src="images/profil/vip.webp" alt="" draggable="false">' : "") +
       lentHtm +
-      '<div class="pf-photo"><img src="' + esc(sekil) + '" alt="" draggable="false" onerror="' + onerr + '">' +
+      '<div class="pf-photo"><img src="' + esc(sekil) + '" alt="" draggable="false" decoding="async" onerror="' + onerr + '">' +
       '<div class="pf-cap">' + esc(ad) + (yas ? ", " + esc(yas) : "") + (yer ? "<small>" + esc(yer) + "</small>" : "") + "</div>" +
       '<button class="pf-zoom' + (menimdir ? "" : " pf-sol") + '" aria-label="Böyüt">' + IC.zoom + "</button>" +
       (menimdir ? "" : '<button class="pf-rep" aria-label="Şikayət">!</button>') + "</div>";
@@ -818,7 +872,7 @@ function ciz(d) {
     let mAva, mAd;
     if (!mVar) { mAva = IC.bosAva; mAd = "Məftun yoxdur"; }
     else if (mOK) {
-      mAva = '<img style="width:100%;height:100%;object-fit:cover;display:block" src="' + esc(blokluMu(mD.uid) ? IGNORE_IMG : (mD.avatar || NOPHOTO)) + '" alt="" draggable="false" onerror="' + onerr + '">';
+      mAva = '<img style="width:100%;height:100%;object-fit:cover;display:block" src="' + esc(blokluMu(mD.uid) ? IGNORE_IMG : (mD.avatar || NOPHOTO)) + '" alt="" draggable="false" decoding="async" onerror="' + onerr + '">';
       mAd = 'Məftun <u style="color:' + (topMu(mD.uid) ? TOP_RENG : adRengi(mD)) + '">' + esc(mD.ad) + "</u>";
     } else { mAva = IC.bosAva; mAd = "Məftun ..."; }
 
@@ -830,7 +884,7 @@ function ciz(d) {
     ov.querySelector(".pf-userw").innerHTML =
       '<div class="pf-user"><div class="pf-ava" style="overflow:hidden">' + mAva + "</div>" +
       '<div class="pf-info"><div class="pf-name">' + mAd + "</div>" +
-      '<div class="pf-heart"><img src="images/profil/tek_urek.png" alt="" draggable="false" style="width:7.2vw;height:auto;display:block;margin-right:2.1vw"><b class="pf-hv"></b>' + R("meftunQiymet") + "</div>" +
+      '<div class="pf-heart"><img src="images/profil/tek_urek.webp" alt="" draggable="false" style="width:7.2vw;height:auto;display:block;margin-right:2.1vw"><b class="pf-hv"></b>' + R("meftunQiymet") + "</div>" +
       dugme + "</div></div>";
 
     if (mOK) {
@@ -874,6 +928,9 @@ window.ProfilKart = {
       izleMeftun(sonD.meftunUid || null);
       ciz(sonD);
       siraYenile(docId, sonD);
+    } else if (!sonD && !ov.querySelector(".pf-card")) {
+      /* Məlumat hələ gəlməyibsə boş qara fon əvəzinə fırlanan yüklənmə işarəsi */
+      ov.innerHTML = '<div class="pf-yuk"></div>';
     }
     unsub = onSnapshot(doc(fsdb, "users", docId), snap => {
       if (!snap.exists()) { bagla(); return; }
@@ -1097,7 +1154,7 @@ function anaHtml() {
     '<div class="tp-head"><button class="tp-q" aria-label="Məlumat">?</button><h3>Təpik vur və qoru</h3></div>' +
     '<p class="tp-txt">Təpik vur və qoru ilə oyunçunu masadan kənarlaşdıra, eləcə də ya özünüzü, ya da digər oyunçunu kənarlaşdırılmaqdan qoruya bilərsiniz.</p>' +
     '<div class="tp-pb"><span class="tp-sh">' + QALXAN + '</span><div class="tp-bar"></div>' + OK + "</div>" +
-    '<div class="tp-price">Aktivləşdirmənin qiyməti:<img src="images/profil/tek_urek.png" alt="" draggable="false"><b>' + (Number(T.qiymet) || 0) + "</b></div>" +
+    '<div class="tp-price">Aktivləşdirmənin qiyməti:<img src="images/profil/tek_urek.webp" alt="" draggable="false"><b>' + (Number(T.qiymet) || 0) + "</b></div>" +
     '<button class="tp-oldu">Oldu</button>' +
   "</div>";
 }
@@ -1193,7 +1250,7 @@ function goster() {
       '<div class="mf-head"><h3>Cəlb etmək</h3></div>' +
       '<div class="mf-body">' +
         '<div class="mf-pw"><img class="mf-ph" src="' + esc(n.avatar || NOPHOTO) + '" alt="" draggable="false" onerror="' + onerr + '"><div class="mf-pn">' + ad + "</div></div>" +
-        '<p class="mf-tx">' + ad + " " + esc(MATN[n.tip]) + ' <img src="images/profil/tek_urek.png" alt="" draggable="false"><b>' + (Number(n.q) || 0) + "</b></p>" +
+        '<p class="mf-tx">' + ad + " " + esc(MATN[n.tip]) + ' <img src="images/profil/tek_urek.webp" alt="" draggable="false"><b>' + (Number(n.q) || 0) + "</b></p>" +
       "</div>" +
       '<button class="mf-ok">Oldu</button>' +
     "</div>";
