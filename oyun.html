@@ -47,12 +47,13 @@
          çəkməyə başlayırdı və o vaxta qədər masa tünd (qara) görünürdü. -->
     <link rel="preload" as="image" href="images/masa/fon.webp" type="image/webp" fetchpriority="high">
     <link rel="preload" as="image" href="images/butulka/butulka.png" fetchpriority="high">
+    <link rel="preload" as="image" href="images/urek.webp" type="image/webp" fetchpriority="high">
     <script>
     // Şəkillər yalnız endirilməsin, həm də əvvəlcədən "açılsın" (decode) ki, oyun ekranı
     // göstərilən an boş fon yox, hazır şəkil çəkilsin. Link saxlanılır ki, brauzer yaddaşdan atmasın.
     (function () {
         try {
-            window.__onYukle = ['images/masa/fon.webp', 'images/butulka/butulka.png'].map(function (u) {
+            window.__onYukle = ['images/masa/fon.webp', 'images/butulka/butulka.png', 'images/urek.webp'].map(function (u) {
                 var i = new Image();
                 i.src = u;
                 if (i.decode) i.decode().catch(function () {});
@@ -128,7 +129,8 @@ button, .ub, #urekBtn, #urekSayi, #taxta, #masa {
             <div id="dugmeler"><button id="btnImtina">İmtina et</button><button id="btnOp">Öp</button></div>
         </div>
         <div id="ustPanel">
-            <svg class="urek" id="urekBtn" viewBox="0 0 24 24">
+            <!-- Gradient təyinatı saxlanılır: başqa kodlar url(#urekGrad) ilə istifadə edə bilər -->
+            <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true" focusable="false">
                 <defs>
                     <linearGradient id="urekGrad" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stop-color="#ff6e14"/>
@@ -136,9 +138,9 @@ button, .ub, #urekBtn, #urekSayi, #taxta, #masa {
                         <stop offset="100%" stop-color="#f24400"/>
                     </linearGradient>
                 </defs>
-                <path d="M12 21.2s-8.4-5.4-8.4-11.5A4.8 4.8 0 0 1 12 6.8a4.8 4.8 0 0 1 8.4 2.9c0 6.1-8.4 11.5-8.4 11.5z" fill="url(#urekGrad)" stroke="#ffffff" stroke-width="1.85" stroke-linejoin="round"/>
-                <path d="M5.4 9.6c0-2.1 1.6-3.7 3.6-3.7.9 0 1.7.3 2.3.9-1.9.1-3.6 1.5-4.1 3.5-.3 1.1-.1 2.2.3 3.1-1.3-.9-2.1-2.3-2.1-3.8z" fill="#ffffff" opacity="0.32"/>
             </svg>
+            <!-- Yuxarı paneldəki ürək: images/urek.webp (id və class əvvəlki kimi qalıb) -->
+            <img class="urek" id="urekBtn" src="images/urek.webp" alt="" draggable="false" decoding="async" fetchpriority="high" style="object-fit:contain;-webkit-user-drag:none">
             <div id="urekSayi">0</div>
 
             <!-- Şans çarxı düyməsi silindi. Boşalan yer 4 düymə arasında bərabər bölündü. -->
