@@ -19,7 +19,7 @@ if (cari && cari.docId) {
   const butulka = $("butulka"), masa = $("masa");
   const OPAC = ", opacity .9s";
   let yerler = {}, raund = null, opus = {}, offset = 0, hazir = 0;
-  let bucaq = 0, sonSpin = 0, ortada = false, ortaIdx = null, secildi = 0, sesBas = 0;
+  let bucaq = 0, spinAktiv = false, ortada = false, ortaIdx = null, secildi = 0, sesBas = 0;
   let benYer = null;           // mənim son oturduğum yer (yer dəyişəni tapmaq üçün)
   const indi = () => Date.now() + offset;
   const temiz = (v) => { const o = {}; Object.entries(v || {}).forEach(([k, x]) => { if (x) o[k] = x; }); return o; };
@@ -109,6 +109,9 @@ if (cari && cari.docId) {
     '#masa #novbeYan svg,#masa #firlatYazi svg{width:6vw;height:3.6vw;flex:none;display:block;position:static;transform-origin:50% 50%}' +
     '#masa #firlatYazi{left:50vw!important;top:84vw!important;right:auto!important;bottom:auto!important;flex-direction:column!important;text-align:center;transform:translate(-50%,-50%)!important}' +
     '#masa #firlatYazi svg{transform:rotate(90deg)}' +
+    // DÜZƏLİŞ: ortadakı yazı/effekt qatları oturacaq şəkillərinə toxunuşu tutmasın
+    '#masa #gozleYazi,#masa #sayac,#masa #sizinSecim,#masa #araYazi,#masa #oxlar,#masa #oxlar *,#masa #dugmeler{pointer-events:none!important}' +
+    '#masa #dugmeler button{pointer-events:auto!important}' +
     '</style>' +
     `<div id="novbeYazi"></div>` +
     `<div id="novbeYan"><svg id="novbeOk" viewBox="0 0 40 24"><path d="M38 12C26 8 18 16 4 12M12 4L3 12L12 20" ${OK}/></svg><div id="novbeMetn">Butulkanı<br>fırladır</div></div>` +
@@ -181,12 +184,17 @@ if (cari && cari.docId) {
     const cut = faza === "cut";
     $("araYazi").style.display = faza === "ara" ? "block" : "none";
 
-    if (faza === "spin" && sp.t !== sonSpin) {
-      sonSpin = sp.t;
+    // DÜZƏLİŞ: spin / cut fazasından çıxanda bayraq sıfırlanır (sp.t dəyişsə də animasiya təkrar başlamır)
+    if (faza !== "spin" && faza !== "cut") spinAktiv = false;
+
+    if (faza === "spin" && !spinAktiv) {
+      spinAktiv = true;
       const [x, y] = YER_XY[sp.hedef];
       const a = Math.atan2(x - 50, -(y - 61.6)) * 180 / Math.PI;
       bucaq += 1800 + ((((a - bucaq) % 360) + 360) % 360);
-      butulka.style.transition = "transform 5s cubic-bezier(.12,.55,.12,1)" + OPAC;
+      // DÜZƏLİŞ: gec qoşulan telefon da qalan vaxta sığdırır, hamı eyni anda bitirir
+      const qalan = Math.max(800, SPIN - Math.max(0, t));
+      butulka.style.transition = `transform ${qalan}ms cubic-bezier(.12,.55,.12,1)` + OPAC;
       butulka.style.transform = `translate(-50%,-50%) rotate(${bucaq}deg)`;
     } else if ((faza === "gozle" || faza === "yox" || faza === "ara") && bucaq !== 0) {
       bucaq = 0;
@@ -217,6 +225,10 @@ if (cari && cari.docId) {
     }
     $("firlatYazi").style.display = menFirlat ? "flex" : "none";
     $("butulkaDokun").style.display = menFirlat ? "block" : "none";
+    // DÜZƏLİŞ: butulka yalnız mənim növbəmdə toxunuşu qəbul edir, qalan vaxt oturacaqlara mane olmur
+    const bPE = menFirlat ? "auto" : "none";
+    if (butulka._pe !== bPE) { butulka._pe = bPE; butulka.style.pointerEvents = bPE; }
+
     const ny = $("novbeYan");
     if (faza === "gozle" && !menFirlat) {
       const [sx, sy] = YER_XY[raund.sp];
@@ -352,4 +364,4 @@ if (cari && cari.docId) {
     }
     if (!sp && indi() - raund.bas > GOZLE) firlatYaz(raund.sp);
   }, 1000);
-}
+  }
