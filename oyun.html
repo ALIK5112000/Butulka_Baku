@@ -89,7 +89,7 @@
     <link rel="stylesheet" href="css/masa.css?v=2">
     <link rel="stylesheet" href="css/panel.css">
     <link rel="stylesheet" href="css/raund.css?v=2">
-    <link rel="stylesheet" href="css/chat.css">
+    <link rel="stylesheet" href="css/chat.css?v=2">
     <link rel="stylesheet" href="css/klip.css">
     <link rel="stylesheet" href="css/profile-modal.css">
     <link rel="stylesheet" href="css/tepik.css">
@@ -129,6 +129,16 @@ button, .ub, #urekBtn, #urekSayi, #taxta, #masa {
 #masa .orta { pointer-events: none; }                /* ortaya uçan kart yerinə qayıdandan sonra oturacağı örtməsin */
 #masa .orta.goster { pointer-events: auto; }         /* ortada görünəndə toxunuşu qəbul edir */
 #masa #butulka { pointer-events: none; }             /* raund.js yalnız fırlatma növbəsində inline "auto" edir */
+
+/* DÜZƏLİŞ: çat yazıları kiçik və səliqəli olsun (bütün CSS fayllarından sonra gəlir, ona görə üstün gəlir).
+   Ölçü: 2.9vw. Bir az böyük istəsən 3.1vw, bir az kiçik istəsən 2.7vw yaz. */
+#mesajlar .mgovde { font-size: 2.9vw !important; line-height: 1.25 !important; padding: 1vw 2.2vw .9vw !important; border-radius: 2.2vw !important; }
+#mesajlar .mgovde.mkart { padding: 1vw 2.2vw .9vw !important; }
+#mesajlar .mad { font-size: 2.9vw !important; }
+#mesajlar .mad * { font-size: inherit !important; }
+#mesajlar .mtercume { font-size: 2.5vw !important; margin-top: .3vw !important; }
+#mesajlar .mfoto { width: 7vw !important; height: 7vw !important; border-radius: 1.4vw !important; }
+#mesajlar .mesaj { gap: 1.6vw !important; margin-bottom: 1.3vw !important; }
     </style>
 </head>
 <body>
@@ -263,7 +273,7 @@ button, .ub, #urekBtn, #urekSayi, #taxta, #masa {
 <script type="module" src="js/oyun/yukleme.js?v=6"></script>
 <script type="module" src="js/oyun/panel.js?v=3"></script>
 <script type="module" src="js/oyun/raund.js?v=3"></script>
-<script type="module" src="js/oyun/chat.js?v=2"></script>
+<script type="module" src="js/oyun/chat.js?v=3"></script>
 <script type="module" src="js/oyun/profile-modal.js?v=2"></script>
 <script type="module" src="js/oyun/sexsi-mesaj.js?v=2"></script>
 <script type="module" src="js/oyun/smayl.js?v=2"></script>
