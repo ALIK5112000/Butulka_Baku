@@ -313,6 +313,21 @@ function menimUid() {
   } catch (e) { return null; }
 }
 
+/* ---- Musiqi xalı: klipi qoşan oyunçuya atılan hər hədiyyə üçün 1 xal ----
+ * Yalnız alan oyunçunun klipi masada göründüyü müddətdə verilir və özünə atılana verilmir.
+ */
+function musiqiHediyyeXali(alanUid, gonderenUid) {
+  try {
+    if (!alanUid || String(alanUid) === String(gonderenUid)) return;
+    const qosan = window.ButulkaKlip && typeof window.ButulkaKlip.qosanUid === 'function'
+      ? window.ButulkaKlip.qosanUid()
+      : '';
+    if (qosan && String(qosan) === String(alanUid)) {
+      window.Xallar && window.Xallar.musiqiHediyye && window.Xallar.musiqiHediyye(String(alanUid), 1);
+    }
+  } catch (e) {}
+}
+
 const userDocKesh = new Map();
 
 async function userDocTap(uid) {
@@ -1564,7 +1579,11 @@ function tekZonaGonder(zona, cfg, gonderenUid, alanUid, lokal, dayandir) {
   }).catch(() => {});
 
   urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
-    if (ok) return;
+    if (ok) {
+      // Ürək uğurla tutuldu: klipi qoşan oyunçuya 1 musiqi xalı
+      musiqiHediyyeXali(alanUid, gonderenUid);
+      return;
+    }
     dayandir();
     zona.modul.temizleUid(alanUid);
     remove(dugumRef).catch(() => {});
@@ -1582,6 +1601,9 @@ function sekilUstuGonder(cfg, gonderenUid, alanUid, lokal) {
     sekil: p.sekil || 0, rx: p.rx, ry: p.ry, aci: p.aci,
     vaxt: serverTimestamp()
   }).catch(() => {});
+
+  // Klipi qoşan oyunçuya 1 musiqi xalı
+  musiqiHediyyeXali(alanUid, gonderenUid);
 
   if (cfg.tip === 'opus') {
     setTimeout(() => {
