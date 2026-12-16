@@ -52,6 +52,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   let bitisTimer = null;
   let kontrolTimer = null;
   let klipQosmaMs = 0;
+  let onizleSusdur = false;
   let klipOzum = false;
   const KILID_SANIYE = 60;
   const bitenIdler = new Set();
@@ -207,14 +208,12 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   }
 
   function butunIframeleriOldur() {
-    document.querySelectorAll("#ktOnizle iframe, #klipOynatici iframe").forEach((el) => {
+    document.querySelectorAll("#klipOynatici iframe").forEach((el) => {
       try {
         el.src = "about:blank";
         el.remove();
       } catch {}
     });
-    const ktOnizle = document.getElementById("ktOnizle");
-    if (ktOnizle) ktOnizle.innerHTML = "";
   }
 
   // Cari pleyerin iframe-indən başqa bütün YouTube iframe-lərini söndürür (iki səsin qarşısı)
@@ -223,6 +222,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
       const src = el.getAttribute("src") || "";
       const isYt = /youtube(-nocookie)?\.com\/(embed|v)/i.test(src) || el.id?.startsWith("bb_yt_tek_");
       if (!isYt) return;
+      if (el.closest("#ktOnizle")) return; // klip seçimində önizləmə iframe-ini toxunma
       if (oynaticiQutu.contains(el) && el.id === cariIframeId) return;
       try {
         el.src = "about:blank";
@@ -259,6 +259,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   }
 
   function cariSes() {
+    if (onizleSusdur) return 0;
     if (sesBtn && sesBtn.classList.contains("sessiz")) return 0;
     return sesInput ? Math.max(0, Math.min(100, Number(sesInput.value || 85))) : 85;
   }
@@ -843,8 +844,15 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     ozumdurmu: () => klipOzum
   };
 
+  // Klip seçimində önizləmə dinlənəndə masadakı klipin səsi kəsilir, önizləmə dayananda qayıdır
+  function onizleSusdurDeyis(b) {
+    onizleSusdur = !!b;
+    sesiTetbiqEt();
+  }
+
   window.ButulkaKlip = {
     cal: baslat,
-    bagla: kartiBagla
+    bagla: kartiBagla,
+    onizleSusdur: onizleSusdurDeyis
   };
 })();
