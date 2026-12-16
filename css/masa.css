@@ -37,6 +37,7 @@
   transform: translate(-50%, -50%) rotate(0deg);
   filter: drop-shadow(0 1.5vw 1.5vw rgba(0, 0, 0, 0.35));
   transition: transform 3s cubic-bezier(0.15, 0.8, 0.2, 1), opacity 0.3s;
+  pointer-events: none; /* oturacaqlara toxunuşu tutmasın; raund.js yalnız fırlatma növbəsində auto edir */
 }
 
 /* Oyunçu kartı: left/top şəklin MƏRKƏZİDİR */
@@ -46,11 +47,13 @@
   text-align: center;
   transform: translate(-50%, -8.45vw);
   opacity: 0;
+  pointer-events: none; /* boş oturacaq toxunuşu tutmasın */
   transition: opacity 0.3s;
 }
 
 .yer.dolu {
   opacity: 1;
+  pointer-events: auto; /* yalnız dolu oturacaq toxunuşu qəbul edir */
 }
 
 .yer .foto {
