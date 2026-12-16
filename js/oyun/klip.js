@@ -58,6 +58,8 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   let klipQosmaMs = 0;
   let onizleSusdur = false;
   let klipOzum = false;
+  // Klipin real müddəti (reklamı klipdən ayırmaq üçün: reklamın müddəti bundan fərqli olur)
+  let klipRealDur = 0;
   const KILID_SANIYE = 60;
   const bitenIdler = new Set();
 
@@ -70,11 +72,13 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   const kontrolEl = document.getElementById("klipKontrol");
 
   // Adi halda toxunuşu bizim qat (#klipDokunus) tutur və idarə paneli açılır.
-  // Reklam gedəndə toxunuş birbaşa YouTube-un içinə keçir və YouTube-un öz "Keç" yazısına toxunmaq olur.
+  // Reklam gedəndə toxunuş birbaşa YouTube-un içinə keçir və YouTube-un öz "Ötür" yazısına toxunmaq olur.
   function reklamToxunusRejimi(aktiv) {
     kart.classList.toggle("reklam", !!aktiv);
     if (dokunus) dokunus.style.pointerEvents = aktiv ? "none" : "";
     if (kontrolEl) kontrolEl.style.display = aktiv ? "none" : "";
+    // Avatar / halqa qutusu iframe-in üstünə düşüb "Ötür" düyməsini tuta bilər, reklamda toxunuşu keçirir
+    if (avatarQutu) avatarQutu.style.pointerEvents = aktiv ? "none" : "";
     if (oynaticiQutu) {
       oynaticiQutu.style.pointerEvents = aktiv ? "auto" : "none";
       oynaticiQutu.style.zIndex = aktiv ? "25" : "";
@@ -276,15 +280,20 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     }
   }
 
+  // Reklam tanıma. YouTube reklam zamanı çox vaxt video_id-ni dəyişmir, ona görə
+  // ikinci yoxlama kimi pleyerin bildirdiyi müddət klipin real müddəti ilə müqayisə edilir.
   function reklamdir() {
     // Klip bitibsə, bu reklam deyil
     if (pleyerHali() === 0) return false;
     try {
       const vd = player?.getVideoData?.();
-      return !!(vd && vd.video_id && aktivKlip && vd.video_id !== aktivKlip.id);
-    } catch {
-      return false;
-    }
+      if (vd && vd.video_id && aktivKlip && vd.video_id !== aktivKlip.id) return true;
+
+      const gozlenen = Number((aktivKlip && aktivKlip.duration) || 0) || klipRealDur;
+      const dur = Number(player?.getDuration?.() || 0);
+      if (gozlenen > 0 && dur > 0 && Math.abs(dur - gozlenen) > 6) return true;
+    } catch {}
+    return false;
   }
 
   function sesiTetbiqEt() {
@@ -418,6 +427,10 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
               } else {
                 sesiTetbiqEt();
                 const dur = Number(player?.getDuration?.() || 0);
+                // Müddəti məlum olmayan klipdə real müddət ilk uzun (reklam olmayan) oynatmadan yadda saxlanır
+                if (dur > 60 && !klipRealDur && !(aktivKlip && Number(aktivKlip.duration) > 0)) {
+                  klipRealDur = Math.floor(dur);
+                }
                 if (dur > 0 && (!umumiMuddet || Math.abs(dur - umumiMuddet) > 2)) {
                   umumiMuddet = Math.floor(dur);
                   uiYenile();
@@ -513,6 +526,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     aktivHedef = null;
     aktivYazId = "";
     sonBaslananId = "";
+    klipRealDur = 0;
     kart.hidden = true;
     kart.style.display = "none";
     kart.classList.remove("oynayir", "kk-acik", "klik-gozle", "reklam", "serbest");
@@ -629,6 +643,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     aktivHedef = hedef;
     aktivYazId = yazId || `${klip.id}_${indi}`;
     umumiMuddet = Number(klip.duration || 0);
+    klipRealDur = 0;
     cariVaxt =
       umumiMuddet > 0
         ? Math.min(umumiMuddet, Math.max(0, Number(startSan) || 0))
