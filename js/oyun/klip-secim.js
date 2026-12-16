@@ -272,7 +272,62 @@ function sekilUrl(id) {
   return `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
 }
 
-function cariQosanProfiliniTap() {
+function ilkMetn(...adaylar) {
+  const x = adaylar.find((v) => typeof v === "string" && v.trim());
+  return x ? x.trim() : "";
+}
+
+function profilFotosu(o) {
+  if (!o || typeof o !== "object") return "";
+  return ilkMetn(
+    o.avatar,
+    o.foto,
+    o.photo,
+    o.photoURL,
+    o.photoUrl,
+    o.sekil,
+    o.sekilUrl,
+    o.profilFoto,
+    o.profilSekli,
+    o.avatarUrl,
+    o.imageUrl,
+    o.image,
+    o.picture
+  );
+}
+
+function profilAdi(o) {
+  if (!o || typeof o !== "object") return "";
+  return ilkMetn(o.ad, o.name, o.username, o.istifadeciAdi, o.nick, o.displayName);
+}
+
+// Klipi qoşan oyunçunun real profil məlumatı: əvvəl oyunun öz oyunçu qeydindən (cariOyuncu),
+// tapılmasa köhnə üsullarla (ekrandakı öz yerindən və s.)
+async function cariQosanProfiliniTap() {
+  let ad = "";
+  let avatar = "";
+  let id = "";
+  try {
+    const y = await import("./yardimci.js");
+    const cari = typeof y.cariOyuncu === "function" ? y.cariOyuncu() : null;
+    if (cari && typeof cari === "object") {
+      [cari, cari.profil, cari.profile, cari.data, cari.user].forEach((o) => {
+        if (!avatar) avatar = profilFotosu(o);
+        if (!ad) ad = profilAdi(o);
+      });
+      id = String(cari.docId || cari.id || "");
+    }
+  } catch {}
+
+  const kohne = cariQosanProfiliniTapKohne();
+  return {
+    ad: ad || kohne.ad,
+    avatar: avatar || kohne.avatar,
+    id
+  };
+}
+
+function cariQosanProfiliniTapKohne() {
   const gl = window.CONFIG || window.OYUN_CONFIG || window.ButulkaConfig || {};
   let ad =
     gl.menimAd ||
@@ -291,8 +346,7 @@ function cariQosanProfiliniTap() {
 
   if (!avatar) {
     const adayImg =
-      document.querySelector(".yer.men .foto, .yer.ozum .foto, #menimAvatar, [data-men='1'] img") ||
-      document.querySelector(".yer .foto");
+      document.querySelector(".yer.men .foto, .yer.ozum .foto, #menimAvatar, [data-men='1'] img");
     if (adayImg) {
       if (adayImg.tagName === "IMG" && adayImg.src) {
         avatar = adayImg.src;
@@ -535,10 +589,10 @@ function populyarYenile() {
   return populyarGelir;
 }
 
-function klipSifarisEt(klip) {
+async function klipSifarisEt(klip) {
   const hedef = window.__klipHedef || null;
   window.__klipHedef = null;
-  const qosan = cariQosanProfiliniTap();
+  const qosan = await cariQosanProfiliniTap();
 
   const kesh = keshOxu();
   const history = Array.isArray(kesh.history) ? kesh.history : [];
