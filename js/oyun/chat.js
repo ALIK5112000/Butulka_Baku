@@ -182,7 +182,9 @@ function musiqiXalVer(key) {
   toast("+9 musiqi xalı");
 }
 
-// Klip bildirişi sətri: [qoşanın şəkli] ♫ ad  (kiminsə adına olsa:  » [onun şəkli])
+// Klip bildirişi sətri: [qoşanın şəkli] ♫ mahnının adı  (kiminsə adına olsa:  » [onun şəkli])
+// Ad uzundursa sığan qədəri görünür, sonu "…" olur; ox və hədəfin şəkli həmişə yerində qalır.
+// Kiminsə adına qoşulmayıbsa ox və ikinci şəkil çıxmır, sonu boş qalır.
 const musiqiSatirlari = {};
 function musiqiSatiri(m) {
   const d = document.createElement("div");
@@ -190,20 +192,28 @@ function musiqiSatiri(m) {
   const f = document.createElement("div");
   f.className = "mfoto";
   fotoVer(f, m.uid);
+
   const g = document.createElement("div");
   g.className = "klip-musiqi";
-  // Sətir həmişə bir qatda qalır (CSS keşdə qalsa və ya başqa qayda üstün gəlsə də işləsin deyə birbaşa yazılır)
-  g.style.cssText = "display:flex!important;flex-wrap:nowrap!important;align-items:center!important;min-width:0!important;max-width:80vw!important;";
-  g.innerHTML = NOTA_SVG;
+  g.style.cssText = "display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:2.4vw!important;min-width:0!important;background:none!important;border:0!important;padding:0!important;box-shadow:none!important;";
+
+  // Not ikonu (ölçüsü _olcu-da qurulur)
+  const nt = document.createElement("div");
+  nt.style.cssText = "flex:none;display:flex;align-items:center;justify-content:center;";
+  nt.innerHTML = NOTA_SVG;
+
+  // Mahnının adı: uzundursa sığan qədəri görünür, qalanı "…"
   const ks = document.createElement("span");
   ks.textContent = m.metn;
-  // Klipin adı uzundursa soldan başlayır, sığan qədəri görünür, qalanı "…" ilə kəsilir
-  ks.style.cssText = "flex:0 1 auto!important;min-width:0!important;overflow:hidden!important;white-space:nowrap!important;text-overflow:ellipsis!important;word-break:normal!important;";
-  g.appendChild(ks);
+  ks.style.cssText = "flex:0 1 auto!important;min-width:0!important;overflow:hidden!important;white-space:nowrap!important;text-overflow:ellipsis!important;color:#777;font-weight:400;line-height:1.2;";
+
+  g.append(nt, ks);
+
+  // Yalnız kiminsə adına qoşulubsa: yaşıl ox + onun şəkli. Yoxdursa sonu boş qalır.
+  let ox = null;
   if (m.hedef) {
-    const ox = document.createElement("span");
-    ox.className = "klip-ox";
-    ox.style.cssText = "flex:none!important;";
+    ox = document.createElement("span");
+    ox.style.cssText = "flex:none;display:flex;align-items:center;";
     ox.innerHTML = OX_SVG;
     const f2 = document.createElement("div");
     f2.className = "mfoto";
@@ -211,7 +221,24 @@ function musiqiSatiri(m) {
     fotoVer(f2, m.hedef);
     g.append(ox, f2);
   }
+
   d.append(f, g);
+
+  // Ölçülər: qoşanın şəkli (.mfoto) nə qədərdirsə ona görə (sətir yerləşdirildikdən sonra)
+  d._olcu = () => {
+    const w = f.offsetWidth || 40;
+    nt.style.width = nt.style.height = Math.round(w * 0.62) + "px";
+    const ns = nt.querySelector("svg");
+    if (ns) { ns.style.width = "100%"; ns.style.height = "100%"; ns.style.display = "block"; }
+    ks.style.fontSize = Math.round(w * 0.42) + "px";
+    if (ox) {
+      const s = ox.querySelector("svg");
+      if (s) { s.style.width = s.style.height = Math.round(w * 0.42) + "px"; }
+    }
+    // Qutunun maksimum eni: sətir eni - qoşanın şəkli - boşluqlar (ox və hədəf şəkli həmişə sığsın)
+    const tam = qutu.clientWidth || window.innerWidth;
+    g.style.maxWidth = Math.max(60, tam - w - 24) + "px";
+  };
   return d;
 }
 
@@ -449,6 +476,8 @@ onChildChanged(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
   blokGizle(yeni, m.uid);
   köhnə.replaceWith(yeni);
   musiqiSatirlari[s.key] = yeni;
+  yeni._olcu();
+  requestAnimationFrame(() => { yeni._olcu(); qutu.scrollTop = qutu.scrollHeight; });
 });
 
 onChildAdded(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
@@ -496,8 +525,10 @@ onChildAdded(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
     blokGizle(sat, m.uid);
     musiqiSatirlari[s.key] = sat;
     qutu.appendChild(sat);
+    sat._olcu();
     while (qutu.children.length > 60) qutu.removeChild(qutu.firstChild);
     qutu.scrollTop = qutu.scrollHeight;
+    requestAnimationFrame(() => { sat._olcu(); qutu.scrollTop = qutu.scrollHeight; });
     return;
   }
 
@@ -788,4 +819,4 @@ if (cari && cari.docId) {
       remove(ref(rtdb, gizliKok)).catch(() => {});
     }
   }).catch(() => {});
-}
+    }
