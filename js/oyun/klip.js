@@ -47,62 +47,29 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   let istifadeciToxundu = false;
   let cariIframeId = "";
   let reklamHali = false;
-  let klipBaslamaMs = 0;
   let sonBaslananId = "";
   let sonBaslananVaxt = 0;
   let bitisTimer = null;
   let kontrolTimer = null;
-  let zorReklamBitis = 0;
-  let reklamYaziEl = null;
+  let klipQosmaMs = 0;
+  let klipOzum = false;
+  const KILID_SANIYE = 60;
   const bitenIdler = new Set();
 
-  // ----- İdarə panelinə əlavə düymələr: "Canlı" və "Reklamı keç" -----
+  // Köhnə versiyadan qalmış "Canlı", "Reklamı keç" və "Reklam" yazıları klipin üstündən silinir
+  ["kkCanli", "kkReklam", "klipReklamYazi"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  });
+
   const kontrolEl = document.getElementById("klipKontrol");
-  const kontrolUst = kontrolEl ? kontrolEl.querySelector(".kk-ust") || kontrolEl : null;
-
-  let canliBtn = document.getElementById("kkCanli");
-  if (!canliBtn && kontrolUst) {
-    canliBtn = document.createElement("button");
-    canliBtn.id = "kkCanli";
-    canliBtn.type = "button";
-    canliBtn.textContent = "Canlı";
-    kontrolUst.appendChild(canliBtn);
-  }
-
-  let reklamBtn = null;
-  if (kontrolUst) {
-    reklamBtn = document.createElement("button");
-    reklamBtn.id = "kkReklam";
-    reklamBtn.type = "button";
-    reklamBtn.textContent = "Reklamı keç";
-    reklamBtn.style.cssText =
-      "margin-left:auto;border:0;border-radius:99px;padding:0 calc(var(--k) * 1.6);height:calc(var(--k) * 4);" +
-      "font-size:calc(var(--k) * 2.6);font-weight:700;color:#fff;background:rgba(255,255,255,.22);";
-    kontrolUst.appendChild(reklamBtn);
-  }
-
-  // "Reklam" yazısı: reklam gedəndə videonun küncündə çıxır
-  function reklamYaziGoster(goster) {
-    const yer = document.getElementById("klipVideo");
-    if (!yer) return;
-    if (!reklamYaziEl) {
-      reklamYaziEl = document.createElement("div");
-      reklamYaziEl.id = "klipReklamYazi";
-      reklamYaziEl.textContent = "Reklam";
-      reklamYaziEl.style.cssText =
-        "position:absolute;left:6px;top:6px;z-index:30;padding:2px 8px;border-radius:99px;" +
-        "background:rgba(0,0,0,.6);color:#fff;font-weight:700;font-size:calc(var(--k) * 2.2);" +
-        "line-height:1.4;pointer-events:none;display:none;";
-      yer.appendChild(reklamYaziEl);
-    }
-    reklamYaziEl.style.display = goster ? "block" : "none";
-  }
 
   // Adi halda toxunuşu bizim qat (#klipDokunus) tutur və idarə paneli açılır.
-  // Reklam gedəndə toxunuş birbaşa YouTube-un içinə keçir ki, onun "Keç" düyməsinə toxunmaq olsun.
+  // Reklam gedəndə toxunuş birbaşa YouTube-un içinə keçir və YouTube-un öz "Keç" yazısına toxunmaq olur.
   function reklamToxunusRejimi(aktiv) {
     kart.classList.toggle("reklam", !!aktiv);
     if (dokunus) dokunus.style.pointerEvents = aktiv ? "none" : "";
+    if (kontrolEl) kontrolEl.style.display = aktiv ? "none" : "";
     if (oynaticiQutu) {
       oynaticiQutu.style.pointerEvents = aktiv ? "auto" : "none";
       oynaticiQutu.style.zIndex = aktiv ? "25" : "";
@@ -113,7 +80,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
       clearTimeout(kontrolTimer);
       kart.classList.remove("kk-acik");
     }
-    reklamYaziGoster(!!aktiv);
   }
 
   function sesIcazesiVar() {
@@ -143,6 +109,74 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     );
   });
 
+  // ----- 60 saniyəlik kilid: kimsə klip qoşubsa, başqaları 60 saniyə gözləməlidir -----
+  function menimKimlik() {
+    try {
+      const c = JSON.parse(localStorage.getItem("currentUser") || "null") || {};
+      return { id: String(c.docId || ""), ad: String(c.username || "") };
+    } catch {
+      return { id: "", ad: "" };
+    }
+  }
+
+  function qosanOzumdur(q) {
+    if (!q) return false;
+    const m = menimKimlik();
+    const id = String(q.uid || q.id || q.docId || "");
+    if (id && m.id) return id === m.id;
+    const ad = String(q.ad || q.username || "");
+    return !!(ad && m.ad && ad === m.ad);
+  }
+
+  function qalanSaniye() {
+    if (!klipQosmaMs || klipOzum) return 0;
+    const q = Math.ceil(KILID_SANIYE - (Date.now() - klipQosmaMs) / 1000);
+    return q > 0 ? q : 0;
+  }
+
+  function kilidTetbiq(btn) {
+    if (!btn || btn.__kilidTimer || qalanSaniye() <= 0) return;
+    const ad = btn.dataset.kilidAd || btn.textContent.trim();
+    btn.dataset.kilidAd = ad;
+    const yenile = () => {
+      const q = qalanSaniye();
+      if (q > 0 && btn.isConnected) {
+        btn.disabled = true;
+        btn.style.opacity = "0.45";
+        btn.style.filter = "grayscale(0.35)";
+        btn.style.pointerEvents = "none";
+        btn.textContent = String(q);
+      } else {
+        clearInterval(btn.__kilidTimer);
+        btn.__kilidTimer = null;
+        btn.disabled = false;
+        btn.style.opacity = "";
+        btn.style.filter = "";
+        btn.style.pointerEvents = "";
+        btn.textContent = ad;
+      }
+    };
+    yenile();
+    btn.__kilidTimer = setInterval(yenile, 500);
+  }
+
+  // Klip qoşma pəncərəsindəki "İfa etdir" düyməsini tapıb geri sayıma bağlayır
+  function duymeleriTap() {
+    if (qalanSaniye() <= 0) return;
+    document.querySelectorAll("button, [role=button], a, div, span").forEach((el) => {
+      if (el.children.length || kart.contains(el)) return;
+      if ((el.textContent || "").trim() !== "İfa etdir") return;
+      kilidTetbiq(el.closest("button, [role=button]") || el);
+    });
+  }
+
+  let kilidTapTimer = null;
+  new MutationObserver(() => {
+    if (qalanSaniye() <= 0) return;
+    clearTimeout(kilidTapTimer);
+    kilidTapTimer = setTimeout(duymeleriTap, 150);
+  }).observe(document.body, { childList: true, subtree: true });
+
   function cariMasa() {
     const uMasa = new URLSearchParams(location.search).get("masa");
     const dMasa = document.getElementById("masaNo")?.textContent?.trim();
@@ -161,19 +195,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     halqaDolu.style.strokeDashoffset = String(HALQA_UZUNLUQ * (1 - r));
   }
 
-  // Masadakı canlı mövqe (saniyə): klip masada başlayandan bəri keçən vaxt
-  function canliVaxt() {
-    let t = (Date.now() - klipBaslamaMs) / 1000;
-    if (umumiMuddet > 0) t = Math.min(t, umumiMuddet);
-    return Math.max(0, t);
-  }
-
-  // Oyunçu klipi özü irəli/geri çəkibsə (canlıdan 5 saniyədən çox fərqlənirsə) "Canlı" düyməsi görünür
-  function serbestYenile() {
-    const serbest = !!aktivKlip && Math.abs(cariVaxt - canliVaxt()) > 5;
-    kart.classList.toggle("serbest", serbest);
-  }
-
   function uiYenile() {
     if (vaxtEl) vaxtEl.textContent = vaxtYaz(cariVaxt);
     if (muddetEl) muddetEl.textContent = vaxtYaz(umumiMuddet);
@@ -183,7 +204,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
       seekInput.style.setProperty("--d", `${p}%`);
     }
     halqaYenile();
-    serbestYenile();
   }
 
   function butunIframeleriOldur() {
@@ -243,9 +263,17 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     return sesInput ? Math.max(0, Math.min(100, Number(sesInput.value || 85))) : 85;
   }
 
+  function pleyerHali() {
+    try {
+      return player?.getPlayerState?.();
+    } catch {
+      return -1;
+    }
+  }
+
   function reklamdir() {
-    // Oyunçu "Reklamı keç" düyməsinə basıbsa, bir neçə saniyə reklam rejimi (toxunuş YouTube-a keçir)
-    if (Date.now() < zorReklamBitis) return true;
+    // Klip bitibsə, bu reklam deyil
+    if (pleyerHali() === 0) return false;
     try {
       const vd = player?.getVideoData?.();
       return !!(vd && vd.video_id && aktivKlip && vd.video_id !== aktivKlip.id);
@@ -365,6 +393,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
                 ? "Klip tapılmadı və ya silinib"
                 : "Klip yüklənmədi";
             xeberYaz(`${sebeb} (xəta ${kod})`);
+            klipQosmaMs = 0;
             kartiBagla();
           },
           onStateChange: (ev) => {
@@ -390,8 +419,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
                 }
               }
             } else if (ev.data === window.YT.PlayerState.ENDED) {
-              // Reklamın bitməsi klipin bitməsi deyil
-              if (reklamdir()) return;
+              // Klip bitdi: kart yox olur
               reklamHali = false;
               reklamToxunusRejimi(false);
               klipBitdi();
@@ -478,8 +506,8 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     aktivHedef = null;
     aktivYazId = "";
     sonBaslananId = "";
-    zorReklamBitis = 0;
     kart.hidden = true;
+    kart.style.display = "none";
     kart.classList.remove("oynayir", "kk-acik", "klik-gozle", "reklam", "serbest");
     reklamHali = false;
     reklamToxunusRejimi(false);
@@ -487,7 +515,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     pleyeriTamMehvEt();
   }
 
-  // Klip təbii olaraq bitəndə: sayğac dayanır, kart qısa müddətdən sonra yox olur
+  // Klip təbii olaraq bitəndə: kart dərhal yox olur
   function klipBitdi() {
     if (!aktivKlip) return;
     const bitenId = aktivYazId;
@@ -495,7 +523,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
 
     oynayir = false;
     clearInterval(sayacTimer);
-    kart.classList.remove("oynayir");
     if (umumiMuddet > 0) cariVaxt = umumiMuddet;
     uiYenile();
 
@@ -505,10 +532,8 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     } catch {}
 
     clearTimeout(bitisTimer);
-    bitisTimer = setTimeout(() => {
-      // Bu arada yeni klip başlayıbsa, ona toxunma
-      if (aktivYazId === bitenId) kartiBagla();
-    }, 700);
+    // Bu arada yeni klip başlayıbsa, ona toxunma
+    if (aktivYazId === bitenId) kartiBagla();
   }
 
   function sayaciBaslat() {
@@ -519,6 +544,15 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         return;
       }
       if (!oynayir) return;
+
+      // YouTube klipin bitdiyini bildirirsə, nə olursa olsun kartı bağla
+      if (pleyerHali() === 0) {
+        reklamHali = false;
+        reklamToxunusRejimi(false);
+        klipBitdi();
+        return;
+      }
+
       const rek = reklamdir();
       if (rek !== reklamHali) {
         reklamHali = rek;
@@ -531,24 +565,16 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
           sesiTetbiqEt();
         }
       }
-      if (rek) {
-        cariVaxt += 1;
-        uiYenile();
-        return;
-      }
+      // Reklam gedəndə klipin sayğacı dayanır
+      if (rek) return;
+
       if (player && typeof player.getCurrentTime === "function") {
         const real = Number(player.getCurrentTime() || 0);
         if (real > 0) cariVaxt = Math.floor(real);
-        else cariVaxt += 1;
-      } else {
-        cariVaxt += 1;
       }
       if (umumiMuddet > 0 && cariVaxt >= umumiMuddet) {
         // Video hələ real oynayırsa (müddət bir neçə saniyə fərqli ola bilər) ENDED hadisəsini gözləyirik
-        let st = -1;
-        try {
-          st = player?.getPlayerState?.();
-        } catch {}
+        const st = pleyerHali();
         if ((st !== 1 && st !== 3) || cariVaxt >= umumiMuddet + 5) {
           klipBitdi();
           return;
@@ -561,6 +587,9 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   function baslat(klip, qosan = null, hedef = null, startSan = 0, masaYazi = true, yazId = "", bildirisYaz = false) {
     if (!klip || !klip.id) return;
     if (window.__masaCixir) return;
+
+    // Başqası klip qoşubsa, 60 saniyə ərzində yeni klip qoşmaq olmaz (klipi qoşan üçün məhdudiyyət yoxdur)
+    if (masaYazi && qalanSaniye() > 0) return;
 
     // Artıq bitmiş klip masadan yenidən gəlirsə, açma
     if (!masaYazi && yazId && bitenIdler.has(yazId)) return;
@@ -587,7 +616,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
 
     clearTimeout(bitisTimer);
     clearTimeout(kontrolTimer);
-    zorReklamBitis = 0;
 
     aktivKlip = klip;
     aktivQosan = qosan;
@@ -601,10 +629,12 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     oynayir = true;
     reklamHali = false;
     reklamToxunusRejimi(false);
-    // Masadakı canlı mövqenin başlanğıcı ("Canlı" düyməsi bunun əsasında işləyir)
-    klipBaslamaMs = Date.now() - cariVaxt * 1000;
+    klipQosmaMs = Date.now() - cariVaxt * 1000;
+    klipOzum = qosanOzumdur(qosan);
+    duymeleriTap();
 
     kart.hidden = false;
+    kart.style.display = "";
     kart.classList.add("oynayir");
     kart.classList.remove("klik-gozle", "kk-acik", "serbest");
     chatYeriEl?.classList.add("klip-var");
@@ -692,6 +722,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         return;
       }
       if (val.yazId && (val.yazId === aktivYazId || val.yazId === sonYazilanId)) return;
+      if (val.yazId && bitenIdler.has(val.yazId)) return;
 
       const kecen = Math.max(0, Math.floor((Date.now() - Number(val.startedAt || Date.now())) / 1000));
       const dur = Number(val.klip.duration || 0);
@@ -779,32 +810,6 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     } catch {}
   });
 
-  // "Canlı": masadakı hamının indi baxdığı yerə qayıdır
-  canliBtn?.addEventListener("click", () => {
-    if (!aktivKlip) return;
-    const t = Math.floor(canliVaxt());
-    cariVaxt = t;
-    oynayir = true;
-    kart.classList.add("oynayir");
-    uiYenile();
-    try {
-      player?.seekTo?.(t, true);
-      player?.playVideo?.();
-    } catch {}
-  });
-
-  // "Reklamı keç": reklam gedəndə 10 saniyə toxunuşu birbaşa YouTube-a verir ki, onun "Keç" düyməsinə basa biləsən
-  // (YouTube kodla reklamı keçməyə icazə vermir, "Keç" düyməsi yalnız keçilə bilən reklamlarda ~5 saniyədən sonra çıxır)
-  reklamBtn?.addEventListener("click", () => {
-    if (!aktivKlip) return;
-    zorReklamBitis = Date.now() + 10000;
-    reklamHali = true;
-    reklamToxunusRejimi(true);
-    try {
-      player?.mute?.();
-    } catch {}
-  });
-
   sesBtn?.addEventListener("click", () => {
     const sessiz = !sesBtn.classList.contains("sessiz");
     sesBtn.classList.toggle("sessiz", sessiz);
@@ -831,6 +836,12 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   });
 
   masaniDinle();
+
+  window.ButulkaKlipKilid = {
+    qalan: qalanSaniye,
+    tetbiq: kilidTetbiq,
+    ozumdurmu: () => klipOzum
+  };
 
   window.ButulkaKlip = {
     cal: baslat,
