@@ -862,6 +862,7 @@ function baslatKlipSecim() {
       img.src = sekilUrl(klip.id);
       img.alt = klip.title;
       img.loading = "lazy";
+      img.draggable = false;
       img.onerror = () => {
         img.src = "images/avatar/nophoto.svg";
       };
@@ -1051,6 +1052,59 @@ function baslatKlipSecim() {
     buludYenile(true);
   }, 2500);
 }
+
+// ===== Səhifədə mətnin qaralanması, kopyalanması və sürüklənməsinin bloklanması =====
+// Rəqəmlər, hərflər, adlar seçilmir / kopyalanmır; şəkillər sürüklənmir; sağ klik və uzun basma menyusu açılmır.
+// Yazı xanalarında (axtarış və s.) yazmaq və yazını silmək normal işləyir.
+// Qeyd: brauzerin Developer Tools-u ilə mətni götürmək yenə mümkündür, bunu tam bloklamaq olmur.
+(function seciliBloku() {
+  if (window.__seciliBlokuHazir) return;
+  window.__seciliBlokuHazir = true;
+
+  // 1) CSS: seçilməyə qadağa (yazı xanaları istisna)
+  try {
+    const st = document.createElement("style");
+    st.id = "butulka-secim-bloku";
+    st.textContent = `
+      html, body {
+        -webkit-user-select: none;
+        -moz-user-select: none;
+        -ms-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      input, textarea, [contenteditable="true"] {
+        -webkit-user-select: text;
+        -moz-user-select: text;
+        -ms-user-select: text;
+        user-select: text;
+      }
+      img, svg {
+        -webkit-user-drag: none;
+        user-drag: none;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  } catch {}
+
+  // 2) JS: CSS-i yan keçən brauzerlər (xüsusən telefonda uzun basma) üçün
+  const yazimi = (t) => {
+    const el = t && t.nodeType === 1 ? t : t && t.parentElement;
+    return !!(el && el.closest && el.closest("input, textarea, [contenteditable='true']"));
+  };
+
+  ["selectstart", "copy", "cut", "dragstart", "contextmenu"].forEach((ad) => {
+    document.addEventListener(
+      ad,
+      (e) => {
+        if (yazimi(e.target)) return;
+        e.preventDefault();
+      },
+      true
+    );
+  });
+})();
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", baslatKlipSecim);
