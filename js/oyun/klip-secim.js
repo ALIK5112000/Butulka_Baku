@@ -619,6 +619,36 @@ function goster(el, aciq) {
   el.style.display = aciq ? "flex" : "none";
 }
 
+// ===== Önizləmə pleyeri üçün YouTube API =====
+// klip.js ilə eyni skript (id="yt-iframe-api") paylaşılır, ikinci dəfə yüklənmir.
+function ytApiHazir() {
+  return new Promise((resolve) => {
+    if (window.YT && window.YT.Player) {
+      resolve(true);
+      return;
+    }
+    if (!document.getElementById("yt-iframe-api")) {
+      const sc = document.createElement("script");
+      sc.id = "yt-iframe-api";
+      sc.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(sc);
+    }
+    const kohneCb = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = function () {
+      if (typeof kohneCb === "function") kohneCb();
+      resolve(true);
+    };
+    setTimeout(() => resolve(!!(window.YT && window.YT.Player)), 8000);
+  });
+}
+
+// Masadakı klipin səsini kəsir / qaytarır (klip.js bunu təmin edir)
+function masaSesiniSusdur(b) {
+  try {
+    window.ButulkaKlip?.onizleSusdur?.(!!b);
+  } catch {}
+}
+
 function baslatKlipSecim() {
   if (window.__klipSecimHazir) return;
 
@@ -646,6 +676,8 @@ function baslatKlipSecim() {
   let axtarTimer = null;
   let yukleNo = 0;
   let sonSinxron = 0;
+  let onizlePleyer = null;
+  let onizleNo = 0;
 
   // ----- Görünüş: tab ikonları, axtarış xanası, bağlama düyməsi -----
   pencere.querySelectorAll(".kp-tab").forEach((b) => {
@@ -668,28 +700,22 @@ function baslatKlipSecim() {
     el.classList.toggle("aktiv", sevimliMi(id));
   }
 
-  function tesdiqAc(klip) {
-    secilmisKlip = klip;
-    if (!tesdiq) return;
-    if (ktQiymet) ktQiymet.textContent = String(KLIP_QIYMETI);
-    if (ktMetn) ktMetn.textContent = ` — ${klip.title}`;
-    if (ktOnizle) {
-      // mute=1: önizləmə səssiz başlayır ki, masadakı klip ilə üst-üstə düşməsin
-      // (istəsən YouTube-un öz düyməsi ilə səsi aça bilərsən)
-      ktOnizle.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(klip.id)}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+  // ----- Önizləmə: klipi qoşmazdan əvvəl dinləmək -----
+  // Önizləmə oynayanda masadakı klipin səsi kəsilir. Önizləmə dayananda (pauza/bitmə),
+  // bağlananda və ya pəncərə bağlananda masadakı klipin səsi qayıdır.
+  function onizleSil() {
+    onizleNo++;
+    const p = onizlePleyer;
+    onizlePleyer = null;
+    if (p) {
+      try {
+        p.stopVideo?.();
+      } catch {}
+      try {
+        p.destroy?.();
+      } catch {}
     }
-    if (ktXeber) {
-      const kart = document.getElementById("klipKart");
-      ktXeber.hidden = !(kart && !kart.hidden);
-    }
-    goster(tesdiq, true);
-  }
-
-  function tesdiqBagla() {
-    if (!tesdiq) return;
-    goster(tesdiq, false);
     if (ktOnizle) {
-      // iframe-i əvvəlcə boşaldırıq ki, səs dərhal kəsilsin
       ktOnizle.querySelectorAll("iframe").forEach((f) => {
         try {
           f.src = "about:blank";
@@ -697,6 +723,102 @@ function baslatKlipSecim() {
       });
       ktOnizle.innerHTML = "";
     }
+    masaSesiniSusdur(false);
+  }
+
+  async function onizleBasla(videoId) {
+    onizleSil();
+    if (!ktOnizle) return;
+    const no = onizleNo;
+
+    // Dinləmək istədiyin üçün masadakı klip dərhal səssizləşir
+    masaSesiniSusdur(true);
+
+    const yer = document.createElement("div");
+    yer.id = "kt_onizle_" + no;
+    ktOnizle.appendChild(yer);
+
+    const hazir = await ytApiHazir();
+    if (no !== onizleNo) return;
+    if (!hazir || !window.YT || !window.YT.Player || !yer.isConnected) {
+      masaSesiniSusdur(false);
+      return;
+    }
+
+    const vars = {
+      autoplay: 1,
+      playsinline: 1,
+      rel: 0,
+      modestbranding: 1,
+      controls: 1
+    };
+    if (location.origin && location.origin !== "null") vars.origin = location.origin;
+
+    onizlePleyer = new window.YT.Player(yer.id, {
+      width: "100%",
+      height: "100%",
+      videoId,
+      playerVars: vars,
+      events: {
+        onReady: (e) => {
+          if (no !== onizleNo) return;
+          try {
+            e.target.unMute?.();
+            e.target.setVolume?.(100);
+            e.target.playVideo?.();
+          } catch {}
+        },
+        onAutoplayBlocked: () => {
+          if (no === onizleNo) masaSesiniSusdur(false);
+        },
+        onError: () => {
+          if (no === onizleNo) masaSesiniSusdur(false);
+        },
+        onStateChange: (ev) => {
+          if (no !== onizleNo || !window.YT || !window.YT.PlayerState) return;
+          const S = window.YT.PlayerState;
+          if (ev.data === S.PLAYING || ev.data === S.BUFFERING) {
+            masaSesiniSusdur(true);
+          } else if (ev.data === S.PAUSED || ev.data === S.ENDED || ev.data === S.CUED) {
+            masaSesiniSusdur(false);
+          }
+        }
+      }
+    });
+
+    // Avtomatik başlamasa (brauzer icazə vermirsə), masadakı klipin səsi qaytarılır
+    setTimeout(() => {
+      if (no !== onizleNo) return;
+      try {
+        const st = onizlePleyer?.getPlayerState?.();
+        if (st !== 1 && st !== 3) masaSesiniSusdur(false);
+      } catch {
+        masaSesiniSusdur(false);
+      }
+    }, 3500);
+  }
+
+  function tesdiqAc(klip) {
+    secilmisKlip = klip;
+    if (!tesdiq) return;
+    if (ktQiymet) ktQiymet.textContent = String(KLIP_QIYMETI);
+    if (ktMetn) ktMetn.textContent = ` — ${klip.title}`;
+    if (ktXeber) {
+      const kart = document.getElementById("klipKart");
+      ktXeber.hidden = !(kart && !kart.hidden);
+    }
+    goster(tesdiq, true);
+    // Başqası klip qoşubsa, "İfa etdir" düyməsində 60 saniyəlik geri sayım göstərilir
+    try {
+      window.ButulkaKlipKilid?.tetbiq(ktIfa);
+    } catch {}
+    onizleBasla(klip.id);
+  }
+
+  function tesdiqBagla() {
+    if (!tesdiq) return;
+    goster(tesdiq, false);
+    onizleSil(); // səs dərhal kəsilir və masadakı klipin səsi qayıdır
     secilmisKlip = null;
   }
 
@@ -890,11 +1012,18 @@ function baslatKlipSecim() {
   ktLegv?.addEventListener("click", tesdiqBagla);
   ktIfa?.addEventListener("click", () => {
     if (!secilmisKlip) return;
+    // Başqası klip qoşubsa, 60 saniyə bitənə qədər qoşmaq olmaz (klipi qoşan üçün məhdudiyyət yoxdur)
+    try {
+      if (window.ButulkaKlipKilid && window.ButulkaKlipKilid.qalan() > 0) return;
+    } catch {}
     const gonderilecek = secilmisKlip;
     tesdiqBagla();
     pencereBagla();
     klipSifarisEt(gonderilecek);
   });
+
+  // Səhifə gizlənəndə / bağlananda masadakı klipin səsi qalıcı olaraq susmasın
+  window.addEventListener("pagehide", () => masaSesiniSusdur(false));
 
   document.addEventListener("click", (e) => {
     const btn1 = e.target.closest("#musiqiBtn1");
