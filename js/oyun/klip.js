@@ -1,7 +1,7 @@
 // js/oyun/klip.js
 import { rtdb } from "../core/firebase.js";
 import { MASA_NOMRESI } from "../core/config.js";
-import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import { ref, set, push, onValue, off, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 (function initKlipPleyer() {
   if (window.__butulkaKlipAktivInstansiya) return;
@@ -70,6 +70,13 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   });
 
   const kontrolEl = document.getElementById("klipKontrol");
+  // İdarə paneli (pauza / geri / irəli) bağlı olanda heç nəyi tutmur, "Ötür" düyməsinə toxunuş keçir
+  if (kontrolEl) kontrolEl.style.pointerEvents = "none";
+  function kontrolGizle() {
+    clearTimeout(kontrolTimer);
+    kart.classList.remove("kk-acik");
+    if (kontrolEl) kontrolEl.style.pointerEvents = "none";
+  }
 
   // Adi halda toxunuşu bizim qat (#klipDokunus) tutur və idarə paneli açılır.
   // Reklam gedəndə toxunuş birbaşa YouTube-un içinə keçir və YouTube-un öz "Ötür" yazısına toxunmaq olur.
@@ -88,6 +95,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     if (aktiv) {
       clearTimeout(kontrolTimer);
       kart.classList.remove("kk-acik");
+      if (kontrolEl) kontrolEl.style.pointerEvents = "none";
     }
   }
 
@@ -286,6 +294,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     // Klip bitibsə, bu reklam deyil
     if (pleyerHali() === 0) return false;
     try {
+      if (player?.getAdState?.() === 1) return true;
       const vd = player?.getVideoData?.();
       if (vd && vd.video_id && aktivKlip && vd.video_id !== aktivKlip.id) return true;
 
@@ -694,10 +703,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
 
     if (masaYazi) {
       // Klipi qoşan oyunçuya hər qoşmada 9 musiqi xalı (yalnız qoşan oyunçunun cihazında, masadan gələn klipdə yox)
-      try {
-        const kim = menimKimlik().id;
-        if (kim) window.Xallar?.musiqiQosdu?.(kim);
-      } catch {}
+      // (+9 xalı chat.js verir: bildiriş çata düşəndə. Burada ikinci dəfə verilmir.)
       sonYazilanId = aktivYazId;
       try {
         const yuk = JSON.parse(
@@ -712,6 +718,24 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
         set(ref(rtdb, `masalar/${masa}/klip`), yuk).catch((err) => {
           console.error("Klip masaya yazılmadı:", err);
         });
+
+        // Çat bildirişi: chat.js bunu "[şəkil] ♫ klipin adı » [hədəfin şəkli]" sətri kimi çəkir
+        const kimlik = menimKimlik();
+        const qosanId = String((aktivQosan && (aktivQosan.id || aktivQosan.uid || aktivQosan.docId)) || kimlik.id || "");
+        if (qosanId) {
+          const hedefId = aktivHedef ? String(aktivHedef.uid || aktivHedef.id || aktivHedef.docId || "") : "";
+          const bildiris = {
+            isMusicNotice: true,
+            uid: qosanId,
+            ad: String((aktivQosan && aktivQosan.ad) || kimlik.ad || "Oyunçu"),
+            metn: String(klip.title || "Musiqi"),
+            vaxt: serverTimestamp()
+          };
+          if (hedefId) bildiris.hedef = hedefId;
+          push(ref(rtdb, `masalar/${masa}/chat`), bildiris).catch((err) => {
+            console.error("Klip bildirişi çata yazılmadı:", err);
+          });
+        }
       } catch (err) {
         console.error("Klip masaya yazılmadı:", err);
       }
@@ -783,9 +807,11 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   // ----- İdarə paneli: videoya toxunanda açılır, 4,5 saniyə sonra özü bağlanır -----
   // Hər şey yalnız toxunan oyunçuya aiddir: irəli/geri çəkmə masadakı başqalarına təsir etmir.
   function kontrolGoster() {
+    if (reklamHali) return;
     kart.classList.add("kk-acik");
+    if (kontrolEl) kontrolEl.style.pointerEvents = "";
     clearTimeout(kontrolTimer);
-    kontrolTimer = setTimeout(() => kart.classList.remove("kk-acik"), 4500);
+    kontrolTimer = setTimeout(kontrolGizle, 4500);
   }
 
   dokunus?.addEventListener("click", (e) => {
@@ -795,8 +821,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
       return;
     }
     if (kart.classList.contains("kk-acik")) {
-      clearTimeout(kontrolTimer);
-      kart.classList.remove("kk-acik");
+      kontrolGizle();
     } else {
       kontrolGoster();
     }
