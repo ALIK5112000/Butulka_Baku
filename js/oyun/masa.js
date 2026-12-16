@@ -383,6 +383,17 @@ if (masa) {
 onValue(ref(rtdb, ".info/serverTimeOffset"), (s) => { offset = s.val() || 0; });
 onValue(ref(rtdb, ayrYol), (s) => {
   ayrilma = s.val() || {};
+
+  // Yanlış "ayrıldı" qeydi qalıbsa (məs. başqa client səhv yazıb), öz qeydimizi təmizlə
+  const men = menimUid();
+  if (
+    men && ayrilma[men] &&
+    oturmusam && aktivOyuncu && !sessiyaBloklanib && !window.__masaCixir &&
+    document.visibilityState === "visible" && girisVar()
+  ) {
+    presenceKur(men);
+  }
+
   yeniden();
   temizle();
 });
@@ -463,13 +474,33 @@ async function tazele() {
 onValue(ref(rtdb, ".info/connected"), (s) => { if (s.val()) tazele().catch(() => {}); });
 
 const temizlenir = new Set();
+const yetimYoxlanir = new Set();
 function temizle() {
   const indi = Date.now() + offset;
   for (const k in xamData) {
     const o = xamData[k];
     if (!o || !o.uid || String(o.uid) === String(menimUid())) continue;
     const t = ayrilma[o.uid];
-    if (!t || indi - t < GRACE) continue;
+
+    // "Yetim" yer: ayrilma qeydi yoxdur, amma oyuncunun aktiv sessiyası da yoxdur.
+    // Bu halda oyuncu çoxdan gedib (çıxış yarımçıq qalıb) — ayrilma yazırıq, GRACE sonra yer silinir.
+    if (!t) {
+      const yKilid = k + "|" + o.uid;
+      if (!yetimYoxlanir.has(yKilid)) {
+        yetimYoxlanir.add(yKilid);
+        get(ref(rtdb, `aktifOyun/${o.uid}`))
+          .then((s) => {
+            if (!s.exists() && !ayrilma[o.uid]) {
+              set(ref(rtdb, `${ayrYol}/${o.uid}`), serverTimestamp()).catch(() => {});
+            }
+          })
+          .catch(() => {})
+          .finally(() => { setTimeout(() => yetimYoxlanir.delete(yKilid), 10000); });
+      }
+      continue;
+    }
+
+    if (indi - t < GRACE) continue;
 
     const kilid = k + "|" + o.uid;
     if (temizlenir.has(kilid)) continue;
@@ -493,6 +524,12 @@ setInterval(() => {
   temizle();
   yeniden();
 }, 2500);
+
+// Yetim yerlər üçün ayrıca, seyrək yoxlama (ayrilma boş olsa da işləsin)
+setInterval(() => {
+  if (document.visibilityState !== "visible") return;
+  temizle();
+}, 20000);
 
 function qarish(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -746,20 +783,40 @@ export async function masadanCix() {
   oturmusam = false;
   clearTimeout(berpaTimer);
   if (heartbeatTimer) clearInterval(heartbeatTimer);
+
+  let uid = aktivOyuncu && aktivOyuncu.uid;
+  if (!uid) { const c = cariIstifadeciOxu(); uid = c && c.docId; }
+  if (!uid) return;
+
+  sonCixisYaz(uid, MASA_NOMRESI);
+
+  // 1) Ehtiyat: nəsə yarımçıq qalsa, 2 dəqiqə sonra yer avtomatik təmizlənsin
+  set(ref(rtdb, `${ayrYol}/${uid}`), serverTimestamp()).catch(() => {});
+
+  // 2) Yerləri xamData-dan dərhal sil (get gözləmədən)
+  Object.keys(xamData).forEach((k) => {
+    if (xamData[k] && String(xamData[k].uid) === String(uid)) {
+      remove(ref(rtdb, `${yol}/${k}`)).catch(() => {});
+    }
+  });
+
+  // 3) Tam təmizlik; onDisconnect ləğvi yalnız bundan sonra
   try {
-    let uid = aktivOyuncu && aktivOyuncu.uid;
-    if (!uid) { const c = cariIstifadeciOxu(); uid = c && c.docId; }
-    if (!uid) return;
-    sonCixisYaz(uid, MASA_NOMRESI);
+    await oyuncunuTamSil(uid);
     onDisconnect(ref(rtdb, `${ayrYol}/${uid}`)).cancel().catch(() => {});
+  } catch (e) {
+    // alınmadı: ayrilma qeydi qalır, 2 dəqiqə sonra yer silinəcək
+  }
+
+  // 4) Sessiyanı təmizlə
+  try {
     const sessRef = ref(rtdb, `aktifOyun/${uid}`);
     const sVal = (await get(sessRef)).val();
     if (!sVal || sVal.sessionId === ozTabSessiyaAl(uid)) {
       onDisconnect(sessRef).cancel().catch(() => {});
       await remove(sessRef).catch(() => {});
     }
-    await oyuncunuTamSil(uid);
-  } catch (e) {}
+  } catch (_) {}
 }
 window.masadanCix = masadanCix;
 
@@ -947,4 +1004,4 @@ export async function masaniBasla() {
   ]);
 
   await katil(cari, profilP);
-        }
+}
