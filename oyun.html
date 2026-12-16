@@ -86,9 +86,9 @@
 
     <link rel="stylesheet" href="css/oyun.css">
     <link rel="stylesheet" href="css/yukleme.css?v=2">
-    <link rel="stylesheet" href="css/masa.css">
+    <link rel="stylesheet" href="css/masa.css?v=2">
     <link rel="stylesheet" href="css/panel.css">
-    <link rel="stylesheet" href="css/raund.css">
+    <link rel="stylesheet" href="css/raund.css?v=2">
     <link rel="stylesheet" href="css/chat.css">
     <link rel="stylesheet" href="css/klip.css">
     <link rel="stylesheet" href="css/profile-modal.css">
@@ -121,6 +121,14 @@ button, .ub, #urekBtn, #urekSayi, #taxta, #masa {
     #ustPanel #ramkaBtn { left: 93.7vw !important; }
     #ustPanel #menyuBtn { left: 48.3vw !important; }
     #ustPanel #ayarBtn { left: 61.3vw !important; }
+
+/* DÜZƏLİŞ: oyunçu şəklinə toxunuşu görünməz qatlar tutmasın.
+   Bu qaydalar CSS fayllarından sonra gəldiyi üçün onları üstələyir. */
+#masa .yer { pointer-events: none; }                 /* boş oturacaq toxunuşu tutmasın */
+#masa .yer.dolu { pointer-events: auto; }            /* dolu oturacaq toxunuşu qəbul edir */
+#masa .orta { pointer-events: none; }                /* ortaya uçan kart yerinə qayıdandan sonra oturacağı örtməsin */
+#masa .orta.goster { pointer-events: auto; }         /* ortada görünəndə toxunuşu qəbul edir */
+#masa #butulka { pointer-events: none; }             /* raund.js yalnız fırlatma növbəsində inline "auto" edir */
     </style>
 </head>
 <body>
@@ -254,7 +262,7 @@ button, .ub, #urekBtn, #urekSayi, #taxta, #masa {
 <script type="module" src="js/oyun/olcu.js?v=2"></script>
 <script type="module" src="js/oyun/yukleme.js?v=6"></script>
 <script type="module" src="js/oyun/panel.js?v=3"></script>
-<script type="module" src="js/oyun/raund.js?v=2"></script>
+<script type="module" src="js/oyun/raund.js?v=3"></script>
 <script type="module" src="js/oyun/chat.js?v=2"></script>
 <script type="module" src="js/oyun/profile-modal.js?v=2"></script>
 <script type="module" src="js/oyun/sexsi-mesaj.js?v=2"></script>
