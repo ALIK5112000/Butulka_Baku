@@ -664,6 +664,11 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     }
 
     if (masaYazi) {
+      // Klipi qoşan oyunçuya hər qoşmada 9 musiqi xalı (yalnız qoşan oyunçunun cihazında, masadan gələn klipdə yox)
+      try {
+        const kim = menimKimlik().id;
+        if (kim) window.Xallar?.musiqiQosdu?.(kim);
+      } catch {}
       sonYazilanId = aktivYazId;
       try {
         const yuk = JSON.parse(
@@ -853,6 +858,7 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   window.ButulkaKlip = {
     cal: baslat,
     bagla: kartiBagla,
-    onizleSusdur: onizleSusdurDeyis
+    onizleSusdur: onizleSusdurDeyis,
+    qosanUid: () => String((aktivQosan && (aktivQosan.id || aktivQosan.uid || aktivQosan.docId)) || "")
   };
 })();
