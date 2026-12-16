@@ -7,6 +7,10 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   if (window.__butulkaKlipAktivInstansiya) return;
   window.__butulkaKlipAktivInstansiya = true;
 
+  // DÜZƏLİŞ: klip sətrini çata artıq chat.js çəkir (şəkil + not + ad + yaşıl ox + hədəf şəkli).
+  // true etsən köhnə mətn sətri yenidən çıxar.
+  const KLIP_JS_CHAT_YAZSIN = false;
+
   const kart = document.getElementById("klipKart");
   const oynaticiQutu = document.getElementById("klipOynatici");
   const dokunus = document.getElementById("klipDokunus");
@@ -467,6 +471,8 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
   }
 
   function chataYaz(klip, qosan, hedef, yazId = "") {
+    // DÜZƏLİŞ: klip sətrini artıq chat.js çəkir, burada ikinci (köhnə görünüşlü) sətir yazılmır
+    if (!KLIP_JS_CHAT_YAZSIN) return;
     if (!mesajlarEl) return;
     if (yazId && yazId === sonBildirisYazId) return;
     if (yazId) sonBildirisYazId = yazId;
@@ -633,6 +639,14 @@ import { ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.14
     klipQosmaMs = Date.now() - cariVaxt * 1000;
     klipOzum = qosanOzumdur(qosan);
     duymeleriTap();
+
+    // DÜZƏLİŞ: kiminsə adına qoşulubsa hədəfin ID-si chat.js üçün yazılır (yaşıl ox + onun şəkli).
+    // Heç kimin adına deyilsə təmizlənir, sətrin sonu boş qalır.
+    if (masaYazi) {
+      const hedefId = hedef ? String(hedef.uid || hedef.id || hedef.docId || "") : "";
+      window.__klipHedef = hedefId || null;
+      if (hedefId) setTimeout(() => { if (window.__klipHedef === hedefId) window.__klipHedef = null; }, 35000);
+    }
 
     kart.hidden = false;
     kart.style.display = "";
