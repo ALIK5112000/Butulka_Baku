@@ -5,379 +5,176 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#1a1030">
+    <meta name="theme-color" content="#0d0d11">
     <link rel="icon" type="image/jpeg" href="icons/icon-192.jpg">
     <link rel="apple-touch-icon" href="icons/icon-192.jpg">
     <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
     <title>Butulka Baku - Profil</title>
     <style>
-                @media (min-width: 600px) {
+        @media (min-width: 600px) {
             html { background: #05060d; }
-            body {
-                max-width: 520px;
-                margin: 0 auto;
-                background: #0d0e1a;
-                box-shadow: 0 0 60px rgba(0, 0, 0, 0.6);
-            }
-            .bottom-nav {
-                left: 50% !important;
-                right: auto !important;
-                width: 520px;
-                transform: translateX(-50%);
-            }
-                }
+            body { max-width: 520px; margin: 0 auto; box-shadow: 0 0 60px rgba(0, 0, 0, 0.6); }
+        }
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
         body {
-            background: #0d0e1a;
-            color: #fff;
-            min-height: 100vh;
-            padding-bottom: 95px;
-            overflow-x: hidden;
+            background: #0a0a0e url('images/anasehife/fon-mermer.webp') repeat top left / 595px auto;
+            color: #fff; min-height: 100vh; padding-bottom: 120px; overflow-x: hidden;
         }
 
-        /* Üst İkon Paneli */
+        /* ÜST PANEL */
         .top-bar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 14px 16px;
-            background: rgba(19, 21, 38, 0.92);
-            backdrop-filter: blur(12px);
-            position: sticky;
-            top: 0;
-            z-index: 50;
-            border-bottom: 1px solid rgba(255,255,255,0.06);
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 12px 16px; background: linear-gradient(#17171c, #0d0d11);
+            position: sticky; top: 0; z-index: 50; border-bottom: 1px solid rgba(255,255,255,0.06);
         }
         .vip-pill {
-            background: linear-gradient(135deg, #3c2e1e, #664a22);
-            border: 1px solid #f5b942;
-            color: #ffd573;
-            padding: 7px 14px;
-            border-radius: 20px;
-            font-weight: 700;
-            font-size: 13px;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            cursor: pointer;
-            box-shadow: 0 0 12px rgba(245, 185, 66, 0.25);
+            height: 34px; padding: 0 16px 0 12px; border: 2px solid transparent; border-radius: 20px;
+            color: #ecd9a8; font-size: 17px; font-weight: 800; display: flex; align-items: center; gap: 6px; cursor: pointer;
+            background: linear-gradient(#4a3a22, #2e2417) padding-box, linear-gradient(135deg, #f6dc96, #a87a2e 50%, #f6dc96) border-box;
+            box-shadow: 0 0 14px rgba(245,185,66,.45);
         }
+        .vip-pill::before { content: ""; width: 18px; height: 18px; background: url('images/anasehife/ikon-vip-tac.webp') center / contain no-repeat; }
         .top-icons { display: flex; align-items: center; gap: 10px; }
         .icon-btn {
-            width: 38px; height: 38px;
-            border-radius: 50%;
-            background: #1a1d33;
-            border: 1px solid rgba(255,255,255,0.08);
-            color: #cbd5e1;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 17px;
-            cursor: pointer;
-            position: relative;
+            width: 40px; height: 40px; border-radius: 50%; font-size: 0; cursor: pointer; position: relative;
+            background-color: #16161b; border: 1px solid rgba(201,153,63,.22); box-shadow: inset 0 0 8px rgba(0,0,0,.6);
+            background-position: center; background-repeat: no-repeat; background-size: 22px auto;
         }
         .icon-btn:active { transform: scale(0.93); }
+        .icon-btn[onclick*=shopSheet] { background-image: url('images/anasehife/ikon-sebet.webp'); }
+        .icon-btn[onclick*=searchSheet] { background-image: url('images/anasehife/ikon-axtaris.webp'); }
+        .icon-btn[onclick*=adminSheet] { background-image: url('images/anasehife/ikon-destek.webp'); }
+        .icon-btn[onclick*=notifSheet] { background-image: url('images/anasehife/ikon-bildiris.webp'); }
         .badge {
-            position: absolute; top: -3px; right: -3px;
-            background: #ef4444; color: #fff;
-            font-size: 10px; font-weight: 700;
-            min-width: 17px; height: 17px;
-            border-radius: 99px;
-            display: flex; align-items: center; justify-content: center;
-            padding: 0 4px;
-            border: 2px solid #0d0e1a;
+            position: absolute; top: -3px; right: -3px; background: #ef4444; color: #fff;
+            font-size: 10px; font-weight: 700; min-width: 17px; height: 17px; border-radius: 99px;
+            display: flex; align-items: center; justify-content: center; padding: 0 4px; border: 2px solid #0d0e1a;
         }
 
-        /* Statuslar (WhatsApp Stories stili) */
-        .stories-bar {
-            display: flex;
-            gap: 14px;
-            padding: 14px 16px;
-            overflow-x: auto;
-            scrollbar-width: none;
-        }
+        /* STORY */
+        .stories-bar { display: flex; gap: 14px; padding: 18px 16px 40px; overflow-x: auto; scrollbar-width: none; }
         .stories-bar::-webkit-scrollbar { display: none; }
-        .story-item {
-            display: flex; flex-direction: column; align-items: center;
-            gap: 6px; min-width: 66px; cursor: pointer;
-        }
+        .story-item { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 66px; cursor: pointer; }
         .story-ring {
-            width: 62px; height: 62px;
-            border-radius: 50%;
-            padding: 2px;
-            background: linear-gradient(135deg, #6366f1, #ec4899);
-            display: flex; align-items: center; justify-content: center;
-            position: relative;
+            width: 64px; height: 64px; border-radius: 50%; padding: 2px;
+            background: linear-gradient(135deg, #f6dc96, #a87a2e); display: flex; align-items: center; justify-content: center;
         }
-        .story-ring.add-ring {
-            background: #1a1d33;
-            border: 1.5px dashed #64748b;
-        }
-        .story-ring img {
-            width: 100%; height: 100%; border-radius: 50%; object-fit: cover;
-            border: 2px solid #0d0e1a;
-        }
-        .story-name {
-            font-size: 11px; color: #94a3b8;
-            max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-        }
+        .story-ring.add-ring { background: #1a1a1f; border: 2px solid #c9993f; box-shadow: 0 0 10px rgba(201,153,63,.25); }
+        .story-ring img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2px solid #0d0e1a; }
+        .story-name { font-size: 14px; color: #d9c7a0; max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-        /* Əsas Profil Kartı */
+        /* PROFİL KARTI */
         .profile-card {
-            margin: 6px 16px 18px;
-            background: linear-gradient(180deg, #171a2e 0%, #121424 100%);
-            border: 1px solid rgba(99, 102, 241, 0.22);
-            border-radius: 24px;
-            padding: 20px;
-            box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+            position: relative; margin: 0 16px 20px; padding: 22px 18px 18px; border: 2px solid transparent; border-radius: 34px;
+            background: linear-gradient(180deg, #0e0e12, #09090c) padding-box, linear-gradient(160deg, #f1d28a, #9b7230 40%, #e2b960 70%, #7e5a22) border-box;
+            box-shadow: 0 14px 34px rgba(0,0,0,.6);
         }
-        .profile-top {
-            display: flex;
-            align-items: center;
-            gap: 16px;
+        .profile-card::before {
+            content: ""; position: absolute; left: 57%; top: -54px; width: 121px; height: 73px; transform: translateX(-50%);
+            z-index: 3; pointer-events: none; background: url('images/anasehife/tac-boyuk.webp') center / contain no-repeat;
+            filter: drop-shadow(0 4px 8px rgba(0,0,0,.6));
         }
-        .avatar-wrap {
-            position: relative;
-            width: 78px; height: 78px;
-            flex-shrink: 0;
-        }
-        .avatar-wrap img {
-            width: 100%; height: 100%;
-            border-radius: 50%;
-            object-fit: cover;
-            border: 3px solid #6366f1;
-            background: #1e223d;
+        .profile-top { display: flex; align-items: flex-start; gap: 12px; margin-top: 6px; }
+        .avatar-wrap { position: relative; width: 98px; height: 98px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+        .avatar-wrap img { position: absolute; width: 72px; height: 72px; border-radius: 50%; object-fit: cover; z-index: 1; background: #1e1e22; }
+        .avatar-wrap::after {
+            content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+            background: url('images/anasehife/avatar-cerceve.webp') center / contain no-repeat; filter: drop-shadow(0 0 6px rgba(245,200,100,.5));
         }
         .profile-info { flex: 1; min-width: 0; }
         .name-box {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 19px;
-            font-weight: 800;
-            color: #fff;
-            margin-bottom: 6px;
-            max-width: 100%;
+            display: flex; align-items: center; width: 100%; height: 40px; padding: 0 14px 0 10px; margin-bottom: 8px; gap: 8px;
+            border-radius: 20px; border: 2px solid transparent; font-size: 22px; font-weight: 800; color: #fff;
+            background: linear-gradient(#2b2b30, #0f0f13 55%, #17171b) padding-box, linear-gradient(135deg, #f6dc96, #a87a2e 50%, #f1d28a) border-box;
+            box-shadow: 0 0 12px rgba(245,185,66,.3);
         }
-        .name-box.vip-active {
-            padding: 4px 12px;
-            border-radius: 14px;
-            border: 1.5px solid #38bdf8;
-            background: rgba(56, 189, 248, 0.1);
-            box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
-            animation: vipGlow 2.5s infinite alternate;
+        #myVipCrown { width: 26px; height: auto; flex-shrink: 0; }
+        .user-name-text {
+            flex: 1; text-align: center; letter-spacing: 7px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            background: linear-gradient(#fff2c4, #d9a947 60%, #9b7230); -webkit-background-clip: text; background-clip: text; color: transparent;
         }
-        @keyframes vipGlow {
-            from { box-shadow: 0 0 8px rgba(56, 189, 248, 0.4); border-color: #38bdf8; }
-            to { box-shadow: 0 0 18px rgba(245, 185, 66, 0.7); border-color: #f5b942; }
+        .id-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .id-badge, .settings-btn {
+            min-height: 24px; display: inline-flex; align-items: center; gap: 5px; padding: 0 12px; border-radius: 14px;
+            border: 2px solid transparent; font-size: 14px; font-weight: 800; color: #ecd9a8; cursor: pointer;
+            background: linear-gradient(#2b2b30, #101014) padding-box, linear-gradient(135deg, #f6dc96, #a87a2e 55%, #e9c473) border-box;
+            box-shadow: 0 0 6px rgba(201,153,63,.25);
         }
-        .user-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .id-row {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-        .id-badge {
-            background: rgba(245, 185, 66, 0.15);
-            border: 1px solid rgba(245, 185, 66, 0.45);
-            color: #fbbf24;
-            padding: 3px 10px;
-            border-radius: 10px;
-            font-size: 12px;
-            font-weight: 700;
-        }
-        .settings-btn {
-            background: #232742;
-            border: 1px solid rgba(255,255,255,0.1);
-            color: #e2e8f0;
-            padding: 4px 12px;
-            border-radius: 10px;
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-        }
-        .meta-line {
-            margin-top: 8px;
-            font-size: 12px;
-            color: #94a3b8;
-        }
-
-        /* Status Qutusu */
+        .settings-btn[onclick*="settingsSheet"]::before { content: ""; width: 17px; height: 17px; background: url('images/anasehife/ikon-disli.webp') center / contain no-repeat; }
+        #quickAdminCardBtn::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f6dc96, #b8862f 70%, #7e5a22); }
+        .meta-line { margin-top: 10px; font-size: 15px; color: #b9ab8e; }
         .status-box {
-            margin-top: 14px;
-            background: #1d2038;
-            border: 1px solid rgba(255,255,255,0.06);
-            border-radius: 14px;
-            padding: 11px 14px;
-            font-size: 13px;
-            color: #cbd5e1;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            gap: 8px;
+            margin-top: 16px; height: 40px; padding: 0 14px; border-radius: 20px; border: 1.5px solid #a47c3a;
+            background: #0a0a0d; color: #ecd9a8; font-size: 16px; cursor: pointer; display: flex; align-items: center; gap: 10px;
         }
+        .status-box > span:first-child { width: 18px; height: 18px; font-size: 0; background: url('images/anasehife/ikon-qelem.webp') center / contain no-repeat; }
 
-        /* 4 Real-Vaxt Sayğac Qutusu */
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 10px;
-            margin-top: 16px;
-        }
+        /* SAYĞACLAR */
+        .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 16px; }
         .stat-card {
-            background: #1a1d33;
-            border: 1px solid rgba(255,255,255,0.06);
-            border-radius: 16px;
-            padding: 14px;
-            cursor: pointer;
-            transition: 0.2s;
+            position: relative; height: 100px; padding: 12px 14px; border-radius: 24px; border: 2px solid transparent; overflow: hidden; cursor: pointer;
+            background: linear-gradient(155deg, #25252a 0%, #0c0c10 45%, #0a0a0d 100%) padding-box, linear-gradient(180deg, #f1d28a, #a87a2e 50%, #e2b960) border-box;
+            box-shadow: 0 0 14px rgba(201,153,63,.3);
         }
+        .stat-card::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(135deg, transparent 45%, rgba(255,255,255,.05) 50%, transparent 70%); }
         .stat-card:active { transform: scale(0.97); }
-        .stat-icon { font-size: 18px; margin-bottom: 6px; }
-        .stat-val { font-size: 20px; font-weight: 800; color: #818cf8; }
-        .stat-label { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+        .stat-icon { height: 22px; font-size: 0; margin-bottom: 6px; background: center left / contain no-repeat; }
+        .stats-grid .stat-card:nth-child(1) .stat-icon { background-image: url('images/anasehife/ikon-goz.webp'); }
+        .stats-grid .stat-card:nth-child(2) .stat-icon { background-image: url('images/anasehife/ikon-urek.webp'); }
+        .stats-grid .stat-card:nth-child(3) .stat-icon { background-image: url('images/anasehife/ikon-jeton.webp'); }
+        .stats-grid .stat-card:nth-child(4) .stat-icon { background-image: url('images/anasehife/ikon-dostlar.webp'); }
+        .stat-val { font-size: 26px; font-weight: 800; color: #efd292; line-height: 1.1; }
+        .stat-label { font-size: 14px; color: #cdb98e; margin-top: 2px; }
 
-        /* Aşağıdakı Butulka Oyuna Keçid Kartı */
-        .play-card {
-            margin: 0 16px;
-            background: linear-gradient(135deg, #1e1b4b, #311042);
-            border: 1.5px solid rgba(236, 72, 153, 0.45);
-            border-radius: 22px;
-            padding: 18px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            cursor: pointer;
-            box-shadow: 0 10px 25px rgba(236, 72, 153, 0.2);
-        }
-        .play-card:active { transform: scale(0.98); }
-
-        /* Alt Naviqasiya Paneli */
+        /* ALT NAVİQASİYA */
         .bottom-nav {
-            position: fixed;
-            bottom: 0; left: 0; right: 0;
-            height: 70px;
-            background: #131526;
-            border-top: 1px solid rgba(255,255,255,0.08);
-            display: flex;
-            align-items: center;
-            justify-content: space-around;
-            z-index: 60;
+            position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100vw, 520px); aspect-ratio: 1193 / 235; z-index: 60;
+            background: url('images/anasehife/nav-fon.webp') center / 100% 100% no-repeat;
         }
         .nav-item {
-            display: flex; flex-direction: column; align-items: center;
-            gap: 4px; color: #94a3b8; font-size: 12px; font-weight: 600;
-            cursor: pointer; position: relative; padding: 6px 16px;
+            position: absolute; top: 19%; width: 26%; margin-left: -13%; display: flex; flex-direction: column; align-items: center; gap: 2px;
+            font-size: clamp(11px, 3.6vw, 15px); font-weight: 700; color: #e8cf94; cursor: pointer;
         }
-        .nav-item.active { color: #818cf8; }
+        .nav-item:nth-child(1) { left: 18.4%; }
+        .nav-item:nth-child(3) { left: 83%; }
+        .nav-item.active { color: #f6dc96; }
+        .nav-item > span:first-child { width: clamp(26px, 7vw, 36px); height: clamp(28px, 8vw, 40px); font-size: 0; background: center / contain no-repeat; }
+        .nav-item:nth-child(1) > span:first-child { background-image: url('images/anasehife/ikon-ev.webp'); }
+        .nav-item:nth-child(3) > span:first-child { background-image: url('images/anasehife/ikon-mesaj.webp'); }
         .nav-bottle-btn {
-            width: 58px; height: 58px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #6366f1, #ec4899);
-            display: flex; align-items: center; justify-content: center;
-            font-size: 26px;
-            margin-top: -24px;
-            border: 4px solid #0d0e1a;
-            box-shadow: 0 0 20px rgba(236, 72, 153, 0.55);
-            cursor: pointer;
+            position: absolute; left: 50%; top: -19%; height: 108%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; font-size: 0; cursor: pointer;
+            background: url('images/anasehife/butulka-duyme.webp') center / contain no-repeat;
         }
+        .nav-bottle-btn:active { transform: translateX(-50%) scale(.95); }
 
-        /* Bottom Sheet Modallar */
-        .sheet-overlay {
-            display: none;
-            position: fixed; inset: 0;
-            background: rgba(0,0,0,0.75);
-            backdrop-filter: blur(5px);
-            z-index: 100;
-            align-items: flex-end;
-            justify-content: center;
-        }
+        /* BOTTOM SHEET MODALLAR */
+        .sheet-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(5px); z-index: 100; align-items: flex-end; justify-content: center; }
         .sheet-overlay.open { display: flex; }
         .sheet {
-            width: 100%; max-width: 500px;
-            max-height: 88vh;
-            overflow-y: auto;
-            background: #15182b;
-            border-top-left-radius: 26px;
-            border-top-right-radius: 26px;
-            border-top: 1px solid rgba(255,255,255,0.12);
-            padding: 20px;
-            animation: slideUp 0.25s ease;
+            width: 100%; max-width: 500px; max-height: 88vh; overflow-y: auto; background: #15182b;
+            border-top-left-radius: 26px; border-top-right-radius: 26px; border-top: 1px solid rgba(255,255,255,0.12);
+            padding: 20px; animation: slideUp 0.25s ease;
         }
         @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
-        .sheet-header {
-            display: flex; align-items: center; justify-content: space-between;
-            margin-bottom: 18px;
-        }
+        .sheet-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
         .sheet-title { font-size: 19px; font-weight: 800; }
-        .close-btn {
-            width: 32px; height: 32px; border-radius: 50%;
-            background: #232742; border: none; color: #fff;
-            font-size: 16px; cursor: pointer;
-        }
-
-        /* Form və Düymələr */
-        .input-box {
-            width: 100%; padding: 13px 15px;
-            background: #1e223b;
-            border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 14px;
-            color: #fff; font-size: 15px; outline: none;
-            margin-bottom: 12px;
-        }
+        .close-btn { width: 32px; height: 32px; border-radius: 50%; background: #232742; border: none; color: #fff; font-size: 16px; cursor: pointer; }
+        .input-box { width: 100%; padding: 13px 15px; background: #1e223b; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; color: #fff; font-size: 15px; outline: none; margin-bottom: 12px; }
         .input-box:focus { border-color: #818cf8; }
-        .primary-btn {
-            width: 100%; padding: 14px;
-            border-radius: 14px; border: none;
-            background: linear-gradient(135deg, #6366f1, #8b5cf6);
-            color: #fff; font-size: 15px; font-weight: 700;
-            cursor: pointer; margin-top: 4px;
-        }
-        .gold-btn {
-            background: linear-gradient(135deg, #f59e0b, #ec4899);
-            color: #fff;
-        }
-        .danger-btn {
-            background: rgba(239, 68, 68, 0.15);
-            border: 1px solid rgba(239, 68, 68, 0.4);
-            color: #f87171;
-        }
+        .primary-btn { width: 100%; padding: 14px; border-radius: 14px; border: none; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 4px; }
+        .gold-btn { background: linear-gradient(135deg, #f59e0b, #ec4899); color: #fff; }
+        .danger-btn { background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171; }
         .field-label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
-
-        /* VIP və Mağaza Kartları */
         .plan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
-        .plan-card {
-            background: #1c2038; border: 2px solid rgba(255,255,255,0.08);
-            border-radius: 18px; padding: 16px; text-align: center; cursor: pointer;
-        }
+        .plan-card { background: #1c2038; border: 2px solid rgba(255,255,255,0.08); border-radius: 18px; padding: 16px; text-align: center; cursor: pointer; }
         .plan-card.selected { border-color: #f5b942; background: rgba(245, 185, 66, 0.1); }
         .shop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
-        .shop-item {
-            background: #1c2038; border: 1px solid rgba(255,255,255,0.08);
-            border-radius: 16px; padding: 14px; text-align: center;
-        }
-
-        /* İstifadəçi Siyahı Elementləri */
-        .user-row {
-            display: flex; align-items: center; justify-content: space-between;
-            background: #1c2038; padding: 11px 13px; border-radius: 16px; margin-bottom: 10px;
-        }
+        .shop-item { background: #1c2038; border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 14px; text-align: center; }
+        .user-row { display: flex; align-items: center; justify-content: space-between; background: #1c2038; padding: 11px 13px; border-radius: 16px; margin-bottom: 10px; }
         .user-row-left { display: flex; align-items: center; gap: 11px; cursor: pointer; }
         .user-row-left img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
-
-        /* Çat Pəncərəsi */
-        .chat-messages {
-            height: 310px; overflow-y: auto;
-            background: #0f1120; border-radius: 16px;
-            padding: 12px; margin-bottom: 10px;
-            display: flex; flex-direction: column; gap: 8px;
-        }
-        .msg-bubble {
-            max-width: 78%; padding: 9px 13px; border-radius: 14px;
-            font-size: 14px; line-height: 1.4; word-break: break-word;
-        }
+        .chat-messages { height: 310px; overflow-y: auto; background: #0f1120; border-radius: 16px; padding: 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+        .msg-bubble { max-width: 78%; padding: 9px 13px; border-radius: 14px; font-size: 14px; line-height: 1.4; word-break: break-word; }
         .msg-me { align-self: flex-end; background: #6366f1; color: #fff; border-bottom-right-radius: 4px; }
         .msg-them { align-self: flex-start; background: #1e223d; color: #e2e8f0; border-bottom-left-radius: 4px; }
     </style>
@@ -386,26 +183,19 @@
 
     <!-- YUXARI PANEL -->
     <div class="top-bar">
-        <div class="vip-pill" onclick="openSheet('vipSheet')">
-            <span>👑</span> <span data-i18n="vipBtn">VIP</span>
-        </div>
+        <div class="vip-pill" onclick="openSheet('vipSheet')"><span data-i18n="vipBtn">VIP</span></div>
         <div class="top-icons">
             <button class="icon-btn" onclick="openSheet('shopSheet')" title="Mağaza">🛒</button>
             <button class="icon-btn" onclick="openSheet('searchSheet')" title="Axtarış">🔍</button>
             <button class="icon-btn" onclick="openSheet('adminSheet')" title="Adminlə Əlaqə">🎧</button>
-            <button class="icon-btn" onclick="openSheet('notifSheet')" title="Bildirişlər">
-                🔔
-                <span id="notifBadge" class="badge" style="display:none;">0</span>
-            </button>
+            <button class="icon-btn" onclick="openSheet('notifSheet')" title="Bildirişlər">🔔<span id="notifBadge" class="badge" style="display:none;">0</span></button>
         </div>
     </div>
 
-    <!-- WHATSAPP STİLİ DOST STATUSLARI -->
+    <!-- STATUSLAR -->
     <div class="stories-bar" id="storiesBar">
         <div class="story-item" onclick="document.getElementById('storyFileInput').click()">
-            <div class="story-ring add-ring">
-                <span style="font-size:24px; color:#94a3b8;">+</span>
-            </div>
+            <div class="story-ring add-ring"><span style="font-size:30px; color:#e9c473;">+</span></div>
             <span class="story-name" data-i18n="yourStory">Sənin</span>
         </div>
         <input type="file" id="storyFileInput" accept="image/*,video/*" style="display:none;" onchange="uploadStory(this)">
@@ -420,12 +210,12 @@
             </div>
             <div class="profile-info">
                 <div id="myNameBox" class="name-box">
-                    <span id="myVipCrown" style="display:none;">👑</span>
+                    <img id="myVipCrown" src="images/anasehife/ikon-tac-ad.webp" alt="" style="display:none;">
                     <span id="myUsername" class="user-name-text">Yüklənir...</span>
                 </div>
                 <div class="id-row">
                     <span id="myIdBadge" class="id-badge">ID <span id="myUserId">-----</span></span>
-                    <button class="settings-btn" onclick="openSheet('settingsSheet')">⚙️ <span data-i18n="settings">Ayarlar</span></button>
+                    <button class="settings-btn" onclick="openSheet('settingsSheet')"><span data-i18n="settings">Ayarlar</span></button>
                 </div>
                 <div id="myMetaLine" class="meta-line">18 yaş • Kişi</div>
             </div>
@@ -436,7 +226,6 @@
             <span id="myStatusText">Status yaz...</span>
         </div>
 
-        <!-- YALNIZ 4 REAL-VAXT SAYĞAC -->
         <div class="stats-grid">
             <div class="stat-card" onclick="openViewersList()">
                 <div class="stat-icon">👁️</div>
@@ -461,27 +250,11 @@
         </div>
     </div>
 
-    <!-- OYUNA KEÇİD (BUTULKA) -->
-    <div class="play-card" onclick="enterGamePage()">
-        <div>
-            <div style="font-size:18px; font-weight:800; color:#fff;" data-i18n="enterGameTitle">🍾 Butulka Oyunu</div>
-            <div style="font-size:12px; color:#cbd5e1; margin-top:4px;" data-i18n="enterGameDesc">Masaya əyləş, şüşəni fırlat və tanış ol!</div>
-        </div>
-        <div style="background:#ec4899; padding:10px 18px; border-radius:14px; font-weight:700; font-size:14px;" data-i18n="playBtn">Oyna ▶</div>
-    </div>
-
     <!-- ALT NAVİQASİYA -->
     <div class="bottom-nav">
-        <div class="nav-item active" onclick="closeAllSheets()">
-            <span style="font-size:20px;">🏠</span>
-            <span data-i18n="home">Ana səhifə</span>
-        </div>
+        <div class="nav-item active" onclick="closeAllSheets()"><span>🏠</span><span data-i18n="home">Ana səhifə</span></div>
         <div class="nav-bottle-btn" onclick="enterGamePage()" title="Oyuna gir">🍾</div>
-        <div class="nav-item" onclick="openMessagesSheet()">
-            <span style="font-size:20px;">💬</span>
-            <span data-i18n="messages">Mesajlar</span>
-            <span id="msgNavBadge" class="badge" style="top:2px; right:10px; display:none;">0</span>
-        </div>
+        <div class="nav-item" onclick="openMessagesSheet()"><span>💬</span><span data-i18n="messages">Mesajlar</span><span id="msgNavBadge" class="badge" style="top:-4px; right:18%; display:none;">0</span></div>
     </div>
 
     <!-- 1. VIP ÜZVLÜK SHEET -->
@@ -562,7 +335,7 @@
                 <div class="sheet-title">Profil</div>
                 <button class="close-btn" onclick="closeSheet('otherProfileSheet')">✕</button>
             </div>
-            <img id="otherAvatar" src="https://cdn-icons-png.flaticon.com/512/149/149071.png" style="width:86px; height:86px; border-radius:50%; object-fit:cover; border:3px solid #6366f1;">
+            <img id="otherAvatar" src="https://cdn-icons-png.flaticon.com/512/149/149071.png" style="width:86px; height:86px; border-radius:50%; object-fit:cover; border:3px solid #c9993f;">
             <h3 id="otherName" style="margin-top:10px; font-size:20px;">-</h3>
             <div style="margin:6px 0;"><span id="otherIdBadge" class="id-badge">ID <span id="otherId">-</span></span></div>
             <div id="otherMeta" style="font-size:12px; color:#94a3b8; margin-bottom:10px;">-</div>
@@ -585,7 +358,7 @@
         </div>
     </div>
 
-    <!-- 6. BİLDİRİŞLƏR (DOSTLUQ SORĞULARI) SHEET -->
+    <!-- 6. BİLDİRİŞLƏR SHEET -->
     <div id="notifSheet" class="sheet-overlay" onclick="if(event.target===this) closeSheet('notifSheet')">
         <div class="sheet">
             <div class="sheet-header">
@@ -605,7 +378,7 @@
             </div>
 
             <div style="display:flex; align-items:center; gap:14px; margin-bottom:16px;">
-                <img id="editAvatarPreview" src="https://cdn-icons-png.flaticon.com/512/149/149071.png" onclick="document.getElementById('avatarFileInput').click()" style="width:66px; height:66px; border-radius:50%; object-fit:cover; border:2px solid #818cf8; cursor:pointer;">
+                <img id="editAvatarPreview" src="https://cdn-icons-png.flaticon.com/512/149/149071.png" onclick="document.getElementById('avatarFileInput').click()" style="width:66px; height:66px; border-radius:50%; object-fit:cover; border:2px solid #c9993f; cursor:pointer;">
                 <button class="settings-btn" style="padding:10px 16px; font-size:13px;" onclick="document.getElementById('avatarFileInput').click()">📷 Şəkli dəyiş</button>
                 <input type="file" id="avatarFileInput" accept="image/*" style="display:none;" onchange="handleAvatarUpload(this)">
             </div>
@@ -826,7 +599,6 @@
                 }
                 myData = docSnap.data();
 
-                // Real-vaxt yenilənən məlumatları localStorage ilə sinxron saxla
                 localStorage.setItem("currentUser", JSON.stringify({
                     ...sessionUser,
                     ...myData,
@@ -869,30 +641,18 @@
 
             document.getElementById("myUsername").textContent = myData.username;
 
-            const idBadgeEl = document.getElementById("myIdBadge");
-            idBadgeEl.textContent = formatDisplayId(myData);
-            if (isMainAdmin) {
-                idBadgeEl.style.background = "rgba(37, 99, 235, 0.25)";
-                idBadgeEl.style.borderColor = "#3b82f6";
-                idBadgeEl.style.color = "#93c5fd";
-            } else {
-                idBadgeEl.style.background = "rgba(245, 185, 66, 0.15)";
-                idBadgeEl.style.borderColor = "rgba(245, 185, 66, 0.45)";
-                idBadgeEl.style.color = "#fbbf24";
-            }
+            // ID nişanı (qızılı üslub CSS-dən gəlir)
+            document.getElementById("myIdBadge").textContent = formatDisplayId(myData);
 
             document.getElementById("myAvatar").src = myData.avatar || DEFAULT_AVATAR;
             document.getElementById("editAvatarPreview").src = myData.avatar || DEFAULT_AVATAR;
 
             const isVip = isMainAdmin || (myData.vip && (!myData.vipUntil || Number(myData.vipUntil) > Date.now()));
-            const nameBox = document.getElementById("myNameBox");
             const crown = document.getElementById("myVipCrown");
             if (isVip) {
-                nameBox.classList.add("vip-active");
-                crown.style.display = "inline";
+                crown.style.display = "block";
                 document.getElementById("vipStatusTag").textContent = isMainAdmin ? "🔵 Baş Admin" : "✅ VIP Aktivdir";
             } else {
-                nameBox.classList.remove("vip-active");
                 crown.style.display = "none";
                 document.getElementById("vipStatusTag").textContent = "";
             }
@@ -924,7 +684,7 @@
             document.getElementById("editAge").value = myData.age || 18;
             selectGender(myData.gender || "Kişi");
 
-            // 4 RƏNGLİ RÜTBƏ DÜYMƏSİ: Admin (Göy), Adminka (Qırmızı), Satıcı (Yaşıl), Mod (Sarı)
+            // Adminlə Əlaqə pəncərəsindəki rəngli panel düyməsi
             const roleStyles = {
                 admin:   { text: "🔵 Admin Panel",   bg: "#2563eb", color: "#fff" },
                 adminka: { text: "🔴 Adminka Panel", bg: "#dc2626", color: "#fff" },
@@ -943,6 +703,7 @@
                 }
             }
 
+            // Profil kartındakı qızılı "Admin Panel" düyməsi
             let qBtn = document.getElementById("quickAdminCardBtn");
             if (activeRole) {
                 if (!qBtn) {
@@ -952,8 +713,7 @@
                     qBtn.onclick = () => window.location.href = "admin.html?v=" + Date.now();
                     document.querySelector(".id-row").appendChild(qBtn);
                 }
-                qBtn.style.cssText = `background:${roleStyles[activeRole].bg}; color:${roleStyles[activeRole].color}; border:none; font-weight:800;`;
-                qBtn.textContent = roleStyles[activeRole].text;
+                qBtn.textContent = "Admin Panel";
             } else if (qBtn) {
                 qBtn.remove();
             }
@@ -1411,11 +1171,11 @@
         };
 
         const uiDict = {
-            az: { settings: "Ayarlar", views: "Baxanlar", hearts: "Ürək", jetons: "Jeton", friends: "Dostlar", home: "Ana səhifə", messages: "Mesajlar", yourStory: "Sənin", playBtn: "Oyna ▶" },
-            tr: { settings: "Ayarlar", views: "Bakanlar", hearts: "Kalp", jetons: "Jeton", friends: "Arkadaşlar", home: "Ana sayfa", messages: "Mesajlar", yourStory: "Senin", playBtn: "Oyna ▶" },
-            ru: { settings: "Настройки", views: "Просмотры", hearts: "Сердца", jetons: "Жетоны", friends: "Друзья", home: "Главная", messages: "Сообщения", yourStory: "Твоя", playBtn: "Играть ▶" },
-            en: { settings: "Settings", views: "Views", hearts: "Hearts", jetons: "Tokens", friends: "Friends", home: "Home", messages: "Messages", yourStory: "Yours", playBtn: "Play ▶" },
-            ka: { settings: "პარამეტრები", views: "ნახვები", hearts: "გული", jetons: "ჟეტონი", friends: "მეგობრები", home: "მთავარი", messages: "შეტყობინებები", yourStory: "შენი", playBtn: "თამაში ▶" }
+            az: { settings: "Ayarlar", views: "Baxanlar", hearts: "Ürək", jetons: "Jeton", friends: "Dostlar", home: "Ana səhifə", messages: "Mesajlar", yourStory: "Sənin" },
+            tr: { settings: "Ayarlar", views: "Bakanlar", hearts: "Kalp", jetons: "Jeton", friends: "Arkadaşlar", home: "Ana sayfa", messages: "Mesajlar", yourStory: "Senin" },
+            ru: { settings: "Настройки", views: "Просмотры", hearts: "Сердца", jetons: "Жетоны", friends: "Друзья", home: "Главная", messages: "Сообщения", yourStory: "Твоя" },
+            en: { settings: "Settings", views: "Views", hearts: "Hearts", jetons: "Tokens", friends: "Friends", home: "Home", messages: "Messages", yourStory: "Yours" },
+            ka: { settings: "პარამეტრები", views: "ნახვები", hearts: "გული", jetons: "ჟეტონი", friends: "მეგობრები", home: "მთავარი", messages: "შეტყობინებები", yourStory: "შენი" }
         };
 
         window.applyAppLanguage = function(lang) {
