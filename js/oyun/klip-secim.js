@@ -613,6 +613,14 @@ async function klipSifarisEt(klip) {
   );
 }
 
+// Mahnı hədiyyəsi (js/oyun/hediyye/mahni.js) eyni axtarış mühərrikindən istifadə edir
+window.ButulkaYtAxtar = {
+  axtar: youtubeAxtar,
+  populyarHazir,
+  populyarYenile,
+  populyarKohne
+};
+
 function goster(el, aciq) {
   if (!el) return;
   el.hidden = !aciq;
