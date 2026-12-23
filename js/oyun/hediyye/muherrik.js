@@ -624,7 +624,7 @@ const BasUstu = (() => {
         while (h.burstAcc >= 1) { h.burstAcc--; ulduzDogur(h, x, y, k, 30, 60, 0.55, 40 * k); }
       }
       if (h.fadeBaslat != null && t > h.fadeBaslat) {
-        alpha = Math.max(0, 1 - (t - h.fadeBaslat) / 0.9);
+        alpha = Math.max(0, 1 - (t - h.fadeBaslat) / 0.4);
       }
       if (alpha <= 0 && !h.ulduzlar.length) { h.olu = true; return; }
     }
@@ -655,9 +655,20 @@ const BasUstu = (() => {
     son = now;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, innerWidth, innerHeight);
+    aktiv.forEach((o) => { o.t += dt; });
+
+    // Köhnə tac yalnız yenisi onun üstünə qonanda solmağa başlayır
+    const ustdeki = new Set(); // başında artıq daha yeni tac olan oyunçular
     for (let i = aktiv.length - 1; i >= 0; i--) {
-      aktiv[i].t += dt;
-      ciz(aktiv[i], dt);
+      const o = aktiv[i];
+      if (o.t < UCUS_SN || o.olu) continue;
+      if (!ustdeki.has(o.uid)) ustdeki.add(o.uid);
+      else if (o.fadeBaslat == null) o.fadeBaslat = o.t;
+    }
+
+    // Köhnədən yeniyə çəkilir: yeni atılan həmişə üstdə qalır
+    for (let i = 0; i < aktiv.length; i++) ciz(aktiv[i], dt);
+    for (let i = aktiv.length - 1; i >= 0; i--) {
       if (aktiv[i].olu) aktiv.splice(i, 1);
     }
     raf = aktiv.length ? requestAnimationFrame(dongu) : 0;
@@ -679,12 +690,6 @@ const BasUstu = (() => {
       : { left: innerWidth / 2, top: innerHeight * 0.4, width: AV_REF * k, height: AV_REF * k };
     const av = b.width >= MIN_AV ? b.width : AV_REF * k;
     const t0 = opts.oturmus ? 5.8 : (opts.baslangic || 0);
-
-    aktiv.forEach((o) => {
-      if (o.uid === String(kimeUid) && o.fadeBaslat == null) {
-        o.fadeBaslat = Math.max(o.t, UCUS_SN) + 0.35;
-      }
-    });
 
     aktiv.push({
       cfg, src: sec.src, uid: String(kimeUid), av,
