@@ -1022,7 +1022,7 @@ function kliklenenOyunucuTap(e) {
     }
   }
 
-  for (const el of document.querySelectorAll("#masa .yer.dolu")) {
+  for (const el of document.querySelectorAll("#masa .yer.dolu:not(.gizli)")) {
     const m = /yer-(\d+)/.exec(el.className);
     if (!m) continue;
     const o = oturacaqlar[m[1]];
