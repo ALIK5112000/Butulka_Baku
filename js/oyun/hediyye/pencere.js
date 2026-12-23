@@ -269,7 +269,7 @@
                 padding: 2.5vw 2vw 12vw 2vw;
                 display: grid;
                 grid-template-columns: repeat(5, 1fr);
-                gap: 2.2vw 1.2vw;
+                gap: 3vw 1.2vw;
                 align-content: start;
                 touch-action: pan-y;
             }
@@ -290,10 +290,10 @@
                 background: #f3f3f3;
             }
             .hediyye-item img {
-                width: 12.8vw;
-                height: 12.8vw;
-                max-width: 56px;
-                max-height: 56px;
+                width: 15.5vw;
+                height: 15.5vw;
+                max-width: 72px;
+                max-height: 72px;
                 object-fit: contain;
                 margin-bottom: 0.8vw;
                 pointer-events: none;
@@ -302,16 +302,16 @@
                 display: flex;
                 align-items: center;
                 gap: 0.8vw;
-                font-size: 3.2vw;
+                font-size: 4.2vw;
                 font-weight: 700;
                 color: #222;
                 pointer-events: none;
             }
             .hediyye-urek {
-                width: 3.6vw;
-                height: 3.6vw;
-                max-width: 16px;
-                max-height: 16px;
+                width: 4.4vw;
+                height: 4.4vw;
+                max-width: 20px;
+                max-height: 20px;
                 flex-shrink: 0;
                 display: block;
             }
