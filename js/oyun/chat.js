@@ -2,6 +2,7 @@ import { rtdb, fsdb } from "../core/firebase.js";
 import { MASA_NOMRESI } from "../core/config.js";
 import { cariOyuncu, cinsTap, vipMi, adRengi, toast } from "./yardimci.js";
 import { tanisYaz } from "./dostlar.js";
+import { asagidaSaxla, asagiEn } from "./chat-asagi.js";
 import { topMu, topDeyis, TOP_RENG } from "./top-oyuncular.js";
 import { ref, push, get, remove, update, query, limitToLast, limitToFirst, onChildAdded, onChildChanged, onValue, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import { doc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -48,7 +49,7 @@ document.addEventListener("blok-deyisdi", () => {
   qutu.querySelectorAll("[data-muid]").forEach((el) => {
     el.style.display = blokdaMi(el.dataset.muid) ? "none" : "";
   });
-  qutu.scrollTop = qutu.scrollHeight;
+  asagidaSaxla();
 });
 
 // Çatda ad rəngi: TOP-10 da olan oyunçunun adı TOP lentinin sarı tonunda, qalanlar əvvəlki kimi
@@ -330,18 +331,18 @@ function tepikSatiri(m) {
 const hediyyeSatirlari = {};
 function hediyyeSatiri(m) {
   const d = document.createElement("div");
-  d.className = "mesaj";
+  d.className = "mesaj hediyye-mesaj";
   const f = document.createElement("div");
   f.className = "mfoto";
   fotoVer(f, m.uid);
 
   const g = document.createElement("div");
   g.className = "hediyye-sat";
-  g.style.cssText = "display:flex;flex-wrap:nowrap;align-items:center;gap:2.4vw;min-width:0;max-width:80vw;min-height:7.8vw;";
+  g.style.cssText = "display:flex;flex-wrap:nowrap;align-items:center;gap:1.8vw;min-width:0;max-width:80vw;";
 
   // Hədiyyənin şəkli (yüklənməsə əvvəl əsas şəklə, o da olmasa emojiyə keçir)
   const ik = document.createElement("div");
-  ik.style.cssText = "flex:none;display:flex;align-items:center;justify-content:center;";
+  ik.className = "hediyye-ikon"; // boz oval fon (css/chat.css)
   const im = document.createElement("img");
   im.alt = "";
   im.style.cssText = "width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;";
@@ -360,7 +361,7 @@ function hediyyeSatiri(m) {
 
   // Say: x5, x3 ... (1-dirsə görünmür). Yaşıl rəngdə.
   const say = document.createElement("span");
-  say.style.cssText = "flex:none;color:#7cc92f;font-weight:800;font-size:5.2vw;line-height:1;";
+  say.style.cssText = "flex:none;color:#86b96a;font-weight:800;line-height:1;";
 
   const ox = document.createElement("span");
   ox.style.cssText = "flex:none;display:flex;align-items:center;";
@@ -390,11 +391,9 @@ function hediyyeSatiri(m) {
   // Ölçülər: şəkil (.mfoto) nə qədərdirsə ona görə (sətir yerləşdirildikdən sonra)
   d._olcu = () => {
     const w = f.offsetWidth || 40;
-    const ikW = Math.round(w * 0.85);
-    ik.style.width = ik.style.height = ikW + "px";
     const oxs = ox.querySelector("svg");
-    if (oxs) { oxs.style.width = Math.round(w * 0.42) + "px"; oxs.style.height = Math.round(w * 0.42) + "px"; }
-    say.style.fontSize = Math.round(w * 0.5) + "px";
+    if (oxs) { oxs.style.width = Math.round(w * 0.44) + "px"; oxs.style.height = Math.round(w * 0.44) + "px"; }
+    say.style.fontSize = Math.round(w * 0.52) + "px";
   };
   return d;
 }
@@ -477,7 +476,7 @@ onChildChanged(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
   köhnə.replaceWith(yeni);
   musiqiSatirlari[s.key] = yeni;
   yeni._olcu();
-  requestAnimationFrame(() => { yeni._olcu(); qutu.scrollTop = qutu.scrollHeight; });
+  requestAnimationFrame(() => { yeni._olcu(); asagidaSaxla(); });
 });
 
 onChildAdded(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
@@ -494,8 +493,8 @@ onChildAdded(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
     qutu.appendChild(sat);
     sat._olcu();
     while (qutu.children.length > 60) qutu.removeChild(qutu.firstChild);
-    qutu.scrollTop = qutu.scrollHeight;
-    requestAnimationFrame(() => { sat._olcu(); qutu.scrollTop = qutu.scrollHeight; });
+    asagidaSaxla();
+    requestAnimationFrame(() => { sat._olcu(); asagidaSaxla(); });
     return;
   }
 
@@ -506,8 +505,8 @@ onChildAdded(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
     qutu.appendChild(sat);
     sat._olcu();
     while (qutu.children.length > 60) qutu.removeChild(qutu.firstChild);
-    qutu.scrollTop = qutu.scrollHeight;
-    requestAnimationFrame(() => { sat._olcu(); qutu.scrollTop = qutu.scrollHeight; });
+    asagidaSaxla();
+    requestAnimationFrame(() => { sat._olcu(); asagidaSaxla(); });
     return;
   }
 
@@ -527,8 +526,8 @@ onChildAdded(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
     qutu.appendChild(sat);
     sat._olcu();
     while (qutu.children.length > 60) qutu.removeChild(qutu.firstChild);
-    qutu.scrollTop = qutu.scrollHeight;
-    requestAnimationFrame(() => { sat._olcu(); qutu.scrollTop = qutu.scrollHeight; });
+    asagidaSaxla();
+    requestAnimationFrame(() => { sat._olcu(); asagidaSaxla(); });
     return;
   }
 
@@ -541,8 +540,8 @@ onChildAdded(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
       qutu.appendChild(sat);
       sat._olcu();
       while (qutu.children.length > 60) qutu.removeChild(qutu.firstChild);
-      qutu.scrollTop = qutu.scrollHeight;
-      requestAnimationFrame(() => { sat._olcu(); qutu.scrollTop = qutu.scrollHeight; });
+      asagidaSaxla();
+      requestAnimationFrame(() => { sat._olcu(); asagidaSaxla(); });
       return;
     }
     // Köhnə format: əvvəlki kimi çəhrayı yazı
@@ -557,7 +556,7 @@ onChildAdded(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
     blokGizle(d, m.uid);
     qutu.appendChild(d);
     while (qutu.children.length > 60) qutu.removeChild(qutu.firstChild);
-    qutu.scrollTop = qutu.scrollHeight;
+    asagidaSaxla();
     return;
   }
 
@@ -578,7 +577,7 @@ onChildAdded(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
     d.append(g);
     qutu.appendChild(d);
     while (qutu.children.length > 60) qutu.removeChild(qutu.firstChild);
-    qutu.scrollTop = qutu.scrollHeight;
+    asagidaSaxla();
     return;
   }
 
@@ -618,7 +617,7 @@ onChildAdded(query(ref(rtdb, yol), limitToLast(SON_MESAJ_SAYI)), (s) => {
   blokGizle(d, m.uid);
   qutu.appendChild(d);
   while (qutu.children.length > 60) qutu.removeChild(qutu.firstChild);
-  qutu.scrollTop = qutu.scrollHeight;
+  asagidaSaxla();
 });
 
 // Çatın ilk yükü (son mesajlar) gəlib bitəndən sonra gələn mesajlar "təzə" sayılır
@@ -738,7 +737,7 @@ if (cari && cari.docId) {
     blokGizle(d, m.uid);
     qutu.appendChild(d);
     while (qutu.children.length > 60) qutu.removeChild(qutu.firstChild);
-    qutu.scrollTop = qutu.scrollHeight;
+    asagidaSaxla();
   });
 
   onValue(query(menimQutu, limitToLast(SON_MESAJ_SAYI)), () => { gizliYuklendi = true; }, { onlyOnce: true });
@@ -767,6 +766,7 @@ function gonder() {
   }
 
   inp.value = "";
+  asagiEn(); // öz mesajımı göndərəndə çat sona enir
   const mesaj = {
     uid: cari.docId,
     ad: men.username,
