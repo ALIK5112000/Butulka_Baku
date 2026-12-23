@@ -693,7 +693,7 @@
     // brauzer elementi oturacaq kimi görmür. Bu halda oyunçunu koordinatla tapırıq.
     function koordinatlaYerTap(x, y) {
         if (typeof x !== 'number' || typeof y !== 'number') return null;
-        const yerler = document.querySelectorAll('#masa .yer.dolu');
+        const yerler = document.querySelectorAll('#masa .yer.dolu:not(.gizli)');
         for (const el of yerler) {
             const hedefler = [el.querySelector('.foto'), el.querySelector('img'), el];
             for (const t of hedefler) {
