@@ -9,6 +9,7 @@ import { rtdb, fsdb } from '../../core/firebase.js';
 import { MASA_NOMRESI } from '../../core/config.js';
 import { cariOyuncu, toast } from '../yardimci.js';
 import { HEDIYYE_KATALOQ } from './kataloq.js';
+import { chatHediyyeYaz } from './chat-bildiris.js';
 import {
   ref, set, remove, onValue, onDisconnect, runTransaction as rtTransaction, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
@@ -1619,6 +1620,8 @@ function tekZonaGonder(zona, cfg, gonderenUid, alanUid, lokal, dayandir) {
     if (ok) {
       // Ürək uğurla tutuldu: klipi qoşan oyunçuya 1 musiqi xalı
       musiqiHediyyeXali(alanUid, gonderenUid);
+      // Çatda görünsün (yalnız ödəniş alınandan sonra)
+      chatHediyyeYaz(cfg, gonderenUid, alanUid, p.sekil || 0);
       return;
     }
     dayandir();
@@ -1641,6 +1644,7 @@ function sekilUstuGonder(cfg, gonderenUid, alanUid, lokal) {
 
   // Klipi qoşan oyunçuya 1 musiqi xalı
   musiqiHediyyeXali(alanUid, gonderenUid);
+  chatHediyyeYaz(cfg, gonderenUid, alanUid, p.sekil || 0);
 
   if (cfg.tip === 'opus') {
     setTimeout(() => {
