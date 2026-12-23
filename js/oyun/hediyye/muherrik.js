@@ -105,34 +105,56 @@ function _pencereHesabla() {
 }
 
 /* -------------------- Səs -------------------- */
-// Eyni anda çalan səslərin sayına limit qoyulub və eyni səs çox sıx təkrarlanmır.
-const sesKes = {};
-const SES_MAKS = 6;
-const SES_ARALIQ_MS = 70;
-const aktivSesler = new Set();
-const sonSesVaxt = {};
+// WebAudio: hər səs faylı bir dəfə yüklənib yaddaşda saxlanılır. Ard-arda atanda
+// səslər bir-birini dayandırmır və üst-üstə rahat çalınır.
+const AudioSinif = window.AudioContext || window.webkitAudioContext;
+const SES_ARALIQ_SN = 0.06;   // eyni səs eyni anda düşərsə, atılmır, bir az sonra çalınır
+const sesBuferleri = {};
+const novbetiSesVaxti = {};
+let sesKontekst = null, sesCixisi = null;
+
+function sesQur() {
+  if (!AudioSinif) return null;
+  if (!sesKontekst) {
+    sesKontekst = new AudioSinif();
+    sesCixisi = sesKontekst.createDynamicsCompressor(); // çox səs yığılanda xırıltı olmasın
+    sesCixisi.connect(sesKontekst.destination);
+  }
+  if (sesKontekst.state !== 'running') sesKontekst.resume().catch(() => {});
+  return sesKontekst;
+}
+// Brauzer səsi yalnız istifadəçi ekrana toxunandan sonra açır
+['pointerdown', 'touchend', 'keydown'].forEach((h) => addEventListener(h, sesQur, { capture: true, passive: true }));
+
+function sesBuferi(ctx, src) {
+  if (!sesBuferleri[src]) {
+    sesBuferleri[src] = fetch(src)
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then((d) => new Promise((ok, xeta) => ctx.decodeAudioData(d, ok, xeta)))
+      .catch(() => { delete sesBuferleri[src]; return null; });
+  }
+  return sesBuferleri[src];
+}
 
 function sesCal(src, gecikmeMs = 0) {
   if (!src) return;
-  setTimeout(() => {
+  const ctx0 = sesQur();
+  if (ctx0) sesBuferi(ctx0, src); // uçuş zamanı əvvəlcədən yüklənsin
+  setTimeout(async () => {
     try {
-      const n = performance.now();
-      if (n - (sonSesVaxt[src] || 0) < SES_ARALIQ_MS) return;
-      sonSesVaxt[src] = n;
-      if (aktivSesler.size >= SES_MAKS) {
-        const kohne = aktivSesler.values().next().value;
-        try { kohne.pause(); } catch (e) {}
-        aktivSesler.delete(kohne);
-      }
-      const a = sesKes[src] || (sesKes[src] = new Audio(src));
-      const c = a.cloneNode();
-      c.volume = 1;
-      aktivSesler.add(c);
-      const bitdi = () => aktivSesler.delete(c);
-      c.addEventListener('ended', bitdi);
-      c.addEventListener('error', bitdi);
-      const p = c.play();
-      if (p && p.catch) p.catch(bitdi);
+      const ctx = sesQur();
+      if (!ctx) { const p = new Audio(src).play(); if (p) p.catch(() => {}); return; }
+      const istenen = performance.now();
+      const bufer = await sesBuferi(ctx, src);
+      // Səs bağlıdırsa və ya fayl çox gec yükləndisə, sonradan yığılıb partlamasın
+      if (!bufer || ctx.state !== 'running' || performance.now() - istenen > 1500) return;
+      const basla = Math.max(ctx.currentTime, novbetiSesVaxti[src] || 0);
+      if (basla - ctx.currentTime > 1) return;
+      novbetiSesVaxti[src] = basla + SES_ARALIQ_SN;
+      const menbe = ctx.createBufferSource();
+      menbe.buffer = bufer;
+      menbe.connect(sesCixisi);
+      menbe.start(basla);
     } catch (e) { /* səs oynanmadısa animasiya davam edir */ }
   }, Math.max(0, gecikmeMs));
 }
@@ -473,7 +495,7 @@ const BasUstu = (() => {
   function qurCanvas() {
     if (canvas) return;
     canvas = document.createElement('canvas');
-    canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:75';
+    canvas.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:78';
     document.body.appendChild(canvas);
     ctx = canvas.getContext('2d');
     const olcu = () => {
@@ -700,7 +722,7 @@ const SekilUstu = (() => {
   const QONMA_ARALIQ_MS = 250;
 
   // Eyni anda ekranda uça bilən hədiyyə sayına limit (donmanın qarşısını alır)
-  const MAKS_UCAN = 16;
+  const MAKS_UCAN = 48;
   let ucanSay = 0;
 
   /* ---- Bibər alov zərrəcikləri (canvas qatı) ---- */
@@ -933,6 +955,16 @@ const SekilUstu = (() => {
     qonan.forEach((el, idx) => setTimeout(() => tekSoldur(el, saniye), idx * addim));
   }
 
+  // Yeni növ hədiyyə qonanda yalnız vaxtı bitib tək qalmış köhnələr solur.
+  // Hələ təzə olan yığınlar videodakı kimi birlikdə qalır.
+  function kohneQaliqlariSoldur(uid, yeniTip) {
+    document.querySelectorAll(`[data-yapisan-uid="${uid}"]`).forEach((el) => {
+      const tip = el.dataset.hediyyeId;
+      if (tip === yeniTip || el.__ucur || solmaPlanlari[`${uid}_${tip}`]) return;
+      tekSoldur(el, 3.0);
+    });
+  }
+
   function solmaPlanla(uid, tip) {
     const s = String(uid);
     const key = `${s}_${tip}`;
@@ -1076,7 +1108,7 @@ const SekilUstu = (() => {
 
           if (solurmu) { tekSoldur(yer, 3.0); return; }
 
-          solsun(alanUid, { istisnaTip: cfg.id, saniye: 3.0, istisnaEl: yer });
+          kohneQaliqlariSoldur(alanUid, cfg.id);
           if (tip === 'opus') {
             solmaPlanla(alanUid, 'opus');
             const hamisi = [...document.querySelectorAll(`[data-yapisan-uid="${alanUid}"][data-hediyye-id="opus"]`)]
@@ -1697,7 +1729,6 @@ function sekilUstuDuyunleriIsle(sUid, uNode) {
       if (goruldu.has(ac)) return;
       gorulduYaz(ac, tip, sUid);
 
-      if (ilkOxuma && yas < 6) SekilUstu.solsun(sUid, { istisnaTip: tip, saniye: 3.0 });
       SekilUstu.oynat(cfg, g.kimden, sUid, {
         sekil: g.sekil, rx: g.rx, ry: g.ry, aci: g.aci,
         oturmus: yas >= SEKIL_OTURMUS_SN, baslangic: yas
