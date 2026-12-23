@@ -116,3 +116,19 @@
 #mesajlar .mtercume { font-size: 2.5vw !important; margin-top: .3vw !important; }
 #mesajlar .mfoto { width: 7vw !important; height: 7vw !important; border-radius: 1.4vw !important; }
 #mesajlar .mesaj { gap: 1.6vw !important; margin-bottom: 1.3vw !important; }
+
+/* ===== Hədiyyə sətri: [şəkil] (hədiyyə) xN » [şəkil] ===== */
+#mesajlar .mesaj.hediyye-mesaj { align-items: center; gap: 3.4vw !important; margin-bottom: 2.3vw !important; }
+#mesajlar .mesaj.hediyye-mesaj .mfoto { width: 10.2vw !important; height: 10.2vw !important; border-radius: 1.6vw !important; }
+.hediyye-ikon { flex: none; width: 13.2vw; height: 8.4vw; border-radius: 4.2vw; background: #e9e9e9; display: flex; align-items: center; justify-content: center; }
+.hediyye-ikon img { max-width: 8.4vw; max-height: 8.4vw; }
+
+/* ===== "Yeni mesajlar" düyməsi ===== */
+#yeniMesajBtn {
+  position: absolute; left: 46vw; bottom: 13vw; z-index: 16;
+  display: flex; align-items: center; gap: 1.8vw; height: 10.8vw; padding: 0 3vw 0 2vw;
+  border: 0; border-radius: 5.4vw; background: #262626; color: #fff;
+  font: 500 3.8vw Roboto, Arial, sans-serif; white-space: nowrap; box-shadow: 0 1vw 4vw rgba(0,0,0,.35);
+}
+#yeniMesajBtn[hidden] { display: none; }
+#yeniMesajBtn svg { width: 5.8vw; height: 5.8vw; }
