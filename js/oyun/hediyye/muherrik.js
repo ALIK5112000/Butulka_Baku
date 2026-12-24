@@ -384,6 +384,7 @@ let urekBekleyen = [];
 let urekTimer = 0;
 let urekIsleyir = false;
 const UREK_TOPLU_MS = 250;
+const ZEIF_CIHAZ = (navigator.deviceMemory || 8) <= 3;
 
 function urekEmeliyyat(gonderenUid, alanUid, cixan, gelen) {
   if (!cixan && !gelen) return Promise.resolve(true);
@@ -500,7 +501,7 @@ const BasUstu = (() => {
     document.body.appendChild(canvas);
     ctx = canvas.getContext('2d');
     const olcu = () => {
-      dpr = devicePixelRatio || 1;
+      dpr = Math.min(devicePixelRatio || 1, 1.5);
       canvas.width = Math.max(1, innerWidth * dpr);
       canvas.height = Math.max(1, innerHeight * dpr);
     };
@@ -727,9 +728,6 @@ const SekilUstu = (() => {
   const QONMA_CEHD = 20;
   const QONMA_ARALIQ_MS = 250;
 
-  // Eyni anda ekranda uça bilən hədiyyə sayına limit (donmanın qarşısını alır)
-  const MAKS_UCAN = 48;
-  let ucanSay = 0;
 
   /* ---- Bibər alov zərrəcikləri (canvas qatı) ---- */
   let alovCanvas = null, alovCtx = null, alovDpr = 1, alovRaf = 0, alovSon = 0;
@@ -742,7 +740,7 @@ const SekilUstu = (() => {
     document.body.appendChild(alovCanvas);
     alovCtx = alovCanvas.getContext('2d');
     const olcu = () => {
-      alovDpr = devicePixelRatio || 1;
+      alovDpr = Math.min(devicePixelRatio || 1, 1.5);
       alovCanvas.width = Math.max(1, innerWidth * alovDpr);
       alovCanvas.height = Math.max(1, innerHeight * alovDpr);
     };
@@ -1043,11 +1041,6 @@ const SekilUstu = (() => {
     const ucusUstu = cfg.ucusUstu || 2;
     const baslangicMs = (opts.baslangic || 0) * 1000;
 
-    // Çox sayda hədiyyə eyni anda uçanda yeni uçuş animasiyası buraxılır (donmanın qarşısını alır)
-    if (!opts.oturmus && ucanSay >= MAKS_UCAN) {
-      return { rx, ry, aci: sonAci, sekil: sec.idx };
-    }
-
     const gElAnlik = avatarTap(kimdenUid);
     const sabitBaslangic = (gElAnlik && gorunur(gElAnlik))
       ? merkez(gElAnlik)
@@ -1087,7 +1080,7 @@ const SekilUstu = (() => {
             `position:fixed;left:0;top:0;pointer-events:none;z-index:${tip === 'opus' ? 65 : 55};` +
             'max-width:none;max-height:none;margin:0;opacity:1;';
           if (alovEffekti) {
-            yer.style.filter = 'drop-shadow(0 0 7px rgba(255,110,15,0.85))';
+            if (!ZEIF_CIHAZ) yer.style.filter = 'drop-shadow(0 0 7px rgba(255,110,15,0.85))';
           }
 
           const ezikCarp = cfg.ezikOlcek || 1;
@@ -1141,11 +1134,10 @@ const SekilUstu = (() => {
           'position:fixed;left:0;top:0;z-index:75;pointer-events:none;will-change:transform,opacity;' +
           'max-width:none;max-height:none;margin:0;opacity:1;';
         if (alovEffekti) {
-          ucan.style.filter = 'drop-shadow(0 0 8px rgba(255,120,20,0.9))';
+          if (!ZEIF_CIHAZ) ucan.style.filter = 'drop-shadow(0 0 8px rgba(255,120,20,0.9))';
         }
         if (herHansiPencereAciqdirmi()) ucan.style.visibility = 'hidden';
         document.body.appendChild(ucan);
-        ucanSay++;
 
         if (!opts.sessiz) {
           const sesAt  = tip === 'opus' ? 480 : (tip === 'firlanan' ? 280 : 0);
@@ -1161,7 +1153,7 @@ const SekilUstu = (() => {
         let sonAlovMs = 0;
 
         const kadr = (ts) => {
-          if (!ucan.isConnected) { ucanSay--; return; }
+          if (!ucan.isConnected) return;
           if (t0 === null) t0 = ts - baslangicMs;
           const ms = ts - t0;
           const tau = clamp(ms / ucusMs, 0, 1);
@@ -1216,7 +1208,6 @@ const SekilUstu = (() => {
 
           const solurmu = !!ucan.__solacaq;
           sil(ucan);
-          ucanSay--;
           qon(solurmu, sonHr);
         };
         requestAnimationFrame(kadr);
@@ -1252,7 +1243,7 @@ const KenarAlt = (() => {
     document.body.appendChild(tustuCanvas);
     tustuCtx = tustuCanvas.getContext('2d');
     const olcu = () => {
-      tustuDpr = devicePixelRatio || 1;
+      tustuDpr = Math.min(devicePixelRatio || 1, 1.5);
       tustuCanvas.width = Math.max(1, innerWidth * tustuDpr);
       tustuCanvas.height = Math.max(1, innerHeight * tustuDpr);
     };
@@ -1631,27 +1622,38 @@ function tekZonaGonder(zona, cfg, gonderenUid, alanUid, lokal, dayandir) {
 }
 
 function sekilUstuGonder(cfg, gonderenUid, alanUid, lokal) {
-  const paketId = yeniPaketId('s_');
-  gorulduYaz(`${alanUid}_${cfg.id}_${paketId}`, cfg.id, alanUid);
-  const p = SekilUstu.oynat(cfg, gonderenUid, alanUid) || {};
-  if (lokal) return;
+  const at = () => {
+    const paketId = yeniPaketId('s_');
+    gorulduYaz(`${alanUid}_${cfg.id}_${paketId}`, cfg.id, alanUid);
+    const p = SekilUstu.oynat(cfg, gonderenUid, alanUid) || {};
+    return { paketId, p };
+  };
 
-  set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/${cfg.id}/${paketId}`), {
-    id: paketId, kimden: gonderenUid || '',
-    sekil: p.sekil || 0, rx: p.rx, ry: p.ry, aci: p.aci,
-    vaxt: serverTimestamp()
-  }).catch(() => {});
+  // Yalnız lokal göstərmə: ödəniş yoxdur
+  if (lokal) { at(); return; }
 
-  // Klipi qoşan oyunçuya 1 musiqi xalı
-  musiqiHediyyeXali(alanUid, gonderenUid);
-  chatHediyyeYaz(cfg, gonderenUid, alanUid, p.sekil || 0);
+  // Əvvəlcə ürək çıxılır, yalnız uğurlu olsa hədiyyə atılır
+  urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
+    if (!ok) return;
+    const { paketId, p } = at();
 
-  if (cfg.tip === 'opus') {
-    setTimeout(() => {
-      if (!document.querySelector(`.yer.dolu[data-uid="${uidSec(alanUid)}"]`)) return;
-      rtTransaction(ref(rtdb, `${OPUS_YOL}/${alanUid}`), (v) => (Number(v) || 0) + 1, { applyLocally: false }).catch(() => {});
-    }, OPUS_SAYGAC_MS);
-  }
+    set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/${cfg.id}/${paketId}`), {
+      id: paketId, kimden: gonderenUid || '',
+      sekil: p.sekil || 0, rx: p.rx, ry: p.ry, aci: p.aci,
+      vaxt: serverTimestamp()
+    }).catch(() => {});
+
+    // Klipi qoşan oyunçuya 1 musiqi xalı
+    musiqiHediyyeXali(alanUid, gonderenUid);
+    chatHediyyeYaz(cfg, gonderenUid, alanUid, p.sekil || 0);
+
+    if (cfg.tip === 'opus') {
+      setTimeout(() => {
+        if (!document.querySelector(`.yer.dolu[data-uid="${uidSec(alanUid)}"]`)) return;
+        rtTransaction(ref(rtdb, `${OPUS_YOL}/${alanUid}`), (v) => (Number(v) || 0) + 1, { applyLocally: false }).catch(() => {});
+      }, OPUS_SAYGAC_MS);
+    }
+  });
 }
 
 function gonder(cfg, hedefOyuncu, opts = {}) {
