@@ -602,7 +602,7 @@ const BasUstu = (() => {
       w = q[2] * k * lerp(1, (bitisOlcu * h.av) / Math.max(1, KF[KF.length - 1][2] * k), q[1]);
       rot = lerp(q[3], bitisBucaq, q[1] * q[1]);
       h.emitAcc += dt * 30;
-      while (h.emitAcc >= 1) { h.emitAcc--; ulduzDogur(h, x, y, k, 14, 34, 1.2, 2 * k); }
+      while (h.emitAcc >= 1) { h.emitAcc--; if (!h.seriya) ulduzDogur(h, x, y, k, 14, 34, 1.2, 2 * k); }
     } else {
       if (h.px == null || h.snap) {
         h.px = h.ex; h.py = h.ey; h.tx = h.ex; h.ty = h.ey; h.gl = 0; h.snap = false;
@@ -621,12 +621,12 @@ const BasUstu = (() => {
       w = bitisOlcu * h.av;
       rot = bitisBucaq;
 
-      if (t - UCUS_SN < 0.75) {
+      if (!h.seriya && t - UCUS_SN < 0.75) {
         h.burstAcc += dt * 70;
         while (h.burstAcc >= 1) { h.burstAcc--; ulduzDogur(h, x, y, k, 30, 60, 0.55, 40 * k); }
       }
       if (h.fadeBaslat != null && t > h.fadeBaslat) {
-        alpha = Math.max(0, 1 - (t - h.fadeBaslat) / 0.4);
+        alpha = Math.max(0, 1 - (t - h.fadeBaslat) / (h.seriya ? 0.12 : 0.4));
       }
       if (alpha <= 0 && !h.ulduzlar.length) { h.olu = true; return; }
     }
@@ -693,8 +693,20 @@ const BasUstu = (() => {
     const av = b.width >= MIN_AV ? b.width : AV_REF * k;
     const t0 = opts.oturmus ? 5.8 : (opts.baslangic || 0);
 
+    // Ard-arda atılırsa (seriya): ulduz effekti olmur, hədiyyələr videodakı kimi təmiz düzülür
+    let seriya = false;
+    if (!opts.oturmus) {
+      aktiv.forEach((o) => {
+        if (o.uid === String(kimeUid) && !o.olu && Math.abs(o.t - t0) < 0.6) {
+          o.seriya = true;
+          o.ulduzlar.length = 0;
+          seriya = true;
+        }
+      });
+    }
+
     aktiv.push({
-      cfg, src: sec.src, uid: String(kimeUid), av,
+      seriya, cfg, src: sec.src, uid: String(kimeUid), av,
       sx: a.left + a.width / 2 - 15 * k,
       sy: a.top + a.height / 2 - 14 * k,
       ex: b.left + (cfg.ofsetX ?? -0.021) * av,
@@ -1621,6 +1633,16 @@ function tekZonaGonder(zona, cfg, gonderenUid, alanUid, lokal, dayandir) {
   });
 }
 
+// Ürək ödənişi toplu təsdiqlənir: hədiyyələr eyni anda yox, bir-birinin ardınca atılır
+const ATIS_ARALIQ_MS = 175;
+const novbetiAtis = new Map();
+function ardicilAt(acar, fn) {
+  const indi = performance.now();
+  const vaxt = Math.max(indi, novbetiAtis.get(acar) || 0);
+  novbetiAtis.set(acar, vaxt + ATIS_ARALIQ_MS);
+  setTimeout(fn, vaxt - indi);
+}
+
 function sekilUstuGonder(cfg, gonderenUid, alanUid, lokal) {
   const at = () => {
     const paketId = yeniPaketId('s_');
@@ -1635,6 +1657,7 @@ function sekilUstuGonder(cfg, gonderenUid, alanUid, lokal) {
   // Əvvəlcə ürək çıxılır, yalnız uğurlu olsa hədiyyə atılır
   urekEmeliyyat(gonderenUid, alanUid, cfg.qiymet || 0, cfg.urekBonus || 0).then((ok) => {
     if (!ok) return;
+    ardicilAt(`${gonderenUid}_${alanUid}_${cfg.id}`, () => {
     const { paketId, p } = at();
 
     set(ref(rtdb, `${YAPISAN_YOL}/${alanUid}/${cfg.id}/${paketId}`), {
@@ -1653,6 +1676,7 @@ function sekilUstuGonder(cfg, gonderenUid, alanUid, lokal) {
         rtTransaction(ref(rtdb, `${OPUS_YOL}/${alanUid}`), (v) => (Number(v) || 0) + 1, { applyLocally: false }).catch(() => {});
       }, OPUS_SAYGAC_MS);
     }
+    });
   });
 }
 
