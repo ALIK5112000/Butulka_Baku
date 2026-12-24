@@ -92,7 +92,7 @@
     // Hər barmaq (pointerId) üçün aktiv basılı saxlama vəziyyəti
     const aktivBarmaqlar = new Map();
     const DAVAMLI_GECIKME_MS = 260;
-    const DAVAMLI_ARALIQ_MS = 240;
+    const DAVAMLI_ARALIQ_MS = 175; // basılı saxlayanda hədiyyələr arasındakı vaxt (videodakı kimi)
 
     function birHediyyeGonder(hediyye) {
         if (!hediyye || typeof hediyye.gonder !== 'function') return;
@@ -154,7 +154,7 @@
     const HEDIYYE_FAYLLARI = [
         "./klip.js",
         "./mahni.js",
-        "./muherrik.js",
+        "./muherrik.js?v=6",
         "./secim.js"
     ];
     HEDIYYE_FAYLLARI.forEach(fayl => {
